@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Tool caches
+.vite/
+.turbo/
+.cache/
+
+# WASM builds
+# Rust
+target/
+# C/C++ (CMake, etc.)
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
