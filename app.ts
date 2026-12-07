@@ -4,10 +4,11 @@
  */
 
 import { DocumentGraph } from './src/host/scene-graph/graph.js';
-import { Selection } from './src/host/scene-graph/selection.js';
+import { Selection, type SelectionChangeDetail } from './src/host/scene-graph/selection.js';
 import { CanvasRenderer } from './src/host/ui/canvas.js';
 import { ToolPanel } from './src/host/ui/panels/tool-panel.js';
 import { PropertyInspector } from './src/host/ui/panels/property-inspector.js';
+import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
 import { LocalStorageAdapter } from './src/host/persistence/adapter.js';
@@ -93,9 +94,12 @@ export function initApp(): void {
   const selection = new Selection();
 
   selection.addEventListener('change', (evt: Event) => {
-    const e = evt as CustomEvent;
-    const id = e.detail?.id;
-    graph.dispatchEvent(new CustomEvent('selectionchange', { detail: { id } }));
+    const e = evt as CustomEvent<SelectionChangeDetail>;
+    graph.dispatchEvent(
+      new CustomEvent('selectionchange', {
+        detail: { id: e.detail?.id, referenceId: e.detail?.referenceId },
+      }),
+    );
   });
 
   // Restore last document or create blank.
@@ -121,23 +125,29 @@ export function initApp(): void {
   const preview = new Preview({ container: previewContainer }, graph);
 
   new ToolPanel({ container: toolsContainer }, graph, selection);
+  new ReferencePanel({ container: toolsContainer }, graph, selection);
   new PropertyInspector({ container: propsContainer }, graph, selection);
 
   const exporter = new SvgExporter(graph);
 
   // Wire selection -> inspector/title.
   graph.addEventListener('selectionchange', (evt: Event) => {
-    const e = evt as CustomEvent;
+    const e = evt as CustomEvent<SelectionChangeDetail>;
     const id = e.detail?.id;
+    const refId = e.detail?.referenceId;
     const el = id ? graph.getElement(id) : undefined;
-    status.textContent = el
-      ? `Selected: ${el.type} (${el.id})`
-      : 'Nothing selected';
+    if (el) {
+      status.textContent = `Selected: ${el.type} (${el.id})`;
+    } else if (refId) {
+      status.textContent = `Selected: reference image (${refId})`;
+    } else {
+      status.textContent = 'Nothing selected';
+    }
   });
 
   // Wire change -> autosave + preview + status.
   graph.addEventListener('change', () => {
-    persistence.saveDocument(graph.getDocument());
+    const saved = persistence.saveDocument(graph.getDocument());
     persistence.saveSettings({
       zoom: canvas.getZoom(),
       panX: canvas.getPanX(),
@@ -145,7 +155,13 @@ export function initApp(): void {
     });
     const doc = graph.getDocument();
     const hist = graph.getHistory();
-    status.textContent = `Document: ${doc.metadata.title} · undo:${hist.undo} redo:${hist.redo}`;
+    // A failed save (e.g. QuotaExceededError from a full localStorage) must
+    // not be silent: the in-memory doc keeps working, but a reload would lose
+    // it. Overwrite the status line with a clear warning; the next successful
+    // save restores the normal status (so the warning self-clears).
+    status.textContent = saved
+      ? `Document: ${doc.metadata.title} · undo:${hist.undo} redo:${hist.redo}`
+      : '⚠ Could not autosave (storage full) — export your work';
   });
 
   // Export button in header.
@@ -202,7 +218,13 @@ export function initApp(): void {
       if ((e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); graph.redo(); }
       if (e.key === 'Backspace' || e.key === 'Delete') {
         const id = selection.primary;
-        if (id) { graph.removeElement(id); selection.clear(); }
+        if (id) {
+          graph.removeElement(id);
+          selection.clear();
+        } else if (selection.selectedReferenceId) {
+          graph.removeReferenceImage(selection.selectedReferenceId);
+          selection.clear();
+        }
       }
     }
   });

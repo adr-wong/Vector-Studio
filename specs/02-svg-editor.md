@@ -51,7 +51,7 @@ Provide a single-page editing surface where a user can create a new SVG document
 - [x] Property inspector edits apply live to the selection.
 - [x] Undo/redo covers every mutation type.
 - [x] Import and export round-trip an SVG without visual regression.
-- [ ] Reference image can be imported, transformed, adjusted, locked, and hidden.
-- [ ] Reference images are excluded from exports by default.
+- [x] Reference image can be imported, transformed, adjusted, locked, and hidden.
+- [x] Reference images are excluded from exports by default.
 - [ ] UI-produced documents are byte-equivalent in meaning to MCP-produced documents (same document model).
 - [x] Path `d` and polygon `points` can be edited from the property inspector with validation.

@@ -4,3 +4,4 @@
 
 export { ToolPanel } from './tool-panel.js';
 export { PropertyInspector } from './property-inspector.js';
+export { ReferencePanel } from './reference-panel.js';

@@ -2,7 +2,7 @@
  * src/host/persistence/storage.test.ts — LocalStorage adapter (autosave / restore).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   saveDocument,
   loadDocument,
@@ -45,6 +45,31 @@ describe('storage (LocalStorage)', () => {
 
   it('loadDocument returns null when nothing stored', () => {
     expect(loadDocument()).toBeNull();
+  });
+
+  it('saveDocument returns false when the store rejects the write (quota exceeded)', () => {
+    const spy = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation((key: string) => {
+        // The availability probe keeps working; only real writes hit the quota.
+        if (key === '__vs_ls_test__') return;
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+      });
+    try {
+      const doc = {
+        id: 'doc-big',
+        width: 800,
+        height: 600,
+        elements: [],
+        referenceImages: [
+          { id: 'r1', src: 'data:image/png;base64,AAAA', x: 0, y: 0, width: 10, height: 10, opacity: 0.5, visible: true, locked: false, zIndex: -1 },
+        ],
+        metadata: { title: 'T', created: 1, modified: 2 },
+      };
+      expect(saveDocument(doc)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('saves and loads settings', () => {

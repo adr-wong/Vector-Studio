@@ -10,7 +10,7 @@
 
 import type { DocumentGraph } from '../scene-graph/graph.js';
 import type { Selection } from '../scene-graph/selection.js';
-import type { Element } from '../../shared/model.js';
+import type { Element, ReferenceImage } from '../../shared/model.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -23,7 +23,26 @@ const CLASSES = {
   selection: 'vs-canvas-selection',
   handle: 'vs-canvas-handle',
   element: 'vs-canvas-element',
+  reference: 'vs-canvas-reference',
 };
+
+/** An entry of the interleaved paint order (elements + reference images). */
+type PaintItem =
+  | { kind: 'element'; z: number; element: Element }
+  | { kind: 'ref'; z: number; ref: ReferenceImage };
+
+/** What the geometric hit test found at a document point. */
+type HitTarget =
+  | { kind: 'element'; element: Element }
+  | { kind: 'ref'; ref: ReferenceImage };
+
+/** Minimal axis-aligned bounds used for selection boxes and hit tests. */
+interface Bounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 /** Handle positions around a selection box. */
 const HANDLE_POSITIONS = [
@@ -59,6 +78,7 @@ export class CanvasRenderer {
   private isDragging = false;
   private dragStart: { x: number; y: number } | null = null;
   private dragElementId: string | null = null;
+  private dragRefId: string | null = null;
   private dragStartDoc: { x: number; y: number } | null = null;
 
   private dragHandleIndex: number | null = null;
@@ -188,6 +208,32 @@ export class CanvasRenderer {
   /* Rendering                                                          */
   /* ------------------------------------------------------------------ */
 
+  /**
+   * Build the interleaved paint order: visible elements + visible reference
+   * images sorted by zIndex ascending (back to front). On a zIndex tie the
+   * reference paints first, so it sits behind same-z elements by default.
+   * Array.prototype.sort is stable, preserving back-to-front order within
+   * each kind.
+   */
+  private buildPaintList(): PaintItem[] {
+    const items: PaintItem[] = [];
+    for (const element of this.graph.getElementsSortedByZ()) {
+      if (!element.visible) continue;
+      items.push({ kind: 'element', z: element.zIndex, element });
+    }
+    for (const ref of this.graph.getReferenceImagesSortedByZ()) {
+      if (!ref.visible) continue;
+      items.push({ kind: 'ref', z: ref.zIndex, ref });
+    }
+    items.sort((a, b) => {
+      if (a.z !== b.z) return a.z - b.z;
+      if (a.kind === 'ref' && b.kind === 'element') return -1;
+      if (a.kind === 'element' && b.kind === 'ref') return 1;
+      return 0;
+    });
+    return items;
+  }
+
   private render(): void {
     const doc = this.graph.getDocument();
     const selectedIds = new Set(this.selection.idsSnapshot);
@@ -210,28 +256,61 @@ export class CanvasRenderer {
     bg.setAttribute('pointer-events', 'none');
     this.viewport.appendChild(bg);
 
-    // Render elements in z-order (back to front).
-    const sorted = this.graph.getElementsSortedByZ();
-    for (const element of sorted) {
-      if (!element.visible) continue;
-      const svgEl = this.elementToSvg(element);
-      if (svgEl) {
-        if (selectedIds.has(element.id)) {
-          svgEl.classList.add(CLASSES.element);
-          svgEl.classList.add('selected');
+    // Render elements and reference images interleaved in z-order (back to front).
+    for (const item of this.buildPaintList()) {
+      if (item.kind === 'element') {
+        const svgEl = this.elementToSvg(item.element);
+        if (svgEl) {
+          if (selectedIds.has(item.element.id)) {
+            svgEl.classList.add(CLASSES.element);
+            svgEl.classList.add('selected');
+          }
+          this.viewport.appendChild(svgEl);
         }
-        this.viewport.appendChild(svgEl);
+      } else {
+        this.viewport.appendChild(this.refToSvg(item.ref));
       }
     }
 
-    // Selection indicators (one box around primary selection).
-    const primary = this.selection.primary;
-    if (primary) {
-      const element = this.graph.getElement(primary);
-      if (element) {
-        this.drawSelectionBox(element);
+    // Selection indicators (element and reference selection are mutually
+    // exclusive, so at most one box is drawn).
+    const selectedRefId = this.selection.selectedReferenceId;
+    if (selectedRefId !== undefined) {
+      const ref = this.graph.getReferenceImage(selectedRefId);
+      // A locked reference draws no selection UI: its hit test is skipped, so
+      // dragging would fall through to whatever sits behind it (see onPointerDown).
+      if (ref && ref.visible && !ref.locked) {
+        this.drawSelectionBox(
+          { left: ref.x, top: ref.y, width: ref.width, height: ref.height },
+          { color: '#2563eb', refHandle: true },
+        );
+      }
+    } else {
+      const primary = this.selection.primary;
+      if (primary) {
+        const element = this.graph.getElement(primary);
+        if (element) {
+          this.drawSelectionBox(getElementBounds(element), { color: '#4f46e5' });
+        }
       }
     }
+  }
+
+  /** Convert a ReferenceImage to an SVG <image> element. */
+  private refToSvg(ref: ReferenceImage): SVGImageElement {
+    const el = document.createElementNS(SVG_NS, 'image');
+    el.setAttribute('data-ref-id', ref.id);
+    el.setAttribute('x', String(ref.x));
+    el.setAttribute('y', String(ref.y));
+    el.setAttribute('width', String(ref.width));
+    el.setAttribute('height', String(ref.height));
+    el.setAttributeNS('http://www.w3.org/1999/xlink', 'href', ref.src);
+    el.setAttribute('href', ref.src);
+    el.setAttribute('opacity', String(ref.opacity));
+    if (ref.locked) el.setAttribute('data-locked', 'true');
+    el.style.cursor = ref.locked ? 'not-allowed' : 'pointer';
+    el.classList.add(CLASSES.reference);
+    return el;
   }
 
   /** Convert an internal Element to an SVG element. */
@@ -315,10 +394,10 @@ export class CanvasRenderer {
     return el;
   }
 
-  /** Draw a selection box + handles around an element. */
-  private drawSelectionBox(element: Element): void {
-    const b = getElementBounds(element);
+  /** Draw a selection box + handles around the given bounds. */
+  private drawSelectionBox(b: Bounds, options: { color: string; refHandle?: boolean }): void {
     const size = 8;
+    const refHandle = options.refHandle === true;
 
     // Outline rect.
     const outline = document.createElementNS(SVG_NS, 'rect');
@@ -327,7 +406,7 @@ export class CanvasRenderer {
     outline.setAttribute('width', String(b.width));
     outline.setAttribute('height', String(b.height));
     outline.setAttribute('fill', 'none');
-    outline.setAttribute('stroke', '#4f46e5');
+    outline.setAttribute('stroke', options.color);
     outline.setAttribute('stroke-width', '2');
     outline.setAttribute('stroke-dasharray', '6,4');
     outline.setAttribute('pointer-events', 'none');
@@ -343,12 +422,13 @@ export class CanvasRenderer {
       handle.setAttribute('y', String(hy));
       handle.setAttribute('width', String(size));
       handle.setAttribute('height', String(size));
-      handle.setAttribute('fill', '#4f46e5');
+      handle.setAttribute('fill', options.color);
       handle.setAttribute('stroke', '#ffffff');
       handle.setAttribute('stroke-width', '1');
       handle.setAttribute('cursor', pos.cursor);
       handle.style.cursor = pos.cursor;
       handle.setAttribute('data-handle-index', String(i));
+      if (refHandle) handle.setAttribute('data-ref-handle', 'true');
       handle.classList.add(CLASSES.handle);
       this.viewport.appendChild(handle);
     });
@@ -423,21 +503,34 @@ export class CanvasRenderer {
     };
   }
 
-  private findElementAt(x: number, y: number): Element | null {
-    // Check front-to-back.
-    const sorted = [...this.graph.getElementsSortedByZ()].reverse();
-    for (const element of sorted) {
-      if (!element.visible) continue;
-      const b = getElementBounds(element);
-      // Add a small hit tolerance.
-      const tol = 6;
+  /**
+   * Geometric hit test, front-to-back over the interleaved paint order:
+   * the first hit wins, so an element above a ref wins and a ref above an
+   * element wins. Hidden items are not in the paint list; locked reference
+   * images are skipped (not selectable — the click passes through to what
+   * is behind). Locked elements remain hits (existing behavior: clicking one
+   * clears the selection).
+   */
+  private findHitTarget(x: number, y: number): HitTarget | null {
+    const items = this.buildPaintList();
+    // Add a small hit tolerance.
+    const tol = 6;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      const b =
+        item.kind === 'element'
+          ? getElementBounds(item.element)
+          : { left: item.ref.x, top: item.ref.y, width: item.ref.width, height: item.ref.height };
       if (
         x >= b.left - tol &&
-        x <= b.right + tol &&
+        x <= b.left + b.width + tol &&
         y >= b.top - tol &&
-        y <= b.bottom + tol
+        y <= b.top + b.height + tol
       ) {
-        return element;
+        if (item.kind === 'ref' && item.ref.locked) continue;
+        return item.kind === 'element'
+          ? { kind: 'element', element: item.element }
+          : { kind: 'ref', ref: item.ref };
       }
     }
     return null;
@@ -450,52 +543,82 @@ export class CanvasRenderer {
     this.endGesture();
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
 
-    // Handle drag: resize the selected element.
+    // Handle drag: resize the selected element or reference image.
     const target = e.target as HTMLElement | null;
     const handleAttr = target ? target.getAttribute('data-handle-index') : null;
     const handleIndex =
       handleAttr !== null ? Number(handleAttr) : null;
-    if (
-      handleIndex !== null &&
-      Number.isFinite(handleIndex) &&
-      this.selection.primary != null
-    ) {
-      const element = this.graph.getElement(this.selection.primary);
-      if (element && !element.locked) {
-        const b = getElementBounds(element);
-        if (!this.inGesture) {
-          this.graph.beginTransaction();
+    if (handleIndex !== null && Number.isFinite(handleIndex)) {
+      const isRefHandle = target?.getAttribute('data-ref-handle') === 'true';
+      if (isRefHandle) {
+        const refId = this.selection.selectedReferenceId;
+        const ref = refId !== undefined ? this.graph.getReferenceImage(refId) : undefined;
+        if (ref && !ref.locked) {
+          if (!this.inGesture) {
+            this.graph.beginTransaction();
+          }
+          this.inGesture = true;
+          this.isDragging = true;
+          this.dragHandleIndex = handleIndex;
+          this.dragRefId = ref.id;
+          this.dragStart = { x, y };
+          this.dragStartBounds = {
+            left: ref.x,
+            top: ref.y,
+            width: ref.width,
+            height: ref.height,
+          };
+          this.render();
+          return;
         }
-        this.inGesture = true;
-        this.isDragging = true;
-        this.dragHandleIndex = handleIndex;
-        this.dragElementId = this.selection.primary;
-        this.dragStart = { x, y };
-        this.dragStartBounds = {
-          left: b.left,
-          top: b.top,
-          width: b.width,
-          height: b.height,
-        };
-        this.render();
-        return;
+      } else if (this.selection.primary != null) {
+        const element = this.graph.getElement(this.selection.primary);
+        if (element && !element.locked) {
+          const b = getElementBounds(element);
+          if (!this.inGesture) {
+            this.graph.beginTransaction();
+          }
+          this.inGesture = true;
+          this.isDragging = true;
+          this.dragHandleIndex = handleIndex;
+          this.dragElementId = this.selection.primary;
+          this.dragStart = { x, y };
+          this.dragStartBounds = {
+            left: b.left,
+            top: b.top,
+            width: b.width,
+            height: b.height,
+          };
+          this.render();
+          return;
+        }
       }
     }
 
-    const targetElement = this.findElementAt(x, y);
+    const hit = this.findHitTarget(x, y);
 
-    if (targetElement) {
-      if (!targetElement.locked) {
-        this.selection.select(targetElement.id);
+    if (hit?.kind === 'ref') {
+      // Unlocked visible reference: select + prepare move gesture.
+      this.selection.selectReference(hit.ref.id);
+      if (!this.inGesture) {
+        this.graph.beginTransaction();
+      }
+      this.inGesture = true;
+      this.isDragging = true;
+      this.dragRefId = hit.ref.id;
+      this.dragStart = { x, y };
+    } else if (hit?.kind === 'element') {
+      if (!hit.element.locked) {
+        this.selection.select(hit.element.id);
         if (!this.inGesture) {
           this.graph.beginTransaction();
         }
         this.inGesture = true;
         this.isDragging = true;
-        this.dragElementId = targetElement.id;
+        this.dragElementId = hit.element.id;
         this.dragStart = { x, y };
-        this.dragStartDoc = this.getElementDocPos(targetElement.id);
-        this.onElementSelect?.(targetElement.id);
+        this.dragStartDoc = this.getElementDocPos(hit.element.id);
+        this.onElementSelect?.(hit.element.id);
       } else {
         this.selection.clear();
       }
@@ -514,6 +637,40 @@ export class CanvasRenderer {
       return;
     }
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
+
+    // Resize mode: a reference-image handle is being dragged (free scale).
+    if (
+      this.dragHandleIndex !== null &&
+      this.dragRefId &&
+      this.dragStart &&
+      this.dragStartBounds
+    ) {
+      const pos = HANDLE_POSITIONS[this.dragHandleIndex];
+      const deltaX = x - this.dragStart.x;
+      const deltaY = y - this.dragStart.y;
+
+      const { left, top, width, height } = this.dragStartBounds;
+      const newWidth = Math.max(width + deltaX * (pos.dx - 1), 1);
+      const newHeight = Math.max(height + deltaY * (pos.dy - 1), 1);
+      const newLeft = pos.dx === 0 ? left + deltaX : left;
+      const newTop = pos.dy === 0 ? top + deltaY : top;
+
+      this.graph.updateReferenceImage(this.dragRefId, {
+        x: newLeft,
+        y: newTop,
+        width: newWidth,
+        height: newHeight,
+      });
+
+      this.dragStart = { x, y };
+      this.dragStartBounds = {
+        left: newLeft,
+        top: newTop,
+        width: newWidth,
+        height: newHeight,
+      };
+      return;
+    }
 
     // Resize mode: a handle is being dragged.
     if (
@@ -567,6 +724,19 @@ export class CanvasRenderer {
       return;
     }
 
+    // Move mode: drag the selected reference image.
+    if (this.dragRefId) {
+      if (!this.dragStart) return;
+      const dx = x - this.dragStart.x;
+      const dy = y - this.dragStart.y;
+      const ref = this.graph.getReferenceImage(this.dragRefId);
+      if (ref) {
+        this.graph.updateReferenceImage(this.dragRefId, { x: ref.x + dx, y: ref.y + dy });
+      }
+      this.dragStart = { x, y };
+      return;
+    }
+
     // Move mode: drag the selected element.
     if (!this.dragStart || !this.dragElementId || !this.dragStartDoc) return;
     const dx = x - this.dragStart.x;
@@ -589,6 +759,7 @@ export class CanvasRenderer {
     this.isDragging = false;
     this.dragStart = null;
     this.dragElementId = null;
+    this.dragRefId = null;
     this.dragStartDoc = null;
     this.dragHandleIndex = null;
     this.dragStartBounds = null;

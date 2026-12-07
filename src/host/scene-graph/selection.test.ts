@@ -1,9 +1,11 @@
 /**
- * src/host/scene-graph/selection.test.ts — Selection state tests (spec 02: Select element).
+ * src/host/scene-graph/selection.test.ts — Selection state tests (spec 02: Select element
+ * + Phase 2 reference-image selection).
  */
 
 import { describe, it, expect } from 'vitest';
 import { Selection } from './selection.js';
+import type { SelectionChangeDetail } from './selection.js';
 
 describe('Selection', () => {
   it('starts empty', () => {
@@ -83,5 +85,88 @@ describe('Selection', () => {
     expect(s.size).toBe(3);
     expect(s.primary).toBe('c');
     expect(s.idsSnapshot).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('Selection — reference images', () => {
+  it('selectReference selects the ref and clears element selection', () => {
+    const s = new Selection();
+    s.select('a');
+    s.selectReference('ref1');
+    expect(s.selectedReferenceId).toBe('ref1');
+    expect(s.primaryReference).toBe('ref1');
+    expect(s.size).toBe(0);
+    expect(s.primary).toBeUndefined();
+    expect(s.isEmpty).toBe(false);
+  });
+
+  it('selecting an element clears the reference selection (mutual exclusion)', () => {
+    const s = new Selection();
+    s.selectReference('ref1');
+    s.select('a');
+    expect(s.selectedReferenceId).toBeUndefined();
+    expect(s.primary).toBe('a');
+    expect(s.isEmpty).toBe(false);
+  });
+
+  it('add/set/toggle selecting elements also clear the reference selection', () => {
+    const s = new Selection();
+    s.selectReference('ref1');
+    s.add('a');
+    expect(s.selectedReferenceId).toBeUndefined();
+
+    s.selectReference('ref1');
+    s.set(['b', 'c']);
+    expect(s.selectedReferenceId).toBeUndefined();
+    expect(s.size).toBe(2);
+
+    s.selectReference('ref1');
+    s.toggle('d');
+    expect(s.selectedReferenceId).toBeUndefined();
+    expect(s.has('d')).toBe(true);
+  });
+
+  it('clear() clears both element and reference selection', () => {
+    const s = new Selection();
+    s.selectReference('ref1');
+    expect(s.isEmpty).toBe(false);
+    s.clear();
+    expect(s.isEmpty).toBe(true);
+    expect(s.selectedReferenceId).toBeUndefined();
+
+    s.select('a');
+    s.clear();
+    expect(s.isEmpty).toBe(true);
+    expect(s.primary).toBeUndefined();
+  });
+
+  it('re-selecting the same reference does not dispatch change', () => {
+    const s = new Selection();
+    let count = 0;
+    s.addEventListener('change', () => {
+      count += 1;
+    });
+    s.selectReference('ref1');
+    expect(count).toBe(1);
+    s.selectReference('ref1');
+    expect(count).toBe(1);
+  });
+
+  it('change event detail carries id and referenceId', () => {
+    const s = new Selection();
+    const details: SelectionChangeDetail[] = [];
+    s.addEventListener('change', (evt: Event) => {
+      details.push((evt as CustomEvent<SelectionChangeDetail>).detail);
+    });
+
+    s.select('a');
+    s.selectReference('ref1');
+    s.clear();
+
+    expect(details).toEqual([
+      { id: 'a', referenceId: undefined },
+      { id: undefined, referenceId: 'ref1' },
+      { id: undefined, referenceId: undefined },
+    ]);
   });
 });

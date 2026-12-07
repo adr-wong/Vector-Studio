@@ -15,6 +15,7 @@ import type {
   ElementType,
   HistoryEntry,
   MutationKind,
+  ReferenceImage,
 } from '../../shared/model.js';
 import {
   createElement,
@@ -51,6 +52,40 @@ import {
   parsePoints,
   scalePoints,
 } from '../../shared/geometry/points.js';
+
+/**
+ * Cheap "did the reference images change?" check used on every mutation.
+ *
+ * Avoids `JSON.stringify` on reference images: their `src` is a multi-MB
+ * base64 data URL, and this comparison runs on every pointermove during a
+ * drag as well as on every element-only mutation. Only metadata fields are
+ * compared, plus `src.length` (O(1)) as a cheap guard. A src-only change
+ * with identical length and identical metadata cannot occur mid-session:
+ * `updateReferenceImage` does not accept a `src` patch (the only API that
+ * can change it), and adding a ref changes the array length.
+ */
+function referenceImagesChanged(a: readonly ReferenceImage[], b: readonly ReferenceImage[]): boolean {
+  if (a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) {
+    const ra = a[i];
+    const rb = b[i];
+    if (
+      ra.id !== rb.id ||
+      ra.x !== rb.x ||
+      ra.y !== rb.y ||
+      ra.width !== rb.width ||
+      ra.height !== rb.height ||
+      ra.opacity !== rb.opacity ||
+      ra.visible !== rb.visible ||
+      ra.locked !== rb.locked ||
+      ra.zIndex !== rb.zIndex ||
+      ra.src.length !== rb.src.length
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export class DocumentGraph extends EventTarget {
   private document: Document;
@@ -160,6 +195,12 @@ export class DocumentGraph extends EventTarget {
     const entry: HistoryEntry = {
       id: `hist_${generateElementId()}`,
       timestamp: Date.now(),
+      // Correctness over perf: `structuredClone` deep-copies reference-image
+      // data URLs so undo/redo restores the exact `src` (undo must not hand
+      // back a mutated string). That means up to `maxHistory` copies of each
+      // multi-MB data URL can be retained — an accepted memory tradeoff; the
+      // per-mutation stringify hot path (see referenceImagesChanged) is the
+      // one that matters for interaction latency.
       document: structuredClone(doc),
     };
     this.undoStack.push(entry);
@@ -236,7 +277,9 @@ export class DocumentGraph extends EventTarget {
     const next = structuredClone(this.document);
     mutate(next);
     // Skip history entry if nothing effectively changed (ignores metadata.modified).
-    const changed = JSON.stringify(next.elements) !== JSON.stringify(this.document.elements);
+    const changed =
+      JSON.stringify(next.elements) !== JSON.stringify(this.document.elements) ||
+      referenceImagesChanged(this.document.referenceImages, next.referenceImages);
     if (!changed) return false;
     if (this.transactionDepth > 0) {
       next.metadata.modified = Date.now();
@@ -803,6 +846,205 @@ export class DocumentGraph extends EventTarget {
     });
     return true;
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Reference images (tracing aids — separate from Element[])           */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Add a reference image (data URL) as a tracing aid. Pushes ONE history
+   * entry and dispatches a change.
+   *
+   * Defaults: position centered on the canvas (clamped to 0,0 when the image
+   * is larger than the canvas), opacity 0.5 (dim so traced lines stand out),
+   * visible, unlocked, and zIndex = min(element zIndex) − 1 (or −1 with no
+   * elements) so a new reference always sits BEHIND all existing elements.
+   *
+   * Z-order note: reference images share a conceptual zIndex space with
+   * elements — the canvas will later interleave them by comparing
+   * `ref.zIndex` against `element.zIndex`. This API only stores the value;
+   * use `updateReferenceImage` for arbitrary z (between layers),
+   * `sendReferenceImageBehindElements` / `bringReferenceImageToFront` for
+   * the common cases.
+   *
+   * Throws on invalid input (src must be a `data:image/` URL, width/height
+   * finite > 0).
+   */
+  addReferenceImage(input: {
+    src: string;
+    width: number;
+    height: number;
+    x?: number;
+    y?: number;
+    opacity?: number;
+  }): ReferenceImage {
+    if (typeof input.src !== 'string' || !input.src.startsWith('data:image/')) {
+      throw new Error('Reference image src must be a data:image/ URL');
+    }
+    if (!Number.isFinite(input.width) || input.width <= 0) {
+      throw new Error('Reference image width must be a finite number > 0');
+    }
+    if (!Number.isFinite(input.height) || input.height <= 0) {
+      throw new Error('Reference image height must be a finite number > 0');
+    }
+    if (input.x !== undefined && !Number.isFinite(input.x)) {
+      throw new Error('Reference image x must be a finite number');
+    }
+    if (input.y !== undefined && !Number.isFinite(input.y)) {
+      throw new Error('Reference image y must be a finite number');
+    }
+    if (input.opacity !== undefined && !Number.isFinite(input.opacity)) {
+      throw new Error('Reference image opacity must be a finite number');
+    }
+
+    const x = input.x ?? Math.max(0, (this.document.width - input.width) / 2);
+    const y = input.y ?? Math.max(0, (this.document.height - input.height) / 2);
+    const opacity = input.opacity !== undefined ? Math.min(1, Math.max(0, input.opacity)) : 0.5;
+    const ref: ReferenceImage = {
+      id: generateElementId(),
+      src: input.src,
+      x,
+      y,
+      width: input.width,
+      height: input.height,
+      opacity,
+      visible: true,
+      locked: false,
+      zIndex: this.minElementZIndex() - 1,
+    };
+
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      doc.referenceImages.push(ref);
+    });
+    return ref;
+  }
+
+  /** Reference image by id, or undefined. */
+  getReferenceImage(id: string): ReferenceImage | undefined {
+    return this.document.referenceImages.find((r) => r.id === id);
+  }
+
+  /** Reference images sorted by zIndex (ascending = back to front). */
+  getReferenceImagesSortedByZ(): ReferenceImage[] {
+    return [...this.document.referenceImages].sort((a, b) => a.zIndex - b.zIndex);
+  }
+
+  /**
+   * Update transform / opacity / z fields of a reference image. One history
+   * entry per call (gestures can wrap calls in beginTransaction/commitTransaction).
+   * `opacity` is clamped to 0..1; `width`/`height` must stay finite > 0.
+   * Throws if the id is not found or a numeric field is invalid.
+   *
+   * On a locked reference the geometry fields (`x`, `y`, `width`, `height`)
+   * are ignored (no mutation, no history entry — mirrors element mutations,
+   * which early-return when locked); `opacity` and `zIndex` still apply.
+   *
+   * An arbitrary `zIndex` places a reference between element layers; the
+   * behind/front helpers cover the common cases.
+   */
+  updateReferenceImage(
+    id: string,
+    patch: Partial<Pick<ReferenceImage, 'x' | 'y' | 'width' | 'height' | 'opacity' | 'zIndex'>>,
+  ): ReferenceImage {
+    if (!this.getReferenceImage(id)) throw new Error('Reference image not found');
+    if (patch.x !== undefined && !Number.isFinite(patch.x)) {
+      throw new Error('Reference image x must be a finite number');
+    }
+    if (patch.y !== undefined && !Number.isFinite(patch.y)) {
+      throw new Error('Reference image y must be a finite number');
+    }
+    if (patch.width !== undefined && (!Number.isFinite(patch.width) || patch.width <= 0)) {
+      throw new Error('Reference image width must be a finite number > 0');
+    }
+    if (patch.height !== undefined && (!Number.isFinite(patch.height) || patch.height <= 0)) {
+      throw new Error('Reference image height must be a finite number > 0');
+    }
+    if (patch.opacity !== undefined && !Number.isFinite(patch.opacity)) {
+      throw new Error('Reference image opacity must be a finite number');
+    }
+    if (patch.zIndex !== undefined && !Number.isFinite(patch.zIndex)) {
+      throw new Error('Reference image zIndex must be a finite number');
+    }
+
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      const target = doc.referenceImages.find((r) => r.id === id)!;
+      // Locked refs reject geometry changes — mirrors element mutations, which
+      // early-return (no throw, no history entry) when `element.locked`.
+      // Opacity and zIndex stay editable while locked: the panel needs them
+      // (and the z-order helpers rely on zIndex).
+      if (!target.locked) {
+        if (patch.x !== undefined) target.x = patch.x;
+        if (patch.y !== undefined) target.y = patch.y;
+        if (patch.width !== undefined) target.width = patch.width;
+        if (patch.height !== undefined) target.height = patch.height;
+      }
+      if (patch.opacity !== undefined) target.opacity = Math.min(1, Math.max(0, patch.opacity));
+      if (patch.zIndex !== undefined) target.zIndex = patch.zIndex;
+    });
+    return this.getReferenceImage(id)!;
+  }
+
+  /** Set reference image visibility (hidden refs are skipped by canvas/export). */
+  setReferenceImageVisibility(id: string, visible: boolean): void {
+    if (!this.getReferenceImage(id)) throw new Error('Reference image not found');
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      const target = doc.referenceImages.find((r) => r.id === id)!;
+      target.visible = visible;
+    });
+  }
+
+  /** Set reference image locked state (locked refs are not selectable/movable). */
+  setReferenceImageLocked(id: string, locked: boolean): void {
+    if (!this.getReferenceImage(id)) throw new Error('Reference image not found');
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      const target = doc.referenceImages.find((r) => r.id === id)!;
+      target.locked = locked;
+    });
+  }
+
+  /**
+   * Remove a reference image by id. Undoable. Unknown id is a no-op
+   * (matches removeElement behavior).
+   */
+  removeReferenceImage(id: string): void {
+    if (!this.getReferenceImage(id)) return;
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      doc.referenceImages = doc.referenceImages.filter((r) => r.id !== id);
+    });
+  }
+
+  /** Remove all reference images (undoable; also covered by clearDocument). */
+  clearReferenceImages(): void {
+    this.snapshotAndApply('set-reference-image', (doc) => {
+      doc.referenceImages = [];
+    });
+  }
+
+  /** Send a reference image behind every element: zIndex = min(element z) − 1 (−1 with no elements). */
+  sendReferenceImageBehindElements(id: string): void {
+    if (!this.getReferenceImage(id)) throw new Error('Reference image not found');
+    this.updateReferenceImage(id, { zIndex: this.minElementZIndex() - 1 });
+  }
+
+  /** Bring a reference image in front of every element: zIndex = max(element z) + 1 (1 with no elements). */
+  bringReferenceImageToFront(id: string): void {
+    if (!this.getReferenceImage(id)) throw new Error('Reference image not found');
+    const maxZ =
+      this.document.elements.length > 0
+        ? Math.max(...this.document.elements.map((e) => e.zIndex))
+        : 0;
+    this.updateReferenceImage(id, { zIndex: maxZ + 1 });
+  }
+
+  /** Lowest element zIndex in the document (0 when there are no elements). */
+  private minElementZIndex(): number {
+    if (this.document.elements.length === 0) return 0;
+    return Math.min(...this.document.elements.map((e) => e.zIndex));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* SVG import                                                         */
+  /* ------------------------------------------------------------------ */
 
   /** Import an SVG string into the document, replacing current contents. Throws on invalid SVG. */
   importSvg(svgText: string): Document {

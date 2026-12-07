@@ -65,6 +65,60 @@ describe('SvgExporter', () => {
     expect(svg).toContain('opacity="0.5"');
   });
 
+  it('excludes hidden reference images even when includeReferenceImages is true', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const doc = g.getDocument();
+    doc.referenceImages.push({
+      id: 'ref-hidden',
+      src: 'data:image/png;base64,hidden',
+      x: 0, y: 0, width: 100, height: 100,
+      opacity: 0.5, visible: false, locked: false, zIndex: 0,
+    });
+
+    const exporter = new SvgExporter(g);
+    const svg = exporter.serialize({ includeReferenceImages: true });
+    expect(svg).not.toContain('ref-hidden');
+    expect(svg).not.toContain('data:image/png');
+    expect(svg).not.toContain('<image');
+  });
+
+  it('excludes all reference images by default when multiple are present', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const doc = g.getDocument();
+    doc.referenceImages.push(
+      {
+        id: 'ref-a',
+        src: 'data:image/png;base64,aaaa',
+        x: 0, y: 0, width: 50, height: 50,
+        opacity: 1, visible: true, locked: false, zIndex: 0,
+      },
+      {
+        id: 'ref-b',
+        src: 'data:image/jpeg;base64,bbbb',
+        x: 10, y: 10, width: 60, height: 60,
+        opacity: 0.7, visible: true, locked: false, zIndex: 1,
+      },
+      {
+        id: 'ref-c',
+        src: 'data:image/png;base64,cccc',
+        x: 20, y: 20, width: 70, height: 70,
+        opacity: 0.3, visible: true, locked: false, zIndex: 2,
+      },
+    );
+    const rect = g.addElement('rect');
+
+    const exporter = new SvgExporter(g);
+    const svg = exporter.serialize();
+    expect(svg).toContain(`id="${rect.id}"`);
+    expect(svg).not.toContain('<image');
+    expect(svg).not.toContain('data:image');
+    for (const id of ['ref-a', 'ref-b', 'ref-c']) {
+      expect(svg).not.toContain(id);
+    }
+  });
+
   it('download returns the SVG string and creates a blob URL', () => {
     globalThis.URL.createObjectURL = () => 'blob:mock-url';
     globalThis.URL.revokeObjectURL = () => undefined;

@@ -59,6 +59,10 @@ export class Preview {
     bg.setAttribute('fill', '#ffffff');
     this.viewport.appendChild(bg);
 
+    // Ticket 008 / spec 02: reference images (doc.referenceImages) are
+    // intentionally excluded from the preview — the preview is the clean,
+    // exportable output view; refs are tracing aids that only live on the
+    // editing canvas and are excluded from exports by default.
     for (const element of this.graph.getElementsSortedByZ()) {
       if (!element.visible) continue;
       const svgEl = this.elementToSvg(element);
