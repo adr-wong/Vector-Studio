@@ -23,6 +23,7 @@ Provide a single-page editing surface where a user can create a new SVG document
 | Move element | The element follows the pointer/inputs and lands at the new position. |
 | Resize / rotate element | Geometry updates visibly; proportions behave predictably (aspect lock optional). |
 | Edit properties (fill, stroke, opacity, font, coordinates) | The change applies to the selected element in real time. |
+| Edit geometry (path `d` / polygon `points`) | The path `d` string and the polygon vertices are editable in the property inspector with validation; invalid input is rejected with a short message and leaves the document unchanged. |
 | Align / distribute / reorder (z-order) | Element positions or stacking order update as requested. |
 | Group / ungroup | Treated units select, move, and transform together; ungroup restores individuals. |
 | Duplicate | An identical copy appears offset from the original and becomes selected. |
@@ -45,11 +46,12 @@ Provide a single-page editing surface where a user can create a new SVG document
 
 ## Progress markers
 
-- [ ] Blank document can be created and saved.
-- [ ] All listed element types can be added and manipulated.
-- [ ] Property inspector edits apply live to the selection.
-- [ ] Undo/redo covers every mutation type.
-- [ ] Import and export round-trip an SVG without visual regression.
+- [x] Blank document can be created and saved.
+- [x] All listed element types can be added and manipulated.
+- [x] Property inspector edits apply live to the selection.
+- [x] Undo/redo covers every mutation type.
+- [x] Import and export round-trip an SVG without visual regression.
 - [ ] Reference image can be imported, transformed, adjusted, locked, and hidden.
 - [ ] Reference images are excluded from exports by default.
 - [ ] UI-produced documents are byte-equivalent in meaning to MCP-produced documents (same document model).
+- [x] Path `d` and polygon `points` can be edited from the property inspector with validation.

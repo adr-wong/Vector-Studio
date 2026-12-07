@@ -1,0 +1,603 @@
+/**
+ * host/ui/canvas.ts — SVG canvas renderer with selection indicators and pointer interaction.
+ *
+ * Renders the DocumentGraph's document as inline SVG, paints selection boxes around
+ * selected elements, and handles pointer-driven selection + move. Zoom/pan are view-only
+ * (document coordinates never change).
+ *
+ * Strict TypeScript. No `any`.
+ */
+
+import type { DocumentGraph } from '../scene-graph/graph.js';
+import type { Selection } from '../scene-graph/selection.js';
+import type { Element } from '../../shared/model.js';
+import { getElementBounds } from '../scene-graph/transform.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** CSS class names used by the canvas. */
+const CLASSES = {
+  wrapper: 'vs-canvas-wrapper',
+  svg: 'vs-canvas-svg',
+  viewport: 'vs-canvas-viewport',
+  selection: 'vs-canvas-selection',
+  handle: 'vs-canvas-handle',
+  element: 'vs-canvas-element',
+};
+
+/** Handle positions around a selection box. */
+const HANDLE_POSITIONS = [
+  { dx: 0, dy: 0, cursor: 'nw-resize' }, // top-left
+  { dx: 1, dy: 0, cursor: 'n-resize' }, // top-center
+  { dx: 2, dy: 0, cursor: 'ne-resize' }, // top-right
+  { dx: 0, dy: 1, cursor: 'w-resize' }, // middle-left
+  { dx: 2, dy: 1, cursor: 'e-resize' }, // middle-right
+  { dx: 0, dy: 2, cursor: 'sw-resize' }, // bottom-left
+  { dx: 1, dy: 2, cursor: 's-resize' }, // bottom-center
+  { dx: 2, dy: 2, cursor: 'se-resize' }, // bottom-right
+];
+
+export interface CanvasRendererOptions {
+  container: HTMLElement;
+  width?: number;
+  height?: number;
+}
+
+export class CanvasRenderer {
+  private readonly container: HTMLElement;
+  private readonly wrapper: HTMLElement;
+  private readonly svg: SVGSVGElement;
+  private readonly viewport: SVGGElement; // group that holds pan/zoom transform
+
+  private graph: DocumentGraph;
+  private selection: Selection;
+
+  private zoom = 1;
+  private panX = 0;
+  private panY = 0;
+
+  private isDragging = false;
+  private dragStart: { x: number; y: number } | null = null;
+  private dragElementId: string | null = null;
+  private dragStartDoc: { x: number; y: number } | null = null;
+
+  private dragHandleIndex: number | null = null;
+  private dragStartBounds: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null = null;
+  private inGesture = false;
+
+  private onElementSelect: ((id: string) => void) | null = null;
+
+  constructor(options: CanvasRendererOptions, graph: DocumentGraph, selection: Selection) {
+    this.container = options.container;
+    this.graph = graph;
+    this.selection = selection;
+
+    this.wrapper = document.createElement('div');
+    this.wrapper.className = CLASSES.wrapper;
+    this.wrapper.style.cssText = `
+      position: relative;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      overflow: hidden;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      touch-action: none;
+    `;
+
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('class', CLASSES.svg);
+    this.svg.setAttribute('width', '100%');
+    this.svg.setAttribute('height', '100%');
+    this.svg.setAttribute('viewBox', `0 0 ${options.width ?? 800} ${options.height ?? 600}`);
+    this.svg.style.cssText = 'display: block; cursor: crosshair;';
+
+    this.viewport = document.createElementNS(SVG_NS, 'g');
+    this.viewport.setAttribute('class', CLASSES.viewport);
+    this.svg.appendChild(this.viewport);
+    this.wrapper.appendChild(this.svg);
+    this.container.appendChild(this.wrapper);
+
+    this.bindPointerEvents();
+
+    // React to document changes.
+    this.graph.addEventListener('change', () => this.render());
+    // React to selection changes (re-forwarded from app.ts via graph.selectionchange).
+    this.graph.addEventListener('selectionchange', () => this.render());
+    // Initial render.
+    this.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Public API                                                         */
+  /* ------------------------------------------------------------------ */
+
+  /** Set the zoom factor (view-only). */
+  setZoom(zoom: number): void {
+    this.zoom = zoom;
+    this.updateViewportTransform();
+  }
+
+  /** Set pan offset (view-only). */
+  setPan(x: number, y: number): void {
+    this.panX = x;
+    this.panY = y;
+    this.updateViewportTransform();
+  }
+
+  /** Current zoom factor (view-only). */
+  getZoom(): number {
+    return this.zoom;
+  }
+
+  /** Current pan X (view-only). */
+  getPanX(): number {
+    return this.panX;
+  }
+
+  /** Current pan Y (view-only). */
+  getPanY(): number {
+    return this.panY;
+  }
+
+  /** Zoom/pan by delta (used by wheel + drag). */
+  zoomBy(delta: number, centerX: number, centerY: number): void {
+    const newZoom = Math.min(5, Math.max(0.1, this.zoom + delta));
+    if (newZoom === this.zoom) return;
+    // Adjust pan so the point under the cursor stays put.
+    const cx = centerX / this.zoom - this.panX / this.zoom;
+    const cy = centerY / this.zoom - this.panY / this.zoom;
+    this.zoom = newZoom;
+    this.panX = (centerX / newZoom - cx) * newZoom;
+    this.panY = (centerY / newZoom - cy) * newZoom;
+    this.updateViewportTransform();
+  }
+
+  /** Pan by delta pixels. */
+  panBy(dx: number, dy: number): void {
+    this.panX += dx;
+    this.panY += dy;
+    this.updateViewportTransform();
+  }
+
+  /** Apply the current zoom/pan as a transform on the viewport group. */
+  private updateViewportTransform(): void {
+    this.viewport.setAttribute(
+      'transform',
+      `translate(${this.panX},${this.panY}) scale(${this.zoom})`,
+    );
+  }
+
+  /** Register a callback invoked when an element is selected. */
+  onSelect(callback: (id: string) => void): void {
+    this.onElementSelect = callback;
+  }
+
+  /** Get the container element (for layout). */
+  getElement(): HTMLElement {
+    return this.wrapper;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Rendering                                                          */
+  /* ------------------------------------------------------------------ */
+
+  private render(): void {
+    const doc = this.graph.getDocument();
+    const selectedIds = new Set(this.selection.idsSnapshot);
+
+    // Clear viewport but keep the group.
+    while (this.viewport.firstChild) {
+      this.viewport.removeChild(this.viewport.firstChild);
+    }
+
+    // Set viewBox to document size.
+    this.svg.setAttribute('viewBox', `0 0 ${doc.width} ${doc.height}`);
+
+    // Background rect (canvas area).
+    const bg = document.createElementNS(SVG_NS, 'rect');
+    bg.setAttribute('x', '0');
+    bg.setAttribute('y', '0');
+    bg.setAttribute('width', String(doc.width));
+    bg.setAttribute('height', String(doc.height));
+    bg.setAttribute('fill', '#ffffff');
+    bg.setAttribute('pointer-events', 'none');
+    this.viewport.appendChild(bg);
+
+    // Render elements in z-order (back to front).
+    const sorted = this.graph.getElementsSortedByZ();
+    for (const element of sorted) {
+      if (!element.visible) continue;
+      const svgEl = this.elementToSvg(element);
+      if (svgEl) {
+        if (selectedIds.has(element.id)) {
+          svgEl.classList.add(CLASSES.element);
+          svgEl.classList.add('selected');
+        }
+        this.viewport.appendChild(svgEl);
+      }
+    }
+
+    // Selection indicators (one box around primary selection).
+    const primary = this.selection.primary;
+    if (primary) {
+      const element = this.graph.getElement(primary);
+      if (element) {
+        this.drawSelectionBox(element);
+      }
+    }
+  }
+
+  /** Convert an internal Element to an SVG element. */
+  private elementToSvg(element: Element): SVGElement | null {
+    const { type, properties } = element;
+    const p = properties;
+    const el = document.createElementNS(SVG_NS, type === 'path' ? 'path' : type === 'polygon' ? 'polygon' : type);
+    el.setAttribute('data-id', element.id);
+    el.style.cursor = element.locked ? 'not-allowed' : 'pointer';
+
+    const fill = p.fill ?? 'none';
+    const stroke = p.stroke ?? 'none';
+    const strokeWidth = p['stroke-width'] ?? 1;
+    const opacity = p.opacity ?? 1;
+
+    el.setAttribute('fill', fill);
+    el.setAttribute('stroke', stroke);
+    el.setAttribute('stroke-width', String(strokeWidth));
+    el.setAttribute('opacity', String(opacity));
+    if (element.locked) el.setAttribute('data-locked', 'true');
+
+    // Transform (rotation).
+    const rotation = (p.rotation as number | undefined) ?? 0;
+    if (rotation) {
+      const b = getElementBounds(element);
+      el.setAttribute(
+        'transform',
+        `rotate(${rotation} ${b.centerX} ${b.centerY})`,
+      );
+    }
+
+    switch (type) {
+      case 'rect':
+        el.setAttribute('x', String(p.x ?? 0));
+        el.setAttribute('y', String(p.y ?? 0));
+        el.setAttribute('width', String(p.width ?? 0));
+        el.setAttribute('height', String(p.height ?? 0));
+        if (p.rx) el.setAttribute('rx', String(p.rx));
+        if (p.ry) el.setAttribute('ry', String(p.ry));
+        break;
+      case 'ellipse':
+        el.setAttribute('cx', String(p.cx ?? 0));
+        el.setAttribute('cy', String(p.cy ?? 0));
+        el.setAttribute('rx', String(p.rx ?? 0));
+        el.setAttribute('ry', String(p.ry ?? 0));
+        break;
+      case 'line':
+        el.setAttribute('x1', String(p.x1 ?? 0));
+        el.setAttribute('y1', String(p.y1 ?? 0));
+        el.setAttribute('x2', String(p.x2 ?? 0));
+        el.setAttribute('y2', String(p.y2 ?? 0));
+        el.setAttribute('fill', 'none');
+        break;
+      case 'path':
+        el.setAttribute('d', String(p.d ?? ''));
+        break;
+      case 'polygon':
+        el.setAttribute('points', String(p.points ?? ''));
+        break;
+      case 'text':
+        el.setAttribute('x', String(p.x ?? 0));
+        el.setAttribute('y', String(p.y ?? 0));
+        el.setAttribute('font-family', String(p['font-family'] ?? 'sans-serif'));
+        el.setAttribute('font-size', String(p['font-size'] ?? 24));
+        el.textContent = p.content ?? '';
+        break;
+      case 'image':
+        el.setAttribute('x', String(p.x ?? 0));
+        el.setAttribute('y', String(p.y ?? 0));
+        el.setAttribute('width', String(p.width ?? 0));
+        el.setAttribute('height', String(p.height ?? 0));
+        if (p.src) el.setAttributeNS('http://www.w3.org/1999/xlink', 'href', p.src);
+        el.setAttribute('href', p.src ?? '');
+        break;
+      case 'group':
+        // Group transform applied via translate on the <g>.
+        el.setAttribute('transform', `translate(${p.x ?? 0},${p.y ?? 0})`);
+        break;
+    }
+
+    return el;
+  }
+
+  /** Draw a selection box + handles around an element. */
+  private drawSelectionBox(element: Element): void {
+    const b = getElementBounds(element);
+    const size = 8;
+
+    // Outline rect.
+    const outline = document.createElementNS(SVG_NS, 'rect');
+    outline.setAttribute('x', String(b.left));
+    outline.setAttribute('y', String(b.top));
+    outline.setAttribute('width', String(b.width));
+    outline.setAttribute('height', String(b.height));
+    outline.setAttribute('fill', 'none');
+    outline.setAttribute('stroke', '#4f46e5');
+    outline.setAttribute('stroke-width', '2');
+    outline.setAttribute('stroke-dasharray', '6,4');
+    outline.setAttribute('pointer-events', 'none');
+    outline.classList.add(CLASSES.selection);
+    this.viewport.appendChild(outline);
+
+    // Handles.
+    HANDLE_POSITIONS.forEach((pos, i) => {
+      const hx = b.left + (b.width * pos.dx) / 2 - size / 2;
+      const hy = b.top + (b.height * pos.dy) / 2 - size / 2;
+      const handle = document.createElementNS(SVG_NS, 'rect');
+      handle.setAttribute('x', String(hx));
+      handle.setAttribute('y', String(hy));
+      handle.setAttribute('width', String(size));
+      handle.setAttribute('height', String(size));
+      handle.setAttribute('fill', '#4f46e5');
+      handle.setAttribute('stroke', '#ffffff');
+      handle.setAttribute('stroke-width', '1');
+      handle.setAttribute('cursor', pos.cursor);
+      handle.style.cursor = pos.cursor;
+      handle.setAttribute('data-handle-index', String(i));
+      handle.classList.add(CLASSES.handle);
+      this.viewport.appendChild(handle);
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Pointer interaction                                                */
+  /* ------------------------------------------------------------------ */
+
+  private bindPointerEvents(): void {
+    const svg = this.svg;
+
+    svg.addEventListener('pointerdown', (e) => this.onPointerDown(e as PointerEvent));
+    svg.addEventListener('pointermove', (e) => this.onPointerMove(e as PointerEvent));
+    svg.addEventListener('pointerup', (e) => this.onPointerUp(e as PointerEvent));
+    svg.addEventListener('pointercancel', (e) => this.onPointerUp(e as PointerEvent));
+
+    // Safety net: if the pointer is released outside the SVG the svg-level
+    // handlers never fire, which would leave the gesture transaction open forever.
+    // endGesture is idempotent, so this is a no-op when the svg handler already ran.
+    window.addEventListener('pointerup', () => this.endGesture());
+    window.addEventListener('pointercancel', () => this.endGesture());
+
+    // Wheel: zoom under cursor (view-only, document coordinates unchanged).
+    svg.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const delta = -e.deltaY * 0.001;
+        const rect = this.svg.getBoundingClientRect();
+        this.zoomBy(delta, e.clientX - rect.left, e.clientY - rect.top);
+      },
+      { passive: false },
+    );
+
+    // Pan with right-click / space+drag.
+    let isPanning = false;
+    let panStart: { x: number; y: number } | null = null;
+    svg.addEventListener('mousedown', (e) => {
+      if (e.button === 1 || e.button === 2) {
+        isPanning = true;
+        panStart = { x: e.clientX, y: e.clientY };
+        svg.style.cursor = 'grabbing';
+      }
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isPanning || !panStart) return;
+      this.panBy(e.clientX - panStart.x, e.clientY - panStart.y);
+      panStart = { x: e.clientX, y: e.clientY };
+    });
+    window.addEventListener('mouseup', () => {
+      isPanning = false;
+      panStart = null;
+      svg.style.cursor = 'crosshair';
+    });
+  }
+
+  private screenToDoc(x: number, y: number): { x: number; y: number } {
+    const svg = this.svg;
+    const pt = svg.createSVGPoint();
+    pt.x = x;
+    pt.y = y;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { x, y };
+    // getScreenCTM maps SVG viewBox/user space → screen. It does NOT include
+    // the viewport group's translate(panX,panY) scale(zoom) transform (that lives
+    // on a child <g>), so undo it here to obtain true document coordinates.
+    const svgP = pt.matrixTransform(ctm.inverse());
+    return {
+      x: (svgP.x - this.panX) / this.zoom,
+      y: (svgP.y - this.panY) / this.zoom,
+    };
+  }
+
+  private findElementAt(x: number, y: number): Element | null {
+    // Check front-to-back.
+    const sorted = [...this.graph.getElementsSortedByZ()].reverse();
+    for (const element of sorted) {
+      if (!element.visible) continue;
+      const b = getElementBounds(element);
+      // Add a small hit tolerance.
+      const tol = 6;
+      if (
+        x >= b.left - tol &&
+        x <= b.right + tol &&
+        y >= b.top - tol &&
+        y <= b.bottom + tol
+      ) {
+        return element;
+      }
+    }
+    return null;
+  }
+
+  private onPointerDown(e: PointerEvent): void {
+    if (e.button !== 0) return;
+    // Close any stale gesture left over from a lost pointerup (e.g. released
+    // outside the browser window). No-op in the normal flow.
+    this.endGesture();
+    const { x, y } = this.screenToDoc(e.clientX, e.clientY);
+
+    // Handle drag: resize the selected element.
+    const target = e.target as HTMLElement | null;
+    const handleAttr = target ? target.getAttribute('data-handle-index') : null;
+    const handleIndex =
+      handleAttr !== null ? Number(handleAttr) : null;
+    if (
+      handleIndex !== null &&
+      Number.isFinite(handleIndex) &&
+      this.selection.primary != null
+    ) {
+      const element = this.graph.getElement(this.selection.primary);
+      if (element && !element.locked) {
+        const b = getElementBounds(element);
+        if (!this.inGesture) {
+          this.graph.beginTransaction();
+        }
+        this.inGesture = true;
+        this.isDragging = true;
+        this.dragHandleIndex = handleIndex;
+        this.dragElementId = this.selection.primary;
+        this.dragStart = { x, y };
+        this.dragStartBounds = {
+          left: b.left,
+          top: b.top,
+          width: b.width,
+          height: b.height,
+        };
+        this.render();
+        return;
+      }
+    }
+
+    const targetElement = this.findElementAt(x, y);
+
+    if (targetElement) {
+      if (!targetElement.locked) {
+        this.selection.select(targetElement.id);
+        if (!this.inGesture) {
+          this.graph.beginTransaction();
+        }
+        this.inGesture = true;
+        this.isDragging = true;
+        this.dragElementId = targetElement.id;
+        this.dragStart = { x, y };
+        this.dragStartDoc = this.getElementDocPos(targetElement.id);
+        this.onElementSelect?.(targetElement.id);
+      } else {
+        this.selection.clear();
+      }
+    } else {
+      this.selection.clear();
+    }
+    this.render();
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    if (!this.isDragging) return;
+    // pointerup may never arrive if the button was released outside the
+    // browser window; re-entry only produces pointermove with buttons=0.
+    if ((e.buttons & 1) === 0) {
+      this.endGesture();
+      return;
+    }
+    const { x, y } = this.screenToDoc(e.clientX, e.clientY);
+
+    // Resize mode: a handle is being dragged.
+    if (
+      this.dragHandleIndex !== null &&
+      this.dragElementId &&
+      this.dragStart &&
+      this.dragStartBounds
+    ) {
+      const pos = HANDLE_POSITIONS[this.dragHandleIndex];
+      const deltaX = x - this.dragStart.x;
+      const deltaY = y - this.dragStart.y;
+
+      const { left, top, width, height } = this.dragStartBounds;
+      const newWidth = Math.max(width + deltaX * (pos.dx - 1), 1);
+      const newHeight = Math.max(height + deltaY * (pos.dy - 1), 1);
+
+      const newLeft = pos.dx === 0 ? left + deltaX : left;
+      const newTop = pos.dy === 0 ? top + deltaY : top;
+
+      const element = this.graph.getElement(this.dragElementId);
+      const isPathOrPolygon = element?.type === 'path' || element?.type === 'polygon';
+
+      if (isPathOrPolygon) {
+        // Scale around the fixed corner/edge opposite the dragged handle — one graph call, no moveElement.
+        const sx = width > 0 ? newWidth / width : 1;
+        const sy = height > 0 ? newHeight / height : 1;
+        const ox = pos.dx === 0 ? left + width : left; // fixed x edge
+        const oy = pos.dy === 0 ? top + height : top; // fixed y edge
+        this.graph.scaleElement(this.dragElementId, sx, sy, ox, oy);
+      } else {
+        this.graph.resizeElement(this.dragElementId, newWidth, newHeight);
+        const isEllipse = element?.type === 'ellipse';
+        let moveX = newLeft - left;
+        let moveY = newTop - top;
+        if (isEllipse) {
+          moveX = (pos.dx === 0 || pos.dx === 2) ? deltaX / 2 : 0;
+          moveY = (pos.dy === 0 || pos.dy === 2) ? deltaY / 2 : 0;
+        }
+        if (moveX !== 0 || moveY !== 0) {
+          this.graph.moveElement(this.dragElementId, moveX, moveY);
+        }
+      }
+
+      this.dragStart = { x, y };
+      this.dragStartBounds = {
+        left: newLeft,
+        top: newTop,
+        width: newWidth,
+        height: newHeight,
+      };
+      return;
+    }
+
+    // Move mode: drag the selected element.
+    if (!this.dragStart || !this.dragElementId || !this.dragStartDoc) return;
+    const dx = x - this.dragStart.x;
+    const dy = y - this.dragStart.y;
+    this.graph.moveElement(this.dragElementId, dx, dy);
+    this.dragStart = { x, y };
+  }
+
+  private onPointerUp(_e: PointerEvent): void {
+    this.endGesture();
+  }
+
+  /** Terminate the full gesture: commit the open transaction and reset all
+   * drag state to idle (idempotent). */
+  private endGesture(): void {
+    if (this.inGesture) {
+      this.graph.commitTransaction();
+      this.inGesture = false;
+    }
+    this.isDragging = false;
+    this.dragStart = null;
+    this.dragElementId = null;
+    this.dragStartDoc = null;
+    this.dragHandleIndex = null;
+    this.dragStartBounds = null;
+  }
+
+  private getElementDocPos(id: string): { x: number; y: number } | null {
+    const el = this.graph.getElement(id);
+    if (!el) return null;
+    const b = getElementBounds(el);
+    return { x: b.left, y: b.top };
+  }
+}

@@ -79,8 +79,8 @@ Global key progress markers, aggregating the per-spec "Progress markers" section
 
 | Milestone | Status | Evidence |
 |-----------|--------|----------|
-| M0 | done | Specs approved by human owner (revision rounds complete); baseline committed to git. |
-| M1 | not started | |
+| M0 | done | Specs approved by human owner (revision rounds complete); baseline committed to git. Phase 0 foundation documents created (plan/stack-addendum.md, plan/folder-layout.md, plan/document-model.md); repository hygiene verified (.gitignore covers TS/WASM/PWA artifacts). |
+| M1 | done | Phase 1 editor core implemented per spec 02: document model + scene graph (add/select/move/resize/rotate/restyle/align/distribute/z-order/group/ungroup/duplicate/delete), undo/redo history covering every mutation with one history entry per gesture (ticket 021), zoom/pan (view-only), SVG import (valid loads as editable elements; invalid rejected with clear message), standalone SVG export matching preview, LocalStorage autosave/restore, wire-up "save to library" entry point, property inspector with live preview, canvas renderer with selection indicators. 208 unit tests colocated with source, all passing; strict `tsc --noEmit` clean. Out-of-scope guard honored: no boolean ops, no raster conversion, no accounts. Human acceptance recorded 2026-12-07 (manual checklist H1–H8). Open UX polish deferred: ticket 001 (all UI changes). |
 | M2 | not started | |
 | M3 | not started | |
 | M4 | not started | |

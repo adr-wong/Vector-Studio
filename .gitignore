@@ -37,3 +37,16 @@ Thumbs.db
 
 # Etc.
 reportes/
+knowledge/
+
+# Tickets
+tickets/
+
+# Local session artifacts
+orchestrator_output.txt
+*_dump.txt
+dump.sh
+.playwright-mcp/
+
+# Python
+__pycache__/

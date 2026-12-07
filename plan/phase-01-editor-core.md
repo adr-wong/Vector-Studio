@@ -1,7 +1,7 @@
 # Phase 1 — Editor Core
 
 **Maps to:** M1 · spec 02
-**Status:** not started
+**Status:** done (2026-12-07)
 
 ## Goal
 
@@ -36,8 +36,8 @@ A user can create an SVG from a blank document, manipulate shapes and text, and 
 
 ## Exit criteria
 
-- [ ] All spec-02 progress markers checked.
-- [ ] Import → edit → export round-trip passes without visual regression.
-- [ ] Undo/redo verified for every mutation type.
-- [ ] Out-of-scope guard: no boolean ops, no raster conversion, no accounts introduced.
-- [ ] Human acceptance recorded; M1 tracking row updated.
+- [x] All Phase-1 spec-02 progress markers checked (reference-image and MCP markers belong to Phases 2 and 6).
+- [x] Import → edit → export round-trip passes without visual regression.
+- [x] Undo/redo verified for every mutation type.
+- [x] Out-of-scope guard: no boolean ops, no raster conversion, no accounts introduced.
+- [x] Human acceptance recorded; M1 tracking row updated.

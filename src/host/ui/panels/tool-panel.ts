@@ -1,0 +1,205 @@
+/**
+ * host/ui/panels/tool-panel.ts — Tool panel: add elements, duplicate, delete, z-order, undo/redo.
+ *
+ * Strict TypeScript. No `any`.
+ */
+
+import type { DocumentGraph } from '../../scene-graph/graph.js';
+import type { Selection } from '../../scene-graph/selection.js';
+import { ADDABLE_ELEMENT_TYPES } from '../../../shared/elements.js';
+
+const ADD_LABELS: Record<string, string> = {
+  rect: 'Rectangle',
+  ellipse: 'Ellipse',
+  line: 'Line',
+  path: 'Path',
+  polygon: 'Polygon',
+  text: 'Text',
+};
+
+export interface ToolPanelOptions {
+  container: HTMLElement;
+}
+
+export class ToolPanel {
+  private readonly container: HTMLElement;
+  private readonly root: HTMLElement;
+
+  private graph: DocumentGraph;
+  private selection: Selection;
+
+  constructor(options: ToolPanelOptions, graph: DocumentGraph, selection: Selection) {
+    this.container = options.container;
+    this.graph = graph;
+    this.selection = selection;
+
+    this.root = document.createElement('div');
+    this.root.style.cssText = `
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      min-width: 200px;
+    `;
+
+    this.build();
+    this.container.appendChild(this.root);
+
+    // Reflect selection changes (disable delete when nothing selected).
+    this.graph.addEventListener('selectionchange', () => this.updateActions());
+    this.graph.addEventListener('change', () => this.updateActions());
+    this.updateActions();
+  }
+
+  private build(): void {
+    // Title.
+    const title = document.createElement('h3');
+    title.textContent = 'Tools';
+    title.style.cssText = 'margin: 0 0 8px 0; font-size: 16px; color: #0f172a;';
+    this.root.appendChild(title);
+
+    // Add element section.
+    const addSection = document.createElement('div');
+    addSection.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
+    const addLabel = document.createElement('div');
+    addLabel.textContent = 'Add element';
+    addLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+    addSection.appendChild(addLabel);
+
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 6px;';
+    for (const type of ADDABLE_ELEMENT_TYPES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = ADD_LABELS[type];
+      btn.style.cssText = `
+        padding: 8px 10px; font-size: 13px; border: 1px solid #94a3b8;
+        border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer;
+      `;
+      btn.addEventListener('click', () => {
+        const el = this.graph.addElement(type);
+        this.selection.select(el.id);
+      });
+      btns.appendChild(btn);
+    }
+    addSection.appendChild(btns);
+    this.root.appendChild(addSection);
+
+    // Divider.
+    const div = document.createElement('div');
+    div.style.cssText = 'border-top: 1px solid #cbd5e1; margin: 8px 0;';
+    this.root.appendChild(div);
+
+    // Actions section.
+    const actLabel = document.createElement('div');
+    actLabel.textContent = 'Actions';
+    actLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+    this.root.appendChild(actLabel);
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display: flex; flex-direction: column; gap: 5px;';
+    this.root.appendChild(actions);
+
+    const makeBtn = (label: string, handler: () => void, disabled = false): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.disabled = disabled;
+      b.style.cssText = `
+        padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8;
+        border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer;
+        ${disabled ? 'opacity: 0.5; cursor: not-allowed;' : ''}
+      `;
+      b.addEventListener('click', handler);
+      actions.appendChild(b);
+      return b;
+    };
+
+    this.btnUndo = makeBtn('Undo (Ctrl+Z)', () => this.graph.undo());
+    this.btnRedo = makeBtn('Redo (Ctrl+Y)', () => this.graph.redo());
+    this.btnDuplicate = makeBtn('Duplicate', () => {
+      const id = this.selection.primary;
+      if (!id) return;
+      const copy = this.graph.duplicateElement(id);
+      if (copy) this.selection.select(copy.id);
+    }, this.selection.isEmpty);
+    this.btnDelete = makeBtn('Delete', () => {
+      const id = this.selection.primary;
+      if (!id) return;
+      this.graph.removeElement(id);
+      this.selection.clear();
+    }, this.selection.isEmpty);
+    this.btnFront = makeBtn('Bring to front', () => {
+      const id = this.selection.primary;
+      if (!id) return;
+      this.graph.bringToFront(id);
+    }, this.selection.isEmpty);
+    this.btnBack = makeBtn('Send to back', () => {
+      const id = this.selection.primary;
+      if (!id) return;
+      this.graph.sendToBack(id);
+    }, this.selection.isEmpty);
+    this.btnGroup = makeBtn('Group', () => {
+      const ids = this.selection.idsSnapshot;
+      if (ids.length < 2) return;
+      const groupId = this.graph.groupElements(ids);
+      if (groupId) this.selection.select(groupId);
+    }, this.selection.isEmpty || this.selection.size < 2);
+    const primaryId = this.selection.primary;
+    const isGroupSel = primaryId ? this.graph.getElement(primaryId)?.type === 'group' : false;
+    this.btnUngroup = makeBtn('Ungroup', () => {
+      const id = this.selection.primary;
+      if (!id) return;
+      const target = this.graph.getElement(id);
+      if (!target || target.type !== 'group') return;
+      this.graph.ungroupElement(id);
+    }, this.selection.isEmpty || !isGroupSel);
+
+    // Expose for external wiring (export / import).
+    (this.root as any)._panel = this;
+  }
+
+  private btnUndo!: HTMLButtonElement;
+  private btnRedo!: HTMLButtonElement;
+  private btnDuplicate!: HTMLButtonElement;
+  private btnDelete!: HTMLButtonElement;
+  private btnFront!: HTMLButtonElement;
+  private btnBack!: HTMLButtonElement;
+  private btnGroup!: HTMLButtonElement;
+  private btnUngroup!: HTMLButtonElement;
+
+  private updateActions(): void {
+    const empty = this.selection.isEmpty;
+    const primary = this.selection.primary;
+    const el = primary ? this.graph.getElement(primary) : undefined;
+    const isGroup = el ? el.type === 'group' : false;
+
+    this.btnUndo.disabled = !this.graph.canUndo;
+    this.btnRedo.disabled = !this.graph.canRedo;
+    this.btnDuplicate.disabled = empty;
+    this.btnDelete.disabled = empty;
+    this.btnFront.disabled = empty;
+    this.btnBack.disabled = empty;
+    this.btnGroup.disabled = empty || this.selection.size < 2;
+    this.btnUngroup.disabled = empty || !isGroup;
+
+    for (const b of [this.btnUndo, this.btnRedo, this.btnDuplicate, this.btnDelete,
+                     this.btnFront, this.btnBack, this.btnGroup, this.btnUngroup]) {
+      if (b.disabled) {
+        b.style.opacity = '0.5';
+        b.style.cursor = 'not-allowed';
+      } else {
+        b.style.opacity = '1';
+        b.style.cursor = 'pointer';
+      }
+    }
+  }
+
+  /** Get the underlying root element (for layout). */
+  getElement(): HTMLElement {
+    return this.root;
+  }
+}

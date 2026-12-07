@@ -19,6 +19,7 @@ Users can place an image on the canvas as a tracing aid — transform, dim, lock
 - Lock (cannot be selected/moved) and hide (invisible on canvas) toggles.
 - Z-ordering: default behind all elements, optionally between layers.
 - Exclusion from exports by default across all formats.
+- Ticket 008: preview must exclude reference images (clean output view).
 - Clear separation: image import never converts content to paths (auto-trace remains tentative per [spec 10](../specs/10-auto-trace-tentative.md)).
 
 ## AI-agent activities
