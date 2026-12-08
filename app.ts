@@ -9,9 +9,13 @@ import { CanvasRenderer } from './src/host/ui/canvas.js';
 import { ToolPanel } from './src/host/ui/panels/tool-panel.js';
 import { PropertyInspector } from './src/host/ui/panels/property-inspector.js';
 import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
+import { LibraryPanel } from './src/host/ui/panels/library-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
 import { LocalStorageAdapter } from './src/host/persistence/adapter.js';
+import { LibraryStore } from './src/host/persistence/library-store.js';
+import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
+import { LibraryService } from './src/host/library/library-service.js';
 
 /** Mount the full editor into #app. */
 export function initApp(): void {
@@ -128,6 +132,18 @@ export function initApp(): void {
   new ReferencePanel({ container: toolsContainer }, graph, selection);
   new PropertyInspector({ container: propsContainer }, graph, selection);
 
+  // Library (spec 04): store → service → panel; refresh once async init lands.
+  const libraryStore = new LibraryStore(createDefaultLibraryBackend());
+  const libraryService = new LibraryService(libraryStore, graph, selection);
+  const libraryPanel = new LibraryPanel({ container: toolsContainer }, libraryService);
+  void libraryStore
+    .init()
+    .then(() => libraryPanel.refresh())
+    .catch((err: unknown) => {
+      // The panel stays empty, but the failure must not be silent.
+      status.textContent = `Library failed to load: ${err instanceof Error ? err.message : String(err)}`;
+    });
+
   const exporter = new SvgExporter(graph);
 
   // Wire selection -> inspector/title.
@@ -181,6 +197,29 @@ export function initApp(): void {
       status.textContent = `Document: ${doc.metadata.title} · undo:${hist.undo} redo:${hist.redo}`;
     }, 1500);
   });
+
+  // Save to library button in header (before Export SVG).
+  const saveToLibraryBtn = document.createElement('button');
+  saveToLibraryBtn.type = 'button';
+  saveToLibraryBtn.id = 'vs-save-to-library';
+  saveToLibraryBtn.textContent = 'Save to library';
+  saveToLibraryBtn.style.cssText = `
+    padding: 6px 12px; font-size: 13px; border: 1px solid #2563eb;
+    border-radius: 6px; background: #eff6ff; color: #0f172a; cursor: pointer; margin-left: 10px;
+  `;
+  saveToLibraryBtn.addEventListener('click', () => {
+    const name = window.prompt('Save to library as:', libraryService.defaultDocumentName());
+    if (name === null) return;
+    void libraryService
+      .saveCurrentDocument(name.trim() || undefined)
+      .then((item) => {
+        status.textContent = `Saved to library: "${item.name}"`;
+      })
+      .catch((err: unknown) => {
+        status.textContent = `Could not save to library: ${err instanceof Error ? err.message : String(err)}`;
+      });
+  });
+  header.appendChild(saveToLibraryBtn);
   header.appendChild(exportBtn);
 
   // Clear canvas button in header (destructive action).
@@ -230,5 +269,15 @@ export function initApp(): void {
   });
 
   // Expose for debugging / console.
-  (window as any).__vs = { graph, selection, canvas, preview, exporter, persistence };
+  (window as any).__vs = {
+    graph,
+    selection,
+    canvas,
+    preview,
+    exporter,
+    persistence,
+    library: libraryService,
+    libraryStore,
+    libraryPanel,
+  };
 }

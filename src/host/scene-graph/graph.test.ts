@@ -910,3 +910,220 @@ describe('DocumentGraph — export serialization shape', () => {
     expect(doc.elements[0].type).toBe('rect');
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Phase 4 — insertElements / insertSvg (library → document)           */
+/* ------------------------------------------------------------------ */
+
+describe('insertElements / insertSvg (Phase 4)', () => {
+  it('insertElements assigns FRESH ids and preserves types/properties, returning ids in order', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+
+    const first = createElement('rect', 'src-rect');
+    first.properties.x = 10;
+    first.properties.y = 20;
+    first.properties.fill = '#ff0000';
+    const second = createElement('text', 'src-text');
+    second.properties.content = 'Layer label';
+
+    const ids = g.insertElements([first, second]);
+
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe('src-rect');
+    expect(ids[1]).not.toBe('src-text');
+    expect(ids[0]).not.toBe(ids[1]);
+    // Returned ids are the document's, in insertion order.
+    expect(ids).toEqual(g.getDocument().elements.map((e) => e.id));
+
+    const storedFirst = g.getElement(ids[0])!;
+    expect(storedFirst.id).toBe(ids[0]);
+    expect(storedFirst.type).toBe('rect');
+    expect(storedFirst.properties).toEqual(first.properties);
+    expect(storedFirst.visible).toBe(first.visible);
+    expect(storedFirst.locked).toBe(first.locked);
+
+    const storedSecond = g.getElement(ids[1])!;
+    expect(storedSecond.type).toBe('text');
+    expect(storedSecond.properties).toEqual(second.properties);
+  });
+
+  it('insertElements neither mutates the input nor shares references with the document', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const source = createElement('path', 'src-path');
+    const inputBefore = JSON.stringify(source);
+
+    const [id] = g.insertElements([source]);
+
+    // The caller's object is untouched.
+    expect(JSON.stringify(source)).toBe(inputBefore);
+
+    // Mutating the caller's element after insert leaves the document unchanged.
+    const docBefore = JSON.stringify(g.getDocument());
+    source.properties.d = 'M 0 0 L 999 999';
+    source.properties.fill = '#00ff00';
+    source.zIndex = 99;
+    expect(JSON.stringify(g.getDocument())).toBe(docBefore);
+    expect(g.getElement(id)!.properties.fill).not.toBe('#00ff00');
+    expect(g.getElement(id)!.zIndex).not.toBe(99);
+  });
+
+  it('insertElements remaps parentId through the new ids and clears parents outside the set', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const group = createElement('group', 'grp');
+    const child = createElement('rect', 'child');
+    child.parentId = 'grp';
+
+    const [newGroupId, newChildId] = g.insertElements([group, child]);
+
+    expect(newGroupId).not.toBe('grp');
+    expect(g.getElement(newChildId)!.parentId).toBe(newGroupId);
+
+    // A parent outside the inserted set clears to undefined.
+    const orphan = createElement('ellipse', 'orphan');
+    orphan.parentId = 'does-not-exist';
+    const [orphanId] = g.insertElements([orphan]);
+    expect(g.getElement(orphanId)!.parentId).toBeUndefined();
+  });
+
+  it('insertElements stacks inserted z above every existing element, preserving input order', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const a = g.addElement('rect'); // z 0
+    const b = g.addElement('rect'); // z 1
+
+    const ids = g.insertElements([
+      createElement('ellipse', 'z-first'),
+      createElement('text', 'z-second'),
+    ]);
+
+    expect(g.getElement(ids[0])!.zIndex).toBe(2);
+    expect(g.getElement(ids[1])!.zIndex).toBe(3);
+    // Existing elements untouched.
+    expect(g.getElement(a.id)!.zIndex).toBe(0);
+    expect(g.getElement(b.id)!.zIndex).toBe(1);
+
+    // Empty document: insertion starts at 0.
+    const blank = new DocumentGraph();
+    blank.createDocument();
+    const blankIds = blank.insertElements([
+      createElement('rect', 'b1'),
+      createElement('rect', 'b2'),
+    ]);
+    expect(blank.getElement(blankIds[0])!.zIndex).toBe(0);
+    expect(blank.getElement(blankIds[1])!.zIndex).toBe(1);
+  });
+
+  it('insertElements pushes ONE history entry; a single undo restores the pre-insert document', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    g.addElement('rect');
+    const beforeIds = g.getDocument().elements.map((e) => e.id);
+    const beforeDepth = g.getHistory().undo;
+
+    const ids = g.insertElements([
+      createElement('path', 'p1'),
+      createElement('ellipse', 'e1'),
+    ]);
+
+    expect(g.getHistory().undo).toBe(beforeDepth + 1);
+    expect(g.getDocument().elements.length).toBe(beforeIds.length + 2);
+
+    g.undo();
+    expect(g.getDocument().elements.map((e) => e.id)).toEqual(beforeIds);
+
+    g.redo();
+    expect(g.getDocument().elements.map((e) => e.id)).toEqual([...beforeIds, ...ids]);
+  });
+
+  it('insertElements gives every animation a FRESH id, keeping everything else deep-equal', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const source = createElement('rect', 'anim-src');
+    source.animations = [
+      {
+        id: 'anim_old',
+        type: 'opacity',
+        from: 0.25,
+        to: 1,
+        timing: { durationMs: 500, delayMs: 100, repeat: 2, easing: 'ease-in-out' },
+      },
+    ];
+    const original = source.animations[0];
+
+    const [id] = g.insertElements([source]);
+
+    const insertedAnimations = g.getElement(id)!.animations ?? [];
+    expect(insertedAnimations).toHaveLength(1);
+    const inserted = insertedAnimations[0];
+    expect(inserted.id).not.toBe('anim_old');
+    expect(inserted.id).not.toBe(original.id);
+    // Everything except the id is byte-for-byte identical.
+    expect(inserted).toEqual({ ...original, id: inserted.id });
+  });
+
+  it('empty input returns [] with NO history entry and NO change event', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    g.addElement('rect');
+    const beforeDepth = g.getHistory().undo;
+    let changes = 0;
+    const listener = (): void => {
+      changes += 1;
+    };
+    g.addEventListener('change', listener);
+
+    expect(g.insertElements([])).toEqual([]);
+    expect(g.getHistory().undo).toBe(beforeDepth);
+    expect(changes).toBe(0);
+
+    g.removeEventListener('change', listener);
+  });
+
+  it('insertSvg parses SVG markup and adds its elements WITHOUT replacing the document', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const existing = g.addElement('rect');
+
+    const ids = g.insertSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="20" height="20" fill="#ff0000"/></svg>',
+    );
+
+    expect(ids).toHaveLength(1);
+    const rect = g.getElement(ids[0])!;
+    expect(rect.type).toBe('rect');
+    expect(rect.properties.x).toBe(10);
+    expect(rect.properties.y).toBe(10);
+    expect(rect.properties.width).toBe(20);
+    expect(rect.properties.height).toBe(20);
+    expect(rect.properties.fill).toBe('#ff0000');
+    // Not a replace: the pre-existing element survives alongside the insert.
+    expect(g.getElement(existing.id)).toBeDefined();
+    expect(g.getDocument().elements.length).toBe(2);
+  });
+
+  it('insertSvg rejects invalid SVG with the same Invalid SVG error as importSvg', () => {
+    const g = new DocumentGraph();
+    expect(() => g.insertSvg('<svg')).toThrow(/^Invalid SVG/);
+    expect(() => g.insertSvg('not svg')).toThrow(/^Invalid SVG/);
+    // Document untouched by the failed inserts.
+    expect(g.getDocument().elements).toEqual([]);
+  });
+
+  it('insertSvg of the SAME svg twice yields different ids (no collision)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect x="10" y="10" width="20" height="20" fill="#ff0000"/></svg>';
+
+    const first = g.insertSvg(svg);
+    const second = g.insertSvg(svg);
+
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(second[0]).not.toBe(first[0]);
+    expect(g.getDocument().elements.length).toBe(2);
+  });
+});

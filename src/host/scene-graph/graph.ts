@@ -312,6 +312,67 @@ export class DocumentGraph extends EventTarget {
     return element;
   }
 
+  /**
+   * Insert elements into the current document WITHOUT replacing it (spec 04:
+   * "insert item into current document — its contents are added to the active
+   * document"). Returns the NEW element ids in insertion order.
+   *
+   * - The input is deep-cloned (`structuredClone`): the caller's array and
+   *   objects never share references with the stored document, so the same
+   *   library item can be inserted repeatedly without aliasing.
+   * - Ids are ALWAYS regenerated (`generateElementId`) — including a fresh id
+   *   for every entry of each element's `animations`. `parentId` is remapped
+   *   through the old→new id map; a parent outside the inserted set clears to
+   *   `undefined`.
+   * - zIndex is assigned sequentially above the current maximum (0 upward on
+   *   an empty document), preserving the input's relative order. Existing
+   *   elements are untouched.
+   * - Reference images of a saved document are NOT inserted: they are
+   *   workspace tracing aids, not artwork (export also excludes them by
+   *   default).
+   * - ONE undo step: a single `undo()` restores the exact pre-insert
+   *   document. An empty input is a no-op — no history entry, no 'change'
+   *   event.
+   */
+  insertElements(elements: readonly Element[]): string[] {
+    const cloned: Element[] = structuredClone([...elements]);
+    if (cloned.length === 0) return [];
+
+    // Fresh id per element; the map also drives parentId remapping.
+    const idMap = new Map<string, string>();
+    const newIds: string[] = [];
+    for (const el of cloned) {
+      const newId = generateElementId();
+      idMap.set(el.id, newId);
+      newIds.push(newId);
+    }
+
+    // zIndex: sequentially above the current maximum, input order preserved.
+    const maxZ =
+      this.document.elements.length > 0
+        ? Math.max(...this.document.elements.map((e) => e.zIndex))
+        : -1;
+
+    cloned.forEach((el, index) => {
+      el.id = newIds[index];
+      if (el.parentId !== undefined) {
+        // Remap through the inserted set; parents outside it clear to undefined.
+        el.parentId = idMap.get(el.parentId);
+      }
+      if (el.animations) {
+        for (const animation of el.animations) {
+          animation.id = `anim_${generateElementId()}`;
+        }
+      }
+      el.zIndex = maxZ + 1 + index;
+    });
+
+    this.snapshotAndApply('import-svg', (doc) => {
+      doc.elements.push(...cloned);
+    });
+    return newIds;
+  }
+
   /** Remove an element by id. Returns the removed element or undefined. */
   removeElement(id: string): Element | undefined {
     const removed = this.getElement(id);
@@ -1157,6 +1218,27 @@ export class DocumentGraph extends EventTarget {
     this.document = doc;
     this.dispatchChange();
     return this.document;
+  }
+
+  /**
+   * Insert an SVG string's contents into the current document WITHOUT
+   * replacing it. Returns the NEW element ids in insertion order.
+   *
+   * Used by the built-in shape presets — plain SVG markup strings from
+   * `shared/shape-presets.ts`. Parses via the module-private
+   * `parseSvgToDocument` and delegates to {@link insertElements}, so ids are
+   * always regenerated and the whole insert is ONE undo step. Invalid SVG
+   * throws the same `Invalid SVG: ...` error as {@link importSvg}.
+   */
+  insertSvg(svgText: string): string[] {
+    let doc: Document;
+    try {
+      doc = parseSvgToDocument(svgText);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Invalid SVG file';
+      throw new Error(`Invalid SVG: ${message}`);
+    }
+    return this.insertElements(doc.elements);
   }
 
   private computeGroupBounds(elements: Element[]): { left: number; top: number; width: number; height: number } {

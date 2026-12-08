@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { SvgExporter } from './export.js';
+import { SvgExporter, serializeDocumentToSvg } from './export.js';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { createElement } from '../../shared/elements.js';
@@ -827,5 +827,68 @@ describe('SvgExporter — Phase 3 sample export (well-formed SMIL document)', ()
     // Parsed text content survives round-trip.
     const text = doc.getElementsByTagName('text')[0];
     expect(text.textContent).toBe('Phase 3 sample');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 4 — serializeDocumentToSvg (pure, graph-free serializer)      */
+/* ------------------------------------------------------------------ */
+
+describe('serializeDocumentToSvg (Phase 4)', () => {
+  /** A few elements in non-trivial z order, mirroring the fixtures above. */
+  function buildGraph(): DocumentGraph {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 200, height: 150, title: 'Pure Doc' });
+    const rect = g.addElement('rect');
+    g.setElementPosition(rect.id, 10, 10);
+    g.restyleElement(rect.id, { fill: '#ff0000', opacity: 0.8 });
+    const text = g.addElement('text');
+    g.restyleElement(text.id, { content: 'Pure & <safe>' });
+    const ellipse = g.addElement('ellipse');
+    g.restyleElement(ellipse.id, { opacity: 0.4 });
+    return g;
+  }
+
+  it('SvgExporter.serialize() delegates: output is byte-identical to serializeDocumentToSvg(doc)', () => {
+    const g = buildGraph();
+
+    expect(new SvgExporter(g).serialize()).toBe(serializeDocumentToSvg(g.getDocument()));
+    expect(new SvgExporter(g).serialize({ includeReferenceImages: true })).toBe(
+      serializeDocumentToSvg(g.getDocument(), { includeReferenceImages: true }),
+    );
+  });
+
+  it('viewBox override changes only the viewBox; width/height stay doc.width/doc.height', () => {
+    const g = buildGraph();
+    const doc = g.getDocument();
+
+    const overridden = serializeDocumentToSvg(doc, { viewBox: '10 20 100 50' });
+    expect(overridden).toContain('viewBox="10 20 100 50"');
+    expect(overridden).toContain('width="200" height="150" viewBox="10 20 100 50"');
+
+    const fallback = serializeDocumentToSvg(doc);
+    expect(fallback).toContain('width="200" height="150" viewBox="0 0 200 150"');
+  });
+
+  it('includeReferenceImages behaves as before on the pure function', () => {
+    const g = buildGraph();
+    const doc = g.getDocument();
+    doc.referenceImages.push({
+      id: 'ref1',
+      src: 'data:image/png;base64,abc',
+      x: 0, y: 0, width: 100, height: 100,
+      opacity: 0.5, visible: true, locked: false, zIndex: 0,
+    });
+
+    const withoutRefs = serializeDocumentToSvg(doc);
+    expect(withoutRefs).not.toContain('<image');
+    expect(withoutRefs).not.toContain('data:image/png');
+
+    const withRefs = serializeDocumentToSvg(doc, { includeReferenceImages: true });
+    expect(withRefs).toContain('<image');
+    expect(withRefs).toContain('data:image/png');
+    expect(withRefs).toContain('opacity="0.5"');
+    // The class path agrees with the pure function on the same option.
+    expect(new SvgExporter(g).serialize({ includeReferenceImages: true })).toBe(withRefs);
   });
 });

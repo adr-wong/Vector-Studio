@@ -41,12 +41,12 @@ Persist created SVGs, user-made shapes, built-in shape presets, and reusable ani
 
 ## Progress markers
 
-- [ ] Save / list / open round-trip works and survives restart.
-- [ ] Search and rename behave as specified.
-- [ ] Duplicate creates a genuinely independent copy.
-- [ ] Insert-into-document works without clobbering existing content.
-- [ ] Animation presets save and re-apply correctly.
-- [ ] Built-in shape presets are browsable and insertable.
-- [ ] Save selection as shape round-trips (save → insert reproduces geometry and styling).
-- [ ] Export → import round-trip restores items on a clean library (backup/share scenario).
-- [ ] MCP tools reach parity with UI library operations.
+- [x] Save / list / open round-trip works and survives restart.
+- [x] Search and rename behave as specified.
+- [x] Duplicate creates a genuinely independent copy.
+- [x] Insert-into-document works without clobbering existing content.
+- [x] Animation presets save and re-apply correctly.
+- [x] Built-in shape presets are browsable and insertable.
+- [x] Save selection as shape round-trips (save → insert reproduces geometry and styling).
+- [x] Export → import round-trip restores items on a clean library (backup/share scenario).
+- [ ] MCP tools reach parity with UI library operations. — Phase 6 (plan/phase-06-mcp-server.md owns MCP library tools; Phase 4 provides the mirrorable LibraryService layer).

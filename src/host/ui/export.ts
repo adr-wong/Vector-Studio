@@ -8,7 +8,13 @@
  */
 
 import type { DocumentGraph } from '../scene-graph/graph.js';
-import type { Animation, AnimationEasing, AnimationTiming, Element } from '../../shared/model.js';
+import type {
+  Animation,
+  AnimationEasing,
+  AnimationTiming,
+  Document,
+  Element,
+} from '../../shared/model.js';
 import type { Point } from '../../shared/geometry/points.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
@@ -32,6 +38,57 @@ export interface ExportOptions {
   includeReferenceImages?: boolean;
 }
 
+/**
+ * Serialize a Document to a standalone SVG string — the pure, graph-free
+ * serializer behind {@link SvgExporter.serialize} (the class delegates here,
+ * so both produce byte-identical output for the same document).
+ *
+ * @param doc - Document to serialize (read-only; never mutated).
+ * @param options - `includeReferenceImages` (default `false`: reference
+ *   images are workspace tracing aids, excluded by default per spec) and
+ *   `viewBox` (default `0 0 ${doc.width} ${doc.height}`; `width`/`height`
+ *   always stay `doc.width`/`doc.height`).
+ */
+export function serializeDocumentToSvg(
+  doc: Document,
+  options: { includeReferenceImages?: boolean; viewBox?: string } = {},
+): string {
+  const includeRefs = options.includeReferenceImages ?? false;
+  const viewBox = options.viewBox ?? `0 0 ${doc.width} ${doc.height}`;
+
+  const lines: string[] = [];
+  lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+  lines.push(
+    `<svg xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}" width="${doc.width}" height="${doc.height}" viewBox="${viewBox}">`,
+  );
+  lines.push(`  <title>${escapeXml(doc.metadata.title ?? 'Untitled')}</title>`);
+  lines.push(`  <desc>Exported by Vector Studio</desc>`);
+
+  // Background.
+  lines.push(`  <rect x="0" y="0" width="${doc.width}" height="${doc.height}" fill="#ffffff"/>`);
+
+  // Elements in z-order (copy sorted ascending — same comparator semantics
+  // as DocumentGraph.getElementsSortedByZ, which the pure function cannot reach).
+  const sorted = [...doc.elements].sort((a, b) => a.zIndex - b.zIndex);
+  for (const element of sorted) {
+    if (!element.visible) continue;
+    lines.push(`    ${elementToSvgString(element)}`);
+  }
+
+  // Reference images (excluded by default per spec).
+  if (includeRefs) {
+    for (const ref of doc.referenceImages) {
+      if (!ref.visible) continue;
+      lines.push(
+        `    <image x="${ref.x}" y="${ref.y}" width="${ref.width}" height="${ref.height}" href="${escapeXml(ref.src)}" opacity="${ref.opacity}"/>`,
+      );
+    }
+  }
+
+  lines.push('</svg>');
+  return lines.join('\n');
+}
+
 export class SvgExporter {
   private graph: DocumentGraph;
 
@@ -41,38 +98,7 @@ export class SvgExporter {
 
   /** Serialize the current document to an SVG string. */
   serialize(options: ExportOptions = {}): string {
-    const doc = this.graph.getDocument();
-    const includeRefs = options.includeReferenceImages ?? false;
-
-    const lines: string[] = [];
-    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-    lines.push(
-      `<svg xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}">`,
-    );
-    lines.push(`  <title>${escapeXml(doc.metadata.title ?? 'Untitled')}</title>`);
-    lines.push(`  <desc>Exported by Vector Studio</desc>`);
-
-    // Background.
-    lines.push(`  <rect x="0" y="0" width="${doc.width}" height="${doc.height}" fill="#ffffff"/>`);
-
-    // Elements in z-order.
-    for (const element of this.graph.getElementsSortedByZ()) {
-      if (!element.visible) continue;
-      lines.push(`    ${this.elementToSvgString(element)}`);
-    }
-
-    // Reference images (excluded by default per spec).
-    if (includeRefs) {
-      for (const ref of doc.referenceImages) {
-        if (!ref.visible) continue;
-        lines.push(
-          `    <image x="${ref.x}" y="${ref.y}" width="${ref.width}" height="${ref.height}" href="${escapeXml(ref.src)}" opacity="${ref.opacity}"/>`,
-        );
-      }
-    }
-
-    lines.push('</svg>');
-    return lines.join('\n');
+    return serializeDocumentToSvg(this.graph.getDocument(), options);
   }
 
   /** Download the serialized SVG as a file. */
@@ -91,89 +117,89 @@ export class SvgExporter {
     return svg;
   }
 
-  /** Convert one internal Element to an SVG markup string. */
-  private elementToSvgString(element: Element): string {
-    const p = element.properties;
-    const fill = escapeAttr(p.fill ?? 'none');
-    const stroke = escapeAttr(p.stroke ?? 'none');
-    const strokeWidth = p['stroke-width'] ?? 1;
-    const opacity = p.opacity ?? 1;
-    const id = escapeAttr(element.id);
-    const locked = element.locked ? ' data-locked="true"' : '';
-    const vis = element.visible ? '' : ' visibility="hidden"';
-
-    let geom = '';
-    let tag: string = element.type;
-    let transform = '';
-
-    const rotation = (p.rotation as number | undefined) ?? 0;
-    if (rotation) {
-      const b = getElementBounds(element);
-      transform = ` transform="rotate(${rotation} ${b.centerX} ${b.centerY})"`;
-    }
-
-    switch (element.type) {
-      case 'rect':
-        geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.width ?? 0}" height="${p.height ?? 0}"`;
-        if (p.rx) geom += ` rx="${p.rx}"`;
-        if (p.ry) geom += ` ry="${p.ry}"`;
-        break;
-      case 'ellipse':
-        tag = 'ellipse';
-        geom = `cx="${p.cx ?? 0}" cy="${p.cy ?? 0}" rx="${p.rx ?? 0}" ry="${p.ry ?? 0}"`;
-        break;
-      case 'line':
-        geom = `x1="${p.x1 ?? 0}" y1="${p.y1 ?? 0}" x2="${p.x2 ?? 0}" y2="${p.y2 ?? 0}" fill="none"`;
-        break;
-      case 'path':
-        geom = `d="${escapeAttr(p.d ?? '')}"`;
-        break;
-      case 'polygon':
-        geom = `points="${escapeAttr(p.points ?? '')}"`;
-        break;
-      case 'text':
-        tag = 'text';
-        geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" font-family="${escapeAttr(p['font-family'] ?? 'sans-serif')}" font-size="${p['font-size'] ?? 24}"`;
-        geom += `>${escapeXml(p.content ?? '')}`;
-        break;
-      case 'image':
-        geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.width ?? 0}" height="${p.height ?? 0}" href="${escapeAttr(p.src ?? '')}"`;
-        break;
-      case 'group':
-        tag = 'g';
-        geom = `transform="translate(${p.x ?? 0},${p.y ?? 0})"`;
-        break;
-    }
-
-    // SMIL animation children. Empty when nothing is emitted, so animation-free
-    // elements keep their original self-closing form byte-for-byte.
-    // COMBINATION RULE (plan/phase-03-animations.md § "Combination rule"): the
-    // map runs in `element.animations` list order, so transform animations
-    // compose as base · A₁ · … · Aₙ (last entry applied first) — as in preview.
-    const animateChildren = (element.animations ?? [])
-      .map((animation) => animationToSvgString(animation, element))
-      .join('');
-
-    if (element.type === 'text') {
-      if (animateChildren === '') {
-        return `<text id="${id}"${locked}${vis} ${geom}</text>`;
-      }
-      // geom no longer embeds a closer; animate children go before the single closer.
-      return `<text id="${id}"${locked}${vis} ${geom}${animateChildren}</text>`;
-    }
-    const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}" ${geom}`;
-    if (animateChildren === '') {
-      return `${openTag}/>`;
-    }
-    return `${openTag}>${animateChildren}</${tag}>`;
-  }
-
   private sanitizeFilename(title: string): string {
     return title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'document';
   }
+}
+
+/** Convert one internal Element to an SVG markup string. */
+function elementToSvgString(element: Element): string {
+  const p = element.properties;
+  const fill = escapeAttr(p.fill ?? 'none');
+  const stroke = escapeAttr(p.stroke ?? 'none');
+  const strokeWidth = p['stroke-width'] ?? 1;
+  const opacity = p.opacity ?? 1;
+  const id = escapeAttr(element.id);
+  const locked = element.locked ? ' data-locked="true"' : '';
+  const vis = element.visible ? '' : ' visibility="hidden"';
+
+  let geom = '';
+  let tag: string = element.type;
+  let transform = '';
+
+  const rotation = (p.rotation as number | undefined) ?? 0;
+  if (rotation) {
+    const b = getElementBounds(element);
+    transform = ` transform="rotate(${rotation} ${b.centerX} ${b.centerY})"`;
+  }
+
+  switch (element.type) {
+    case 'rect':
+      geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.width ?? 0}" height="${p.height ?? 0}"`;
+      if (p.rx) geom += ` rx="${p.rx}"`;
+      if (p.ry) geom += ` ry="${p.ry}"`;
+      break;
+    case 'ellipse':
+      tag = 'ellipse';
+      geom = `cx="${p.cx ?? 0}" cy="${p.cy ?? 0}" rx="${p.rx ?? 0}" ry="${p.ry ?? 0}"`;
+      break;
+    case 'line':
+      geom = `x1="${p.x1 ?? 0}" y1="${p.y1 ?? 0}" x2="${p.x2 ?? 0}" y2="${p.y2 ?? 0}" fill="none"`;
+      break;
+    case 'path':
+      geom = `d="${escapeAttr(p.d ?? '')}"`;
+      break;
+    case 'polygon':
+      geom = `points="${escapeAttr(p.points ?? '')}"`;
+      break;
+    case 'text':
+      tag = 'text';
+      geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" font-family="${escapeAttr(p['font-family'] ?? 'sans-serif')}" font-size="${p['font-size'] ?? 24}"`;
+      geom += `>${escapeXml(p.content ?? '')}`;
+      break;
+    case 'image':
+      geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.width ?? 0}" height="${p.height ?? 0}" href="${escapeAttr(p.src ?? '')}"`;
+      break;
+    case 'group':
+      tag = 'g';
+      geom = `transform="translate(${p.x ?? 0},${p.y ?? 0})"`;
+      break;
+  }
+
+  // SMIL animation children. Empty when nothing is emitted, so animation-free
+  // elements keep their original self-closing form byte-for-byte.
+  // COMBINATION RULE (plan/phase-03-animations.md § "Combination rule"): the
+  // map runs in `element.animations` list order, so transform animations
+  // compose as base · A₁ · … · Aₙ (last entry applied first) — as in preview.
+  const animateChildren = (element.animations ?? [])
+    .map((animation) => animationToSvgString(animation, element))
+    .join('');
+
+  if (element.type === 'text') {
+    if (animateChildren === '') {
+      return `<text id="${id}"${locked}${vis} ${geom}</text>`;
+    }
+    // geom no longer embeds a closer; animate children go before the single closer.
+    return `<text id="${id}"${locked}${vis} ${geom}${animateChildren}</text>`;
+  }
+  const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}" ${geom}`;
+  if (animateChildren === '') {
+    return `${openTag}/>`;
+  }
+  return `${openTag}>${animateChildren}</${tag}>`;
 }
 
 function escapeXml(text: string): string {
