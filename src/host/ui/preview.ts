@@ -6,10 +6,110 @@
  */
 
 import type { DocumentGraph } from '../scene-graph/graph.js';
-import type { Element } from '../../shared/model.js';
+import type { AnimationEasing, AnimationTiming, Element } from '../../shared/model.js';
+import type { Point } from '../../shared/geometry/points.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/**
+ * Standard SMIL `keySplines` values per easing (CSS cubic-bezier equivalents),
+ * used with `calcMode="spline" keyTimes="0;1"`. `linear` is omitted entirely.
+ */
+const EASING_KEY_SPLINES: Record<Exclude<AnimationEasing, 'linear'>, string> = {
+  ease: '0.25,0.1,0.25,1',
+  'ease-in': '0.42,0,1,1',
+  'ease-out': '0,0,0.58,1',
+  'ease-in-out': '0.42,0,0.58,1',
+};
+
+/**
+ * Apply the shared SMIL timing attributes used by EVERY `<animate>` /
+ * `<animateTransform>`: `dur`, `begin`, `repeatCount`, plus spline easing
+ * (`linear` is SMIL's default → omitted).
+ *
+ * NEVER sets `fill`: the animation must revert to the element's base state
+ * after it ends (spec 03 — "base state still renders when animation is off").
+ *
+ * `repeatCount` accepts <number> | 'indefinite' only — the model's 'infinite'
+ * domain value maps to SMIL's 'indefinite'.
+ */
+function setSmilTiming(node: SVGElement, timing: AnimationTiming): void {
+  node.setAttribute('dur', `${timing.durationMs}ms`);
+  node.setAttribute('begin', `${timing.delayMs}ms`);
+  node.setAttribute(
+    'repeatCount',
+    timing.repeat === 'infinite' ? 'indefinite' : String(timing.repeat),
+  );
+  // Easing: 'linear' is SMIL's default → omit; otherwise spline keyframes.
+  if (timing.easing !== 'linear') {
+    node.setAttribute('calcMode', 'spline');
+    node.setAttribute('keyTimes', '0;1');
+    node.setAttribute('keySplines', EASING_KEY_SPLINES[timing.easing]);
+  }
+}
+
+/**
+ * Build an `<animateTransform>` that sums onto the element's base transform.
+ *
+ * `type="matrix"` is silently ignored by Chromium (empirically verified via
+ * Playwright on 2026-12-07), so only the primitive types `translate`, `rotate`
+ * and `scale` are used, always with `additive="sum"`.
+ *
+ * Attribute order (asserted verbatim by preview.test.ts):
+ * `attributeName, type, from, to, additive` + the shared timing attributes.
+ */
+function makeAnimateTransform(
+  type: 'translate' | 'rotate' | 'scale',
+  from: string,
+  to: string,
+  timing: AnimationTiming,
+): SVGElement {
+  const node = document.createElementNS(SVG_NS, 'animateTransform');
+  node.setAttribute('attributeName', 'transform');
+  node.setAttribute('type', type);
+  node.setAttribute('from', from);
+  node.setAttribute('to', to);
+  node.setAttribute('additive', 'sum');
+  setSmilTiming(node, timing);
+  return node;
+}
+
+/**
+ * Pre-rotate a canvas-space delta by −θ so a `additive="sum"` translate stays
+ * canvas-accurate on a rotated element: SMIL applies the animated transform
+ * BEFORE the base transform (verified empirically in Chromium), so without
+ * compensation the element would move along its own rotated axes.
+ *
+ * `x' = x·cosθ + y·sinθ`, `y' = −x·sinθ + y·cosθ` (θ in degrees; θ = 0 is
+ * the identity and short-circuits).
+ */
+function rotateByMinusTheta(p: Point, degrees: number): Point {
+  if (degrees === 0) return p;
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: p.x * cos + p.y * sin, y: -p.x * sin + p.y * cos };
+}
+
+/**
+ * Anchor for scale animations, expressed in the element's own coordinate
+ * frame (the frame the base transform operates in):
+ *
+ * - normal elements: the bbox center returned by `getElementBounds` (their
+ *   geometry already lives in document coordinates — no base translate).
+ * - groups: `getElementBounds` returns VISUAL bounds — for a group it reads
+ *   `left = props.x`, `right = props.x + props.width`, i.e. it INCLUDES the
+ *   `props.x/props.y` offset that the group's base `translate(x,y)` already
+ *   applies. The scale chain must anchor the children's bbox center in the
+ *   group's LOCAL coordinates, so (x, y) is subtracted here.
+ */
+function scaleAnchor(element: Element): Point {
+  const b = getElementBounds(element);
+  if (element.type !== 'group') return { x: b.centerX, y: b.centerY };
+  const p = element.properties;
+  return { x: b.centerX - (p.x ?? 0), y: b.centerY - (p.y ?? 0) };
+}
 
 export interface PreviewOptions {
   container: HTMLElement;
@@ -19,8 +119,10 @@ export class Preview {
   private readonly container: HTMLElement;
   private readonly svg: SVGSVGElement;
   private readonly viewport: SVGGElement;
+  private readonly toolbar: HTMLDivElement;
 
   private graph: DocumentGraph;
+  private animationsPaused = false;
 
   constructor(options: PreviewOptions, graph: DocumentGraph) {
     this.container = options.container;
@@ -32,10 +134,50 @@ export class Preview {
     this.svg.style.cssText = 'display: block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;';
     this.viewport = document.createElementNS(SVG_NS, 'g');
     this.svg.appendChild(this.viewport);
+
+    // Playback toolbar, prepended above the <svg> inside the preview's own
+    // container (app.ts is untouched). Buttons are no-ops where the host does
+    // not implement the SMIL DOM APIs (jsdom), so clicks never throw.
+    this.toolbar = document.createElement('div');
+    this.toolbar.style.cssText = 'display: flex; gap: 6px; padding: 4px 0 6px;';
+    this.toolbar.setAttribute('data-testid', 'preview-toolbar');
+    this.toolbar.appendChild(
+      this.makeToolbarButton('▶ Reproducir', () => {
+        if (typeof this.svg.unpauseAnimations === 'function') this.svg.unpauseAnimations();
+        this.animationsPaused = false;
+      }),
+    );
+    this.toolbar.appendChild(
+      this.makeToolbarButton('■ Detener', () => {
+        if (typeof this.svg.pauseAnimations === 'function') this.svg.pauseAnimations();
+        this.animationsPaused = true;
+      }),
+    );
+    this.toolbar.appendChild(
+      this.makeToolbarButton('↺ Reiniciar', () => {
+        if (typeof this.svg.setCurrentTime === 'function') this.svg.setCurrentTime(0);
+        if (this.animationsPaused) {
+          if (typeof this.svg.unpauseAnimations === 'function') this.svg.unpauseAnimations();
+          this.animationsPaused = false;
+        }
+      }),
+    );
     this.container.appendChild(this.svg);
+    this.container.insertBefore(this.toolbar, this.svg);
 
     this.graph.addEventListener('change', () => this.render());
     this.render();
+  }
+
+  private makeToolbarButton(label: string, onClick: () => void): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.style.cssText =
+      'padding: 4px 10px; font-size: 12px; font-family: inherit; border: 1px solid #94a3b8; ' +
+      'border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer;';
+    btn.addEventListener('click', onClick);
+    return btn;
   }
 
   /** Resize the preview to fit the container. */
@@ -133,7 +275,119 @@ export class Preview {
         el.setAttribute('transform', `translate(${p.x ?? 0},${p.y ?? 0})`);
         break;
     }
+
+    this.appendSmilAnimations(el, element);
     return el;
+  }
+
+  /**
+   * Append SMIL animation children for the element's animations, in list
+   * order (multiple transform-type animations concatenate — none are dropped).
+   *
+   * COMBINATION RULE (plan/phase-03-animations.md § "Combination rule
+   * (multiple animations on one element)"): emitting in `element.animations`
+   * list order makes transform animations compose as the matrix product
+   * `base · A₁ · … · Aₙ` (last list entry applied first to the point).
+   *
+   * All five animation types are rendered (spec 03 / phase-03):
+   *
+   * - `opacity`  → `<animate attributeName="opacity" …>`
+   * - `color`    → `<animate attributeName="fill" | "stroke" …>`
+   * - `translate`→ ONE `<animateTransform type="translate" additive="sum">`
+   *                with the deltas pre-rotated by −θ (see rotateByMinusTheta)
+   * - `rotate`   → ONE `<animateTransform type="rotate" additive="sum">`
+   *                around the same center as the base `rotate()` attribute
+   * - `scale`    → THREE `<animateTransform additive="sum">` in markup order
+   *                T(+c) · S · T(−c) so the anchor stays fixed at every
+   *                instant; all three share identical timing attributes so
+   *                they enter/leave the active interval simultaneously.
+   *
+   * No `fill` attribute is set on any of them: once the animation ends the
+   * element reverts to its base state (spec 03 — "base state still renders
+   * when animation is off"). Base attributes are written before this call and
+   * stay untouched.
+   *
+   * Known v1 behavior: the preview rebuilds the whole viewport on every graph
+   * 'change', which recreates the `<animate>` nodes and restarts SMIL from
+   * t=0. Preserving playback time across edits is intentionally out of scope
+   * for v1.
+   */
+  private appendSmilAnimations(el: SVGElement, element: Element): void {
+    for (const animation of element.animations ?? []) {
+      switch (animation.type) {
+        case 'opacity': {
+          const anim = document.createElementNS(SVG_NS, 'animate');
+          anim.setAttribute('attributeName', 'opacity');
+          anim.setAttribute('from', String(animation.from));
+          anim.setAttribute('to', String(animation.to));
+          setSmilTiming(anim, animation.timing);
+          el.appendChild(anim);
+          break;
+        }
+        case 'color': {
+          const anim = document.createElementNS(SVG_NS, 'animate');
+          anim.setAttribute('attributeName', animation.property); // 'fill' | 'stroke'
+          anim.setAttribute('from', animation.from);
+          anim.setAttribute('to', animation.to);
+          setSmilTiming(anim, animation.timing);
+          el.appendChild(anim);
+          break;
+        }
+        case 'translate': {
+          // `additive="sum"` applies the animated translate BEFORE the base
+          // transform, so on a rotated element the delta would travel along
+          // the element's own axes — pre-rotate it by −θ to stay
+          // canvas-accurate (θ = (p.rotation ?? 0); θ = 0 is the identity).
+          const theta = element.properties.rotation ?? 0;
+          const from = rotateByMinusTheta(animation.from, theta);
+          const to = rotateByMinusTheta(animation.to, theta);
+          el.appendChild(
+            makeAnimateTransform(
+              'translate',
+              `${from.x} ${from.y}`,
+              `${to.x} ${to.y}`,
+              animation.timing,
+            ),
+          );
+          break;
+        }
+        case 'rotate': {
+          // The animated angles add to the static rotation, around the SAME
+          // center the base `rotate()` attribute uses (bbox center).
+          const b = getElementBounds(element);
+          const center = `${b.centerX} ${b.centerY}`;
+          el.appendChild(
+            makeAnimateTransform(
+              'rotate',
+              `${animation.from} ${center}`,
+              `${animation.to} ${center}`,
+              animation.timing,
+            ),
+          );
+          break;
+        }
+        case 'scale': {
+          // THREE chained transforms, markup order (i),(ii),(iii) — it yields
+          // T(+c) · S · T(−c): the anchor stays fixed at EVERY instant. All
+          // three share identical timing attributes so the chain is always
+          // wholly active (a partial chain would anchor wrongly).
+          const anchor = scaleAnchor(element);
+          const plus = `${anchor.x} ${anchor.y}`;
+          const minus = `${-anchor.x} ${-anchor.y}`;
+          el.appendChild(makeAnimateTransform('translate', plus, plus, animation.timing));
+          el.appendChild(
+            makeAnimateTransform(
+              'scale',
+              `${animation.from.x} ${animation.from.y}`,
+              `${animation.to.x} ${animation.to.y}`,
+              animation.timing,
+            ),
+          );
+          el.appendChild(makeAnimateTransform('translate', minus, minus, animation.timing));
+          break;
+        }
+      }
+    }
   }
 
   /** Get the preview's root element for layout. */

@@ -9,6 +9,9 @@
  */
 
 import type {
+  Animation,
+  AnimationDraft,
+  AnimationPatch,
   Document,
   Element,
   ElementProperties,
@@ -46,6 +49,7 @@ import {
   scalePathData,
   validatePathData,
 } from '../../shared/geometry/path-data.js';
+import { validateAnimation } from '../../shared/animation.js';
 import {
   translatePoints,
   serializePoints,
@@ -1040,6 +1044,100 @@ export class DocumentGraph extends EventTarget {
   private minElementZIndex(): number {
     if (this.document.elements.length === 0) return 0;
     return Math.min(...this.document.elements.map((e) => e.zIndex));
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Animations (Phase 3 — additive element metadata)                   */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Animations attached to an element. Returns a defensive copy, and `[]`
+   * when the element is missing or has no `animations` field (documents
+   * persisted before Phase 3) — never `undefined`, never throws.
+   *
+   * Animation mutations never touch `element.properties`: animations are
+   * purely additive metadata, and `properties` alone define the static state.
+   */
+  getAnimations(elementId: string): Animation[] {
+    const element = this.getElement(elementId);
+    if (!element || !element.animations) return [];
+    return [...element.animations];
+  }
+
+  /**
+   * Append an animation to an element. The draft is validated first: an
+   * invalid draft, a missing element, or a locked element returns `null`
+   * with NO mutation and NO history entry. On success the animation gets a
+   * unique id and ONE history entry is pushed.
+   */
+  addAnimation(elementId: string, draft: AnimationDraft): Animation | null {
+    const element = this.getElement(elementId);
+    if (!element || element.locked) return null;
+    if (validateAnimation(draft).length > 0) return null;
+
+    const usedIds = new Set((element.animations ?? []).map((a) => a.id));
+    let id = `anim_${generateElementId()}`;
+    while (usedIds.has(id)) id = `anim_${generateElementId()}`;
+    const animation: Animation = { ...draft, id };
+
+    this.snapshotAndApply('add-animation', (doc) => {
+      const target = doc.elements.find((e) => e.id === elementId)!;
+      target.animations = [...(target.animations ?? []), animation];
+    });
+    return animation;
+  }
+
+  /**
+   * Merge `patch` into an existing animation. The merged result is
+   * re-validated before applying: a patch that produces an invalid
+   * animation returns `null` with NO mutation and NO history entry. Missing
+   * element/animation or a locked element also returns `null`. A patch with
+   * no effective change returns the existing animation WITHOUT a history
+   * entry; an effective change pushes ONE history entry.
+   */
+  updateAnimation(
+    elementId: string,
+    animationId: string,
+    patch: AnimationPatch,
+  ): Animation | null {
+    const element = this.getElement(elementId);
+    if (!element || element.locked) return null;
+    const existing = element.animations?.find((a) => a.id === animationId);
+    if (!existing) return null;
+
+    const merged = { ...existing, ...patch } as Animation;
+    if (validateAnimation(merged).length > 0) return null;
+
+    // No effective change → return as-is, no history entry.
+    if (JSON.stringify(existing) === JSON.stringify(merged)) return existing;
+
+    this.snapshotAndApply('update-animation', (doc) => {
+      const target = doc.elements.find((e) => e.id === elementId)!;
+      target.animations = (target.animations ?? []).map((a) =>
+        a.id === animationId ? merged : a,
+      );
+    });
+    return this.getAnimations(elementId).find((a) => a.id === animationId) ?? null;
+  }
+
+  /**
+   * Remove an animation by id. Returns `true` only when an animation was
+   * actually removed; missing element, locked element, or unknown animation
+   * id returns `false` with NO history entry. An effective removal pushes
+   * ONE history entry.
+   *
+   * Removal never touches `element.properties` — animations are purely
+   * additive metadata, so dropping one inherently restores the static state.
+   */
+  removeAnimation(elementId: string, animationId: string): boolean {
+    const element = this.getElement(elementId);
+    if (!element || element.locked || !element.animations) return false;
+    if (!element.animations.some((a) => a.id === animationId)) return false;
+
+    return this.snapshotAndApply('remove-animation', (doc) => {
+      const target = doc.elements.find((e) => e.id === elementId)!;
+      target.animations = (target.animations ?? []).filter((a) => a.id !== animationId);
+    });
   }
 
   /* ------------------------------------------------------------------ */

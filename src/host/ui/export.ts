@@ -8,11 +8,24 @@
  */
 
 import type { DocumentGraph } from '../scene-graph/graph.js';
-import type { Element } from '../../shared/model.js';
+import type { Animation, AnimationEasing, AnimationTiming, Element } from '../../shared/model.js';
+import type { Point } from '../../shared/geometry/points.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+/**
+ * SMIL `keySplines` control points for each supported easing. `linear` maps to
+ * '' so its animate element omits the spline attributes entirely.
+ */
+const EASING_KEY_SPLINES: Readonly<Record<AnimationEasing, string>> = {
+  linear: '',
+  ease: '0.25,0.1,0.25,1',
+  'ease-in': '0.42,0,1,1',
+  'ease-out': '0,0,0.58,1',
+  'ease-in-out': '0.42,0,0.58,1',
+};
 
 export interface ExportOptions {
   filename?: string;
@@ -121,7 +134,7 @@ export class SvgExporter {
       case 'text':
         tag = 'text';
         geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" font-family="${escapeAttr(p['font-family'] ?? 'sans-serif')}" font-size="${p['font-size'] ?? 24}"`;
-        geom += `>${escapeXml(p.content ?? '')}</text>`;
+        geom += `>${escapeXml(p.content ?? '')}`;
         break;
       case 'image':
         geom = `x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.width ?? 0}" height="${p.height ?? 0}" href="${escapeAttr(p.src ?? '')}"`;
@@ -132,10 +145,27 @@ export class SvgExporter {
         break;
     }
 
+    // SMIL animation children. Empty when nothing is emitted, so animation-free
+    // elements keep their original self-closing form byte-for-byte.
+    // COMBINATION RULE (plan/phase-03-animations.md § "Combination rule"): the
+    // map runs in `element.animations` list order, so transform animations
+    // compose as base · A₁ · … · Aₙ (last entry applied first) — as in preview.
+    const animateChildren = (element.animations ?? [])
+      .map((animation) => animationToSvgString(animation, element))
+      .join('');
+
     if (element.type === 'text') {
-      return `<text id="${id}"${locked}${vis} ${geom}</text>`;
+      if (animateChildren === '') {
+        return `<text id="${id}"${locked}${vis} ${geom}</text>`;
+      }
+      // geom no longer embeds a closer; animate children go before the single closer.
+      return `<text id="${id}"${locked}${vis} ${geom}${animateChildren}</text>`;
     }
-    return `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}" ${geom}/>`;
+    const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}" ${geom}`;
+    if (animateChildren === '') {
+      return `${openTag}/>`;
+    }
+    return `${openTag}>${animateChildren}</${tag}>`;
   }
 
   private sanitizeFilename(title: string): string {
@@ -157,4 +187,127 @@ function escapeXml(text: string): string {
 
 function escapeAttr(text: string): string {
   return escapeXml(text);
+}
+
+/**
+ * Shared SMIL timing attributes appended to every `<animate>` /
+ * `<animateTransform>`: `dur`, `begin`, `repeatCount`, plus spline easing
+ * attributes when the easing is not SMIL's default (`linear`).
+ *
+ * No `fill` attribute: when the animation stops the element reverts to its
+ * base state (the element's own attributes), so the base state renders when
+ * the animation is off.
+ */
+function timingAttributes(timing: AnimationTiming): string {
+  // SMIL repeatCount accepts <number> | 'indefinite' only — the model's
+  // 'infinite' domain value maps to SMIL's 'indefinite'.
+  const repeatCount = timing.repeat === 'infinite' ? 'indefinite' : String(timing.repeat);
+  const easing =
+    timing.easing === 'linear'
+      ? ''
+      : ` calcMode="spline" keyTimes="0;1" keySplines="${escapeAttr(EASING_KEY_SPLINES[timing.easing])}"`;
+  return (
+    ` dur="${escapeAttr(`${timing.durationMs}ms`)}"` +
+    ` begin="${escapeAttr(`${timing.delayMs}ms`)}"` +
+    ` repeatCount="${escapeAttr(repeatCount)}"` +
+    `${easing}`
+  );
+}
+
+/**
+ * Serialize one element animation as SMIL children of its host element.
+ *
+ * - `opacity` / `color` → a single `<animate>`.
+ * - `translate` / `rotate` → a single `<animateTransform>` with
+ *   `additive="sum"` (the animation is applied BEFORE the base transform, so
+ *   translate deltas are pre-rotated by −baseRotation).
+ * - `scale` → exactly three `<animateTransform>` children (T(+c), S, T(−c))
+ *   with identical timing, so the anchor center stays fixed every instant.
+ *
+ * The host element emits these as children, so an element with animations is
+ * never self-closing; an element without animations emits none of this.
+ */
+function animationToSvgString(animation: Animation, element: Element): string {
+  const timing = timingAttributes(animation.timing);
+
+  switch (animation.type) {
+    case 'opacity':
+      return (
+        `<animate attributeName="opacity"` +
+        ` from="${escapeAttr(String(animation.from))}"` +
+        ` to="${escapeAttr(String(animation.to))}"` +
+        `${timing}/>`
+      );
+
+    case 'color':
+      return (
+        `<animate attributeName="${escapeAttr(animation.property)}"` +
+        ` from="${escapeAttr(animation.from)}"` +
+        ` to="${escapeAttr(animation.to)}"` +
+        `${timing}/>`
+      );
+
+    case 'translate': {
+      // `additive="sum"` composes as base ∘ animation, i.e. the animated
+      // translation happens in the element's pre-base-rotation frame. With a
+      // base rotation of θ degrees the requested document-space delta (x, y)
+      // must be pre-rotated by −θ: x' = x·cos θ + y·sin θ,
+      // y' = −x·sin θ + y·cos θ.
+      const theta = ((element.properties.rotation as number | undefined) ?? 0) * (Math.PI / 180);
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      const preRotate = (p: Point): Point => ({
+        x: p.x * cos + p.y * sin,
+        y: -p.x * sin + p.y * cos,
+      });
+      const from = preRotate(animation.from);
+      const to = preRotate(animation.to);
+      return (
+        `<animateTransform attributeName="transform" type="translate"` +
+        ` from="${escapeAttr(`${from.x} ${from.y}`)}"` +
+        ` to="${escapeAttr(`${to.x} ${to.y}`)}"` +
+        ` additive="sum"${timing}/>`
+      );
+    }
+
+    case 'rotate': {
+      // Same center as the element's base `rotate(θ cx cy)` attribute; the
+      // animated angles are relative to the static rotation (they add).
+      const b = getElementBounds(element);
+      const center = `${b.centerX} ${b.centerY}`;
+      return (
+        `<animateTransform attributeName="transform" type="rotate"` +
+        ` from="${escapeAttr(`${animation.from} ${center}`)}"` +
+        ` to="${escapeAttr(`${animation.to} ${center}`)}"` +
+        ` additive="sum"${timing}/>`
+      );
+    }
+
+    case 'scale': {
+      // Anchor: the bbox center. For groups the animation lives in the
+      // group's local frame, so compensate for `props.x`/`props.y`
+      // (getElementBounds returns visual bounds that include them).
+      const b = getElementBounds(element);
+      const cx =
+        element.type === 'group' ? b.centerX - ((element.properties.x as number | undefined) ?? 0) : b.centerX;
+      const cy =
+        element.type === 'group' ? b.centerY - ((element.properties.y as number | undefined) ?? 0) : b.centerY;
+      // T(+c) · S · T(−c): scale about (cx, cy), center fixed at every
+      // instant. All three must share identical timing to activate together.
+      return (
+        `<animateTransform attributeName="transform" type="translate"` +
+        ` from="${escapeAttr(`${cx} ${cy}`)}"` +
+        ` to="${escapeAttr(`${cx} ${cy}`)}"` +
+        ` additive="sum"${timing}/>` +
+        `<animateTransform attributeName="transform" type="scale"` +
+        ` from="${escapeAttr(`${animation.from.x} ${animation.from.y}`)}"` +
+        ` to="${escapeAttr(`${animation.to.x} ${animation.to.y}`)}"` +
+        ` additive="sum"${timing}/>` +
+        `<animateTransform attributeName="transform" type="translate"` +
+        ` from="${escapeAttr(`${-cx} ${-cy}`)}"` +
+        ` to="${escapeAttr(`${-cx} ${-cy}`)}"` +
+        ` additive="sum"${timing}/>`
+      );
+    }
+  }
 }

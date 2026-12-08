@@ -3,6 +3,7 @@
  */
 
 export * from './model.js';
+export * from './animation.js';
 export * from './elements.js';
 export * from './constants.js';
 export * from './geometry/path-data.js';

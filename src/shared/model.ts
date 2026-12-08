@@ -4,6 +4,8 @@
  * Strict TypeScript. No `any`.
  */
 
+import type { Point } from './geometry/points.js';
+
 export type ElementType =
   | 'rect'
   | 'ellipse'
@@ -56,6 +58,74 @@ export interface ElementProperties {
   src?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Animations (Phase 3)                                               */
+/* ------------------------------------------------------------------ */
+
+/** What an animation drives on an element. */
+export type AnimationType =
+  | 'translate'
+  | 'scale'
+  | 'rotate'
+  | 'opacity'
+  | 'color';
+
+/** Interpolation curve between the `from` and `to` keyframes. */
+export type AnimationEasing =
+  | 'linear'
+  | 'ease'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out';
+
+/**
+ * Playback timing shared by every animation.
+ * Invariants (enforced by validateAnimation): `durationMs` finite > 0,
+ * `delayMs` finite >= 0, `repeat` an integer >= 1 or exactly `'infinite'`,
+ * `easing` one of {@link AnimationEasing}.
+ */
+export interface AnimationTiming {
+  durationMs: number;
+  delayMs: number;
+  repeat: number | 'infinite';
+  easing: AnimationEasing;
+}
+
+/**
+ * An animation definition — a discriminated union on `type`.
+ *
+ * - `translate`: `from`/`to` are absolute offsets in document units.
+ * - `scale`: `from`/`to` are scale factors (sx, sy).
+ * - `rotate`: `from`/`to` are angles in degrees.
+ * - `opacity`: `from`/`to` are values in 0..1.
+ * - `color`: `property` is the painted SVG attribute; `from`/`to` are colors.
+ */
+export type Animation =
+  | { id: string; type: 'translate'; from: Point; to: Point; timing: AnimationTiming }
+  | { id: string; type: 'scale'; from: Point; to: Point; timing: AnimationTiming }
+  | { id: string; type: 'rotate'; from: number; to: number; timing: AnimationTiming }
+  | { id: string; type: 'opacity'; from: number; to: number; timing: AnimationTiming }
+  | { id: string; type: 'color'; property: 'fill' | 'stroke'; from: string; to: string; timing: AnimationTiming };
+
+/** Omit that distributes over a union (plain `Omit` collapses union keys). */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** Partial that distributes over a union (plain `Partial` collapses union keys). */
+type DistributivePartial<T> = T extends unknown ? { [K in keyof T]?: T[K] } : never;
+
+/**
+ * An animation draft without its `id` (the graph assigns that on add).
+ *
+ * Distributes over the {@link Animation} union so every member keeps its own
+ * keys — a plain `Omit<Animation, 'id'>` would resolve `keyof` to the keys
+ * shared by ALL members, dropping `property` and making `color` drafts
+ * unrepresentable.
+ */
+export type AnimationDraft = DistributiveOmit<Animation, 'id'>;
+
+/** Partial patch for `DocumentGraph.updateAnimation`, distributed per member. */
+export type AnimationPatch = DistributivePartial<AnimationDraft>;
+
 export interface Element {
   id: string;
   type: ElementType;
@@ -64,6 +134,14 @@ export interface Element {
   zIndex: number;
   parentId?: string; // set when element lives inside a group
   properties: ElementProperties;
+  /**
+   * Phase-3 animations attached to this element. OPTIONAL: documents
+   * persisted to localStorage in earlier phases have no `animations` field
+   * and must keep loading — treat `undefined` as "no animations" (the graph
+   * never returns undefined from getAnimations). Animations are purely
+   * additive metadata; `properties` alone define the static state.
+   */
+  animations?: Animation[];
 }
 
 export interface ReferenceImage {
@@ -121,4 +199,7 @@ export type MutationKind =
   | 'set-zindex'
   | 'set-geometry'
   | 'import-svg'
-  | 'set-reference-image';
+  | 'set-reference-image'
+  | 'add-animation'
+  | 'update-animation'
+  | 'remove-animation';

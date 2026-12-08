@@ -5,6 +5,9 @@
 import { describe, it, expect } from 'vitest';
 import { SvgExporter } from './export.js';
 import { DocumentGraph } from '../scene-graph/graph.js';
+import { getElementBounds } from '../scene-graph/transform.js';
+import { createElement } from '../../shared/elements.js';
+import type { AnimationDraft, AnimationTiming, Document } from '../../shared/model.js';
 
 describe('SvgExporter', () => {
   it('serializes a document with one rect to standalone SVG', () => {
@@ -143,5 +146,686 @@ describe('SvgExporter', () => {
     const exporter = new SvgExporter(g);
     const svg = exporter.download({ filename: undefined as unknown as string });
     expect(typeof svg).toBe('string');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* SMIL animations (phase-03: opacity end-to-end first)                */
+/* ------------------------------------------------------------------ */
+
+function opacityDraft(timing: AnimationTiming): AnimationDraft {
+  return { type: 'opacity', from: 0.2, to: 1, timing };
+}
+
+function elementLine(svg: string, elementId: string): string {
+  return svg.split('\n').find((line) => line.includes(`id="${elementId}"`)) ?? '';
+}
+
+describe('SvgExporter — SMIL opacity animations', () => {
+  it('emits the exact <animate> element for an opacity animation', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    expect(
+      g.addAnimation(el.id, opacityDraft({ durationMs: 1000, delayMs: 500, repeat: 3, easing: 'linear' })),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      '<animate attributeName="opacity" from="0.2" to="1" dur="1000ms" begin="500ms" repeatCount="3"/>',
+    );
+    // Animated host element switches to the non-self-closing form.
+    expect(elementLine(svg, el.id)).toMatch(/<\/rect>$/);
+  });
+
+  it('emits repeatCount="indefinite" for an infinite repeat', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    expect(
+      g.addAnimation(el.id, opacityDraft({ durationMs: 800, delayMs: 0, repeat: 'infinite', easing: 'linear' })),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain('repeatCount="indefinite"');
+  });
+
+  it('emits spline keySplines for ease-in-out and omits them for linear', () => {
+    const g1 = new DocumentGraph();
+    g1.createDocument();
+    const eased = g1.addElement('rect');
+    expect(
+      g1.addAnimation(eased.id, opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'ease-in-out' })),
+    ).not.toBeNull();
+    expect(new SvgExporter(g1).serialize()).toContain(
+      'calcMode="spline" keyTimes="0;1" keySplines="0.42,0,0.58,1"',
+    );
+
+    const g2 = new DocumentGraph();
+    g2.createDocument();
+    const linear = g2.addElement('rect');
+    expect(
+      g2.addAnimation(linear.id, opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'linear' })),
+    ).not.toBeNull();
+    const linearSvg = new SvgExporter(g2).serialize();
+    expect(linearSvg).not.toContain('calcMode=');
+    expect(linearSvg).not.toContain('keySplines');
+  });
+
+  it('keeps the element base state attributes alongside <animate> and emits no fill', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.restyleElement(el.id, { opacity: 1 });
+    expect(
+      g.addAnimation(el.id, opacityDraft({ durationMs: 500, delayMs: 100, repeat: 2, easing: 'ease' })),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    const line = elementLine(svg, el.id);
+    expect(line).toContain('opacity="1"');
+    expect(line).toContain(
+      '<animate attributeName="opacity" from="0.2" to="1" dur="500ms" begin="100ms" repeatCount="2" calcMode="spline" keyTimes="0;1" keySplines="0.25,0.1,0.25,1"/>',
+    );
+    // No SMIL `fill` attribute on the animate element (base state must show
+    // once the animation ends or is disabled).
+    expect(svg).not.toMatch(/<animate[^>]*\sfill="/);
+  });
+
+  it('serializes elements without animations (self-closing rect byte-identically; text with a single closer — corrected format)', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 200, height: 150, title: 'My Doc' });
+    const rect = g.addElement('rect');
+    g.setElementPosition(rect.id, 10, 10);
+    g.restyleElement(rect.id, { fill: '#ff0000', opacity: 0.8 });
+    const text = g.addElement('text');
+    g.restyleElement(text.id, { content: 'Hi & <bye>' });
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      `<rect id="${rect.id}" fill="#ff0000" stroke="#312e81" stroke-width="2" opacity="0.8" x="10" y="10" width="100" height="60"/>`,
+    );
+    expect(svg).toContain(
+      `<text id="${text.id}" x="50" y="50" font-family="sans-serif" font-size="24">Hi &amp; &lt;bye&gt;</text>`,
+    );
+    expect(svg).not.toContain('<animate');
+  });
+
+  it('exports a legacy document whose elements have no animations field', () => {
+    const now = Date.now();
+    const legacy: Document = {
+      id: 'doc_legacy',
+      width: 400,
+      height: 300,
+      elements: [createElement('rect', 'legacy-rect')],
+      referenceImages: [],
+      metadata: { title: 'Legacy', created: now, modified: now },
+    };
+    const g = new DocumentGraph(legacy);
+    expect('animations' in g.getElement('legacy-rect')!).toBe(false);
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain('<rect id="legacy-rect"');
+    expect(svg).toContain('</svg>');
+    expect(svg).not.toContain('<animate');
+  });
+
+  it('places animate children inside a non-self-closing <text> after its content', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const text = g.addElement('text');
+    g.restyleElement(text.id, { content: 'Hi' });
+    expect(
+      g.addAnimation(text.id, opacityDraft({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' })),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    const line = elementLine(svg, text.id);
+    expect(line).toContain('>Hi<animate attributeName="opacity"');
+    expect(line.endsWith('</text>')).toBe(true);
+    expect(line).not.toContain('</text></text>');
+  });
+
+  it('concatenates multiple animations in list order inside the host tag', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    expect(
+      g.addAnimation(el.id, {
+        type: 'translate',
+        from: { x: 0, y: 0 },
+        to: { x: 10, y: 10 },
+        timing: { durationMs: 400, delayMs: 0, repeat: 1, easing: 'linear' },
+      }),
+    ).not.toBeNull();
+    expect(
+      g.addAnimation(el.id, {
+        type: 'rotate',
+        from: 0,
+        to: 45,
+        timing: { durationMs: 400, delayMs: 0, repeat: 1, easing: 'linear' },
+      }),
+    ).not.toBeNull();
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    const translateAt = line.indexOf('type="translate"');
+    const rotateAt = line.indexOf('type="rotate"');
+    expect(translateAt).toBeGreaterThan(-1);
+    expect(rotateAt).toBeGreaterThan(translateAt);
+    expect(line).toMatch(/<\/rect>$/);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* SMIL animations — all five types end-to-end                          */
+/* ------------------------------------------------------------------ */
+
+function timing(overrides: Partial<AnimationTiming> = {}): AnimationTiming {
+  return { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear', ...overrides };
+}
+
+describe('SvgExporter — SMIL translate animations', () => {
+  it('emits a single additive translate <animateTransform> (non-rotated element)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.setElementPosition(el.id, 10, 10);
+    expect(
+      g.addAnimation(el.id, {
+        type: 'translate',
+        from: { x: 0, y: 0 },
+        to: { x: 100, y: 0 },
+        timing: timing({ durationMs: 2000, delayMs: 100, repeat: 2 }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      '<animateTransform attributeName="transform" type="translate" from="0 0" to="100 0" additive="sum" dur="2000ms" begin="100ms" repeatCount="2"/>',
+    );
+    // Animated host switches to the non-self-closing form.
+    expect(elementLine(svg, el.id)).toMatch(/<\/rect>$/);
+  });
+
+  it('pre-rotates translate deltas by -rotation (rotation: 90)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.setElementPosition(el.id, 10, 10);
+    g.restyleElement(el.id, { rotation: 90 });
+    expect(
+      g.addAnimation(el.id, {
+        type: 'translate',
+        from: { x: 100, y: 0 },
+        to: { x: 0, y: 100 },
+        timing: timing({ durationMs: 600 }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    const line = elementLine(svg, el.id);
+    // Base rotation about the bbox center (60, 40) — deltas are pre-rotated by -90°.
+    expect(line).toContain('transform="rotate(90 60 40)"');
+
+    const rad = (90 * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const rotated = (x: number, y: number): string => `${x * cos + y * sin} ${-x * sin + y * cos}`;
+    expect(line).toContain(
+      `type="translate" from="${rotated(100, 0)}" to="${rotated(0, 100)}" additive="sum"`,
+    );
+    // Proof the deltas really changed: -90° maps (100, 0) → (≈0, -100)
+    // and (0, 100) → (100, ≈0).
+    expect(rotated(100, 0)).not.toBe('100 0');
+    const [fromX, fromY] = rotated(100, 0).split(' ').map(Number);
+    expect(fromX).toBeCloseTo(0, 10);
+    expect(fromY).toBeCloseTo(-100, 10);
+    const [toX, toY] = rotated(0, 100).split(' ').map(Number);
+    expect(toX).toBeCloseTo(100, 10);
+    expect(toY).toBeCloseTo(0, 10);
+  });
+});
+
+describe('SvgExporter — SMIL rotate animations', () => {
+  it('emits a rotate <animateTransform> about the real bbox center', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.setElementPosition(el.id, 10, 10); // bounds (10,10)-(110,70) → center (60,40)
+    expect(
+      g.addAnimation(el.id, {
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        timing: timing({ durationMs: 1200, delayMs: 300, repeat: 4, easing: 'ease-in' }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      '<animateTransform attributeName="transform" type="rotate" from="0 60 40" to="90 60 40" additive="sum" dur="1200ms" begin="300ms" repeatCount="4" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,1,1"/>',
+    );
+    expect(elementLine(svg, el.id)).toMatch(/<\/rect>$/);
+  });
+});
+
+describe('SvgExporter — SMIL scale animations', () => {
+  it('emits exactly three animateTransform children in order (T(+c), S, T(-c)) with identical timing', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.setElementPosition(el.id, 10, 10); // center (60,40)
+    expect(
+      g.addAnimation(el.id, {
+        type: 'scale',
+        from: { x: 1, y: 1 },
+        to: { x: 2, y: 2 },
+        timing: timing({ durationMs: 500, delayMs: 100, repeat: 3, easing: 'ease-out' }),
+      }),
+    ).not.toBeNull();
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    const shared = ' dur="500ms" begin="100ms" repeatCount="3" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"';
+    const first = `<animateTransform attributeName="transform" type="translate" from="60 40" to="60 40" additive="sum"${shared}/>`;
+    const second = `<animateTransform attributeName="transform" type="scale" from="1 1" to="2 2" additive="sum"${shared}/>`;
+    const third = `<animateTransform attributeName="transform" type="translate" from="-60 -40" to="-60 -40" additive="sum"${shared}/>`;
+
+    expect((line.match(/<animateTransform/g) ?? []).length).toBe(3);
+    const atFirst = line.indexOf(first);
+    const atSecond = line.indexOf(second);
+    const atThird = line.indexOf(third);
+    expect(atFirst).toBeGreaterThan(-1);
+    expect(atSecond).toBe(atFirst + first.length);
+    expect(atThird).toBe(atSecond + second.length);
+    expect(line.endsWith(`${third}</rect>`)).toBe(true);
+  });
+
+  it('anchors a group scale at the children bbox center in local coords (excluding props.x/props.y)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const a = g.addElement('rect');
+    g.setElementPosition(a.id, 10, 10); // (10,10)-(110,70)
+    const b = g.addElement('rect');
+    g.setElementPosition(b.id, 110, 70); // (110,70)-(210,130)
+    const groupId = g.groupElements([a.id, b.id]);
+    expect(groupId).toBeDefined();
+    const group = g.getElement(groupId!);
+
+    // getElementBounds reports VISUAL bounds: it includes the group's own
+    // translate (props.x = 10, props.y = 10) → center (110, 70).
+    const visual = getElementBounds(group);
+    expect(visual.centerX).toBe(110);
+    expect(visual.centerY).toBe(70);
+
+    expect(
+      g.addAnimation(group.id, {
+        type: 'scale',
+        from: { x: 1, y: 1 },
+        to: { x: 2, y: 2 },
+        timing: timing({ durationMs: 800 }),
+      }),
+    ).not.toBeNull();
+
+    const line = elementLine(new SvgExporter(g).serialize(), group.id);
+    // Local anchor = visual center - (props.x, props.y) = (100, 60).
+    expect(line).toContain(
+      '<animateTransform attributeName="transform" type="translate" from="100 60" to="100 60" additive="sum" dur="800ms" begin="0ms" repeatCount="1"/>',
+    );
+    expect(line).toContain(
+      '<animateTransform attributeName="transform" type="translate" from="-100 -60" to="-100 -60" additive="sum" dur="800ms" begin="0ms" repeatCount="1"/>',
+    );
+  });
+});
+
+describe('SvgExporter — SMIL color animations', () => {
+  it('emits an <animate> targeting the fill attribute', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    expect(
+      g.addAnimation(el.id, {
+        type: 'color',
+        property: 'fill',
+        from: '#ff0000',
+        to: '#00ff00',
+        timing: timing({ durationMs: 700, delayMs: 50 }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      '<animate attributeName="fill" from="#ff0000" to="#00ff00" dur="700ms" begin="50ms" repeatCount="1"/>',
+    );
+    expect(svg).not.toMatch(/<animate[^>]*\sfill="/);
+  });
+
+  it('emits an <animate> targeting the stroke attribute', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    expect(
+      g.addAnimation(el.id, {
+        type: 'color',
+        property: 'stroke',
+        from: '#000000',
+        to: '#0000ff',
+        timing: timing({ durationMs: 900, repeat: 'infinite', easing: 'ease-in-out' }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    expect(svg).toContain(
+      '<animate attributeName="stroke" from="#000000" to="#0000ff" dur="900ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,0.58,1"/>',
+    );
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Combination rule — multiple animations on one element                */
+/* ------------------------------------------------------------------ */
+
+describe('SvgExporter — combination rule: multiple animations on one element', () => {
+  // Exact expected SMIL substrings. Default rect: (50,50)-(150,110) → center (100,80).
+  // Every animation below uses the same timing (timing() default), so the only
+  // thing that differs between cases is the LIST ORDER of the elements.
+  const T =
+    '<animateTransform attributeName="transform" type="translate" from="0 0" to="100 0"' +
+    ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>';
+  const R =
+    '<animateTransform attributeName="transform" type="rotate" from="0 100 80" to="90 100 80"' +
+    ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>';
+  const O = '<animate attributeName="opacity" from="0" to="1" dur="1000ms" begin="0ms" repeatCount="1"/>';
+  // The scale recipe's fixed 3-node chain: T(+c), S, T(−c) — ONE list slot.
+  const CHAIN = [
+    '<animateTransform attributeName="transform" type="translate" from="100 80" to="100 80"' +
+      ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>',
+    '<animateTransform attributeName="transform" type="scale" from="1 1" to="2 2"' +
+      ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>',
+    '<animateTransform attributeName="transform" type="translate" from="-100 -80" to="-100 -80"' +
+      ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>',
+  ];
+
+  /** Add drafts in list order; every one must be accepted. */
+  function addAll(g: DocumentGraph, elementId: string, drafts: AnimationDraft[]): void {
+    for (const draft of drafts) {
+      expect(g.addAnimation(elementId, draft)).not.toBeNull();
+    }
+  }
+
+  function translateDraft(): AnimationDraft {
+    return {
+      type: 'translate',
+      from: { x: 0, y: 0 },
+      to: { x: 100, y: 0 },
+      timing: timing(),
+    };
+  }
+
+  function rotateDraft(): AnimationDraft {
+    return { type: 'rotate', from: 0, to: 90, timing: timing() };
+  }
+
+  it('[translate, rotate] emits the translate node BEFORE the rotate node (product T·R)', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Combination Doc' });
+    const el = g.addElement('rect');
+    addAll(g, el.id, [translateDraft(), rotateDraft()]);
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    // Substring order: the whole translate node precedes the whole rotate node.
+    expect(line).toContain(T + R);
+    expect(line).not.toContain(R + T);
+    expect((line.match(/<animateTransform/g) ?? []).length).toBe(2);
+  });
+
+  it('[rotate, translate] FLIPS the emission order — rotate first (product R·T)', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Combination Doc' });
+    const el = g.addElement('rect');
+    addAll(g, el.id, [rotateDraft(), translateDraft()]);
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    expect(line).toContain(R + T);
+    expect(line).not.toContain(T + R);
+    expect((line.match(/<animateTransform/g) ?? []).length).toBe(2);
+  });
+
+  it('[opacity, translate] emits both — independent attributes, no interference', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Combination Doc' });
+    const el = g.addElement('rect');
+    addAll(g, el.id, [{ type: 'opacity', from: 0, to: 1, timing: timing() }, translateDraft()]);
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    // A non-transform <animate> and a transform <animateTransform>, both present.
+    expect(line).toContain(O + T);
+    expect(line).toContain('attributeName="opacity"');
+    expect(line).toContain('type="translate"');
+    // No rotate/scale leaked in.
+    expect(line).not.toContain('type="rotate"');
+    expect(line).not.toContain('type="scale"');
+  });
+
+  it('a scale + translate list keeps the scale 3-node chain contiguous in its list slot', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Combination Doc' });
+    const el = g.addElement('rect');
+    addAll(g, el.id, [
+      translateDraft(),
+      { type: 'scale', from: { x: 1, y: 1 }, to: { x: 2, y: 2 }, timing: timing() },
+    ]);
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    // translate slot first, then the chain as ONE unbroken slot of three nodes.
+    expect(line).toContain(T + CHAIN.join(''));
+    expect((line.match(/<animateTransform/g) ?? []).length).toBe(4);
+    // Nothing sits between the three chain nodes.
+    expect(line.indexOf(CHAIN[1])).toBe(line.indexOf(CHAIN[0]) + CHAIN[0].length);
+    expect(line.indexOf(CHAIN[2])).toBe(line.indexOf(CHAIN[1]) + CHAIN[1].length);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 3 sample-export verification — well-formedness regression      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Build the Phase 3 verification document: all five animation types plus
+ * both transform-combination orders, serialized by the real SvgExporter.
+ * The text element locks the historical `</text></text>` closer bug.
+ *
+ * Node budget: 3 `<animate>` (opacity fade, colour fill, text fade) and
+ * 10 `<animateTransform>` (plain translate 1 + rotated translate 1 +
+ * rotate 1 + scale chain 3 + [translate, rotate] 2 + [rotate, translate] 2).
+ */
+function buildPhase3SampleGraph(): DocumentGraph {
+  const g = new DocumentGraph();
+  g.createDocument({ width: 400, height: 400, title: 'Phase 3 Sample' });
+
+  const accept = (id: string, draft: AnimationDraft): void => {
+    expect(g.addAnimation(id, draft)).not.toBeNull();
+  };
+
+  // 1. Opacity fade — infinite repeat, ease-in-out.
+  const fade = g.addElement('rect', 'fade');
+  g.setElementPosition(fade.id, 20, 20);
+  accept(fade.id, {
+    type: 'opacity',
+    from: 0.2,
+    to: 1,
+    timing: timing({ durationMs: 1200, repeat: 'infinite', easing: 'ease-in-out' }),
+  });
+
+  // 2. Colour fill transition — finite repeat 3.
+  const colorFill = g.addElement('rect', 'color-fill');
+  g.setElementPosition(colorFill.id, 150, 20);
+  g.restyleElement(colorFill.id, { fill: '#ff6600' });
+  accept(colorFill.id, {
+    type: 'color',
+    property: 'fill',
+    from: '#ff6600',
+    to: '#3366ff',
+    timing: timing({ durationMs: 800, delayMs: 100, repeat: 3 }),
+  });
+
+  // 3. Translate on a non-rotated rect (plain canvas delta).
+  const plain = g.addElement('rect', 'translate-plain');
+  g.setElementPosition(plain.id, 20, 110);
+  accept(plain.id, {
+    type: 'translate',
+    from: { x: 0, y: 0 },
+    to: { x: 60, y: 0 },
+    timing: timing({ durationMs: 1500, repeat: 2, easing: 'ease' }),
+  });
+
+  // 4. Translate on a ROTATED element (rotation 90 → R(−θ) compensation;
+  //    the scientific-notation deltas this produces are expected).
+  const rotated = g.addElement('rect', 'translate-rotated');
+  g.setElementPosition(rotated.id, 150, 110);
+  g.restyleElement(rotated.id, { rotation: 90 });
+  accept(rotated.id, {
+    type: 'translate',
+    from: { x: 40, y: 0 },
+    to: { x: 0, y: 40 },
+    timing: timing({ durationMs: 1500, delayMs: 200, repeat: 2 }),
+  });
+
+  // 5. Rotate around the bbox center.
+  const spin = g.addElement('rect', 'spin');
+  g.setElementPosition(spin.id, 280, 110);
+  accept(spin.id, {
+    type: 'rotate',
+    from: 0,
+    to: 360,
+    timing: timing({ durationMs: 2400, repeat: 'infinite', easing: 'ease-in-out' }),
+  });
+
+  // 6. Scale via the fixed 3-node chain (T(+c), S, T(−c)).
+  const scale = g.addElement('rect', 'scale-up');
+  g.setElementPosition(scale.id, 20, 200);
+  accept(scale.id, {
+    type: 'scale',
+    from: { x: 1, y: 1 },
+    to: { x: 2, y: 2 },
+    timing: timing({ durationMs: 600, repeat: 3, easing: 'ease-out' }),
+  });
+
+  // 7. [translate, rotate] — combination list order A.
+  const comboA = g.addElement('rect', 'combo-tr');
+  g.setElementPosition(comboA.id, 150, 200);
+  accept(comboA.id, {
+    type: 'translate',
+    from: { x: 0, y: 0 },
+    to: { x: 40, y: 40 },
+    timing: timing({ durationMs: 700, repeat: 2 }),
+  });
+  accept(comboA.id, {
+    type: 'rotate',
+    from: 0,
+    to: 90,
+    timing: timing({ durationMs: 700, repeat: 2 }),
+  });
+
+  // 8. [rotate, translate] — combination list order B (the spiral case).
+  const comboB = g.addElement('rect', 'combo-rt');
+  g.setElementPosition(comboB.id, 280, 200);
+  accept(comboB.id, {
+    type: 'rotate',
+    from: 0,
+    to: -90,
+    timing: timing({ durationMs: 700, repeat: 2 }),
+  });
+  accept(comboB.id, {
+    type: 'translate',
+    from: { x: 0, y: 0 },
+    to: { x: -40, y: 40 },
+    timing: timing({ durationMs: 700, repeat: 2 }),
+  });
+
+  // 9. Text element — animated, to lock the single `</text>` closer fix.
+  const label = g.addElement('text', 'label');
+  g.setElementPosition(label.id, 20, 320);
+  g.restyleElement(label.id, { content: 'Phase 3 sample' });
+  accept(label.id, {
+    type: 'opacity',
+    from: 0.4,
+    to: 1,
+    timing: timing({ durationMs: 900, repeat: 'infinite', easing: 'ease-in-out' }),
+  });
+
+  return g;
+}
+
+describe('SvgExporter — Phase 3 sample export (well-formed SMIL document)', () => {
+  it('serializes every animation type as well-formed XML with exact node counts', () => {
+    const svg = new SvgExporter(buildPhase3SampleGraph()).serialize();
+
+    // Well-formed XML: jsdom's XML parser reports failures as <parsererror>.
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(doc.getElementsByTagName('parsererror').length).toBe(0);
+
+    // Exact node counts: 3 <animate> and 10 <animateTransform>.
+    expect(doc.getElementsByTagName('animate').length).toBe(3);
+    expect(doc.getElementsByTagName('animateTransform').length).toBe(10);
+    // String-level counts agree (a `<animate ` match never crosses into
+    // `<animateTransform`, and the tag lookups never cross-match either).
+    expect((svg.match(/<animate /g) ?? []).length).toBe(3);
+    expect((svg.match(/<animateTransform/g) ?? []).length).toBe(10);
+
+    // All five animation types are represented.
+    const attributeNames = Array.from(doc.getElementsByTagName('animate')).map((n) =>
+      n.getAttribute('attributeName'),
+    );
+    expect(attributeNames.filter((a) => a === 'opacity').length).toBe(2); // fade + text
+    expect(attributeNames.filter((a) => a === 'fill').length).toBe(1); // colour transition
+    const transformTypes = Array.from(doc.getElementsByTagName('animateTransform')).map((n) =>
+      n.getAttribute('type'),
+    );
+    expect(transformTypes.filter((t) => t === 'translate').length).toBe(6); // plain, rotated, chain×2, combo×2
+    expect(transformTypes.filter((t) => t === 'rotate').length).toBe(3); // spin + both combos
+    expect(transformTypes.filter((t) => t === 'scale').length).toBe(1); // 3-node chain
+
+    // 8 sample rects + the exporter's background rect; exactly one text.
+    expect(doc.getElementsByTagName('rect').length).toBe(9);
+    expect(doc.getElementsByTagName('text').length).toBe(1);
+  });
+
+  it('keeps combination list order A (translate→rotate) vs B (rotate→translate) and R(−θ) deltas', () => {
+    const svg = new SvgExporter(buildPhase3SampleGraph()).serialize();
+    expect(new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror').length).toBe(0);
+
+    // List order A: translate node emitted before the rotate node.
+    const a = elementLine(svg, 'combo-tr');
+    expect(a.indexOf('type="translate"')).toBeLessThan(a.indexOf('type="rotate"'));
+
+    // List order B (spiral): rotate node emitted before the translate node.
+    const b = elementLine(svg, 'combo-rt');
+    expect(b.indexOf('type="rotate"')).toBeLessThan(b.indexOf('type="translate"'));
+
+    // Rotated host: base rotation attribute + deltas pre-rotated by −90°
+    // (scientific notation in the deltas is expected and valid).
+    const r = elementLine(svg, 'translate-rotated');
+    expect(r).toContain('transform="rotate(90 ');
+    const from = /type="translate" from="([^"]+)"/.exec(r)?.[1] ?? '';
+    expect(from).toMatch(/e-/);
+    const [fromX, fromY] = from.split(' ').map(Number);
+    expect(fromX).toBeCloseTo(0, 10); // 40·cos(90°)
+    expect(fromY).toBeCloseTo(-40, 10); // −40·sin(90°)
+  });
+
+  it('emits a single </text> closer around content + animate children', () => {
+    const svg = new SvgExporter(buildPhase3SampleGraph()).serialize();
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(doc.getElementsByTagName('parsererror').length).toBe(0);
+
+    const line = elementLine(svg, 'label');
+    expect(line).toContain('>Phase 3 sample<animate');
+    expect(line.endsWith('</text>')).toBe(true);
+    expect(line).not.toContain('</text></text>');
+    expect(svg.match(/<\/text>/g) ?? []).toHaveLength(1);
+
+    // Parsed text content survives round-trip.
+    const text = doc.getElementsByTagName('text')[0];
+    expect(text.textContent).toBe('Phase 3 sample');
   });
 });

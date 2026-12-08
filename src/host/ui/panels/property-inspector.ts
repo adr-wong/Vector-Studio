@@ -11,6 +11,7 @@ import { getElementBounds } from '../../scene-graph/transform.js';
 import type { ElementProperties } from '../../../shared/model.js';
 import { PathEditor } from './path-editor.js';
 import { PolygonEditor } from './polygon-editor.js';
+import { AnimationEditor } from './animation-editor.js';
 
 export interface PropertyInspectorOptions {
   container: HTMLElement;
@@ -44,6 +45,7 @@ export class PropertyInspector {
   private fieldsEl!: HTMLDivElement;
   private pathEditor!: PathEditor;
   private polygonEditor!: PolygonEditor;
+  private animationEditor!: AnimationEditor;
 
   private updating = false; // guard against feedback loops
 
@@ -81,6 +83,7 @@ export class PropertyInspector {
     this.build();
     this.pathEditor = new PathEditor(this.fieldsEl, this.graph);
     this.polygonEditor = new PolygonEditor(this.fieldsEl, this.graph);
+    this.animationEditor = new AnimationEditor(this.fieldsEl, this.graph);
     this.container.appendChild(this.root);
 
     this.graph.addEventListener('change', () => this.refresh());
@@ -274,6 +277,7 @@ export class PropertyInspector {
       fields.style.display = 'none';
       this.pathEditor.refresh(null);
       this.polygonEditor.refresh(null);
+      this.animationEditor.refresh(null);
       return;
     }
     empty.style.display = 'none';
@@ -288,6 +292,7 @@ export class PropertyInspector {
     this.contentWrap.style.display = isText ? '' : 'none';
     this.pathEditor.refresh(el.type === 'path' ? el : null);
     this.polygonEditor.refresh(el.type === 'polygon' ? el : null);
+    this.animationEditor.refresh(el);
     this.updating = true;
     try {
       this.fillInput.value = p.fill ?? '#000000';

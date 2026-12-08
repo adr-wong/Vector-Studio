@@ -36,8 +36,8 @@ Out of scope: physics simulations, scroll-driven animation, timeline editors com
 
 ## Progress markers
 
-- [ ] One animation type works end-to-end (add → preview → export → plays in browser).
-- [ ] All listed animation types are supported.
-- [ ] Timing controls (duration/delay/repeat/easing) verified against expectations.
-- [ ] Multiple animations on a single element behave deterministically.
-- [ ] Exported animated SVG validated in at least one external browser.
+- [x] One animation type works end-to-end (add → preview → export → plays in browser).
+- [x] All listed animation types are supported.
+- [x] Timing controls (duration/delay/repeat/easing) verified against expectations.
+- [x] Multiple animations on a single element behave deterministically.
+- [x] Exported animated SVG validated in at least one external browser.
