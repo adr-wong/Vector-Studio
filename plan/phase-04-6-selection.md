@@ -141,3 +141,55 @@ item.
 | `canvas.ts` growing further (768 lines — monolith concern) | keep additions to the selection path only; if the gesture code needs restructuring, extract a `selection-input` helper as its own commit rather than inflating the file |
 | Marquee fights pan/resize gestures | A3 is optional and droppable; A1+A2+B satisfy the spec |
 | Align buttons misplaced before the UI redesign | documented as *temporary location* in B1; redesign relocates them |
+
+## Evidence
+
+Implemented 2026-12-11. Commits on `master` (one per work item / task
+order, as planned):
+
+### Commits by work item
+
+| Work item | Commit | Summary |
+|-----------|--------|---------|
+| **A1 + A2 + A4** | `d44a6bb` | `feat(selection)`: modifier-click wiring (shift = `add`, ctrl/meta = `toggle`, plain click = replace **byte-for-byte** unchanged); multi-selection indicators (outline per selected element — primary `#4f46e5` with handles, secondaries `#818cf8` without handles, resize only on primary); delete/duplicate with N selected = 1 undo (keyboard delete in `app.ts` + Delete/Duplicate buttons in the tool-panel — the A4 audit found all three were operating on the **primary only**). |
+| **A3** | `f842bff` | `feat(selection)`: marquee rubber-band on empty space (add/toggle/replace modifiers, "touches" semantics, applied on `pointerup`, no conflict with pan/resize gestures; does not select references or locked elements). A3 was optional and is kept (no gesture conflict found). |
+| **C1** | `0699ea3` | `test(library)`: numeric union bounds for N elements + undo semantics (`saveSelectionAsShape` = 0 entries because it does not mutate the document; `insertItem` of the resulting shape = exactly 1 entry). The multi path already worked — only coverage was missing. |
+| **B1 + B2** | `bdfe732` | `feat(arrange)`: temporary "Organizar" section in the tool-panel with 8 buttons (Izq./Centro/Der., Arriba/Medio/Abajo, Distribuir horizontal/vertical), enabled only with ≥2 selected, Spanish labels, 1 undo per action (asserted by test). |
+
+### Bug fix in `graph.ts` (found during B1/B2)
+
+Commit `bdfe732` includes a **real bug fix**: `alignElements` anchored
+*every* mode on `left`/`top`, so `right`/`center`/`bottom`/`middle` moved
+elements incorrectly with unequal sizes. Fix: anchor on
+`before.right`/`before.centerX`/`before.bottom`/`before.centerY` per mode.
+Regression test added in `graph.test.ts` with rects of unequal sizes.
+
+### Gates (final, 2026-12-11)
+
+- `npm run lint` → 0 errors / 0 warnings.
+- `npm run typecheck` (`tsc --noEmit`) → 0.
+- Full suite: **602 tests / 22 files green** (phase baseline 573/21 →
+  +29 tests).
+
+### Chromium smoke (Playwright, 2026-12-11)
+
+- Shift-click 2 elements → both outlined, primary visually distinct.
+- "Organizar" buttons disabled with 0 and 1 selected, enabled with 2.
+- Click "Der." → rect moves (right edges aligned = 400); history 3 → 4
+  (+1 exact); Ctrl+Z restores.
+- Marquee over empty space selects exactly the elements it touches.
+- Network: 100% `localhost:5173` (0 external requests).
+- Console: **0 JS errors** — the only event is a pre-existing 404 for
+  `/favicon.ico` (automatic browser request; `public/` documented as empty
+  in [folder-layout.md](folder-layout.md), unrelated to this phase).
+- Screenshot: `/tmp/opencode/fase46-multiselect.png`.
+
+### Pending (for human acceptance)
+
+- **C2:** human re-run of checklist case A8 in
+  `pendiente-pruebas/05-fase4-libreria.md` (unit coverage done in C1; the
+  manual re-run remains).
+- **E:** close ticket 026 (`resolucion`/`causa_raiz`/`verificacion`) after
+  the A8 re-verification, and flip this file's `Status → done` — both
+  pending human acceptance (exit criteria above intentionally left
+  unchecked).
