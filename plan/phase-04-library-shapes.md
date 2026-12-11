@@ -1,7 +1,7 @@
 # Phase 4 — Library & Shapes
 
 **Maps to:** M4 · spec 04
-**Status:** implemented — awaiting human acceptance (2026-12-08)
+**Status:** done (2026-12-11)
 
 ## Goal
 
@@ -45,7 +45,7 @@ Users save, find, and reuse SVGs, shapes, and animation presets across sessions 
 - [x] Built-in presets and save-as-shape work.
 - [x] Export → import restores items on a clean library.
 - [x] No account/sync mechanisms introduced.
-- [ ] Human acceptance recorded; M4 tracking row updated (pending: human checklist `pendiente-pruebas/05-fase4-libreria.md` issued 2026-12-08).
+- [x] Human acceptance recorded 2026-12-11 (checklist `pendiente-pruebas/05-fase4-libreria.md`: 16/18, approved with observations — tickets 023–026); M4 tracking row updated.
 
 ## Verification evidence
 
@@ -79,3 +79,5 @@ Users save, find, and reuse SVGs, shapes, and animation presets across sessions 
   - (e) inserting a saved document item inserts its ELEMENTS only — reference images are workspace aids and do not travel with library items;
   - (f) Open clears undo history (new-document context), Insert is undoable.
 - Human acceptance: PENDING — checklist issued at `pendiente-pruebas/05-fase4-libreria.md` (18 tests + known-decisions notes).
+
+**Human acceptance (2026-12-11):** checklist 05 executed by the human owner — 16/18 cases passed (case 8 pending: multi-select gap → ticket 026; case 17 optional not run). Observations recorded as tickets 023 (thumbnail not displayed — fix assigned to Phase 4.5), 024 (preset fidelity — Phase 4.5), 025 (update saved item — enhancement, backlog), 026 (multi-select — out of Phase 4.5). Phase 4 accepted.
