@@ -14,9 +14,10 @@
  * Strict TypeScript. No `any`.
  */
 
-import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../../shared/library.js';
+import type { LibraryItem, LibraryItemKind } from '../../../shared/library.js';
 import { SHAPE_PRESETS } from '../../../shared/shape-presets.js';
 import type { LibraryService } from '../../library/library-service.js';
+import { downloadJson, slugify } from '../download.js';
 
 export interface LibraryPanelOptions {
   container: HTMLElement;
@@ -68,31 +69,9 @@ const DANGER_BTN =
   'padding: 4px 8px; font-size: 12px; border: 1px solid #fecaca; ' +
   'border-radius: 6px; background: #fef2f2; color: #991b1b; cursor: pointer;';
 
-/** Lowercase filename slug: non `[a-z0-9]` → `-`, trimmed, `library` fallback. */
-function slug(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return s === '' ? 'library' : s;
-}
-
 /** Human-readable message extracted from a thrown/rejected value. */
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-/** Download a {@link LibraryFile} as pretty-printed JSON (mirrors export.ts). */
-function downloadJson(data: LibraryFile, filename: string): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 /** Read a file into text via FileReader (async in jsdom as in browsers). */
@@ -545,7 +524,7 @@ export class LibraryPanel {
       }
       case 'export': {
         const file = await this.service.exportItems([item.id]);
-        downloadJson(file, `${slug(item.name)}.library.json`);
+        downloadJson(file, `${slugify(item.name, 'library')}.library.json`);
         break;
       }
     }

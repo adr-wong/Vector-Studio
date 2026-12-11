@@ -17,6 +17,7 @@ import type {
 } from '../../shared/model.js';
 import type { Point } from '../../shared/geometry/points.js';
 import { getElementBounds } from '../scene-graph/transform.js';
+import { downloadBlob, slugify } from './download.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
@@ -105,26 +106,10 @@ export class SvgExporter {
   download(options: ExportOptions = {}): string {
     const svg = this.serialize(options);
     const filename =
-      options.filename || `${this.sanitizeFilename(this.graph.getDocument().metadata.title)}.svg`;
-    const blob = new Blob([svg], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+      options.filename ||
+      `${slugify(this.graph.getDocument().metadata.title, 'document')}.svg`;
+    downloadBlob(svg, filename, 'image/svg+xml');
     return svg;
-  }
-
-  private sanitizeFilename(title: string): string {
-    return (
-      title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'document'
-    );
   }
 }
 
