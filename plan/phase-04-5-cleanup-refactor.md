@@ -1,7 +1,7 @@
 # Phase 4.5 — Cleanup & Refactor (intermediate)
 
 **Maps to:** no spec — maintenance track (tickets 023–026 follow-ups)
-**Status:** not started
+**Status:** implemented (2026-12-11) — pending human acceptance (tickets 023/024 re-verify + checklist)
 **Requested:** 2026-12-11 by the human owner
 
 ## Goal
@@ -110,6 +110,12 @@ Git state verified with `git check-ignore` 2026-12-11: every item below is IGNOR
 - **Files:** modify `plan/folder-layout.md`.
 - **Decision:** update folder-layout.md's tree to match reality and mark it `Status: as-built (updated 2026-12-11)` — chosen over README-delta notes because the tree is the layout's single source of truth and README (E1) links to it.
 - **Verified:** tree matches `find src -type d`.
+  - **Evidence 2026-12-11:** done — commit `f380a2f`. Tree matches `find src -type d`; root map added; known debt recorded (god `graph.ts`, `library-store`/`library-storage` naming, dead barrels removed, empty `worker/`/`mcp/` placeholders).
+
+#### C5 — graph.ts monolith split (added 2026-12-11, human request: "evitar monolitos")
+
+- **What:** extract the pure module-level SVG-import block (`parseSvgToDocument` + transform-baking helpers, former lines 1266–1717) from `graph.ts` into `src/host/scene-graph/svg-import.ts`. Verified boundary: the class used only `parseSvgToDocument`; no test imported the internal helpers.
+- **Verified:** commit `e8f9040` — `graph.ts` 1717 → 1264 lines, `svg-import.ts` 478; `tsc` 0, lint 0/0, 556/556 tests, fresh Chromium load with 0 console errors.
 
 ### D. Adjustments — Phase-4 defect fixes (tickets)
 
@@ -132,7 +138,8 @@ Git state verified with `git check-ignore` 2026-12-11: every item below is IGNOR
 ### E. Documentation alignment
 
 - **E1 — Root `README.md`** (does not exist today; only `GENERAL.md`, 151 bytes, two pointer lines): what the project is (one paragraph), phase/spec pointer, how to run (`npm run dev`), test (`npm test`), typecheck (`npm run typecheck`), lint (`npm run lint`), `npx tsc -p scripts`, tickets workflow (`python3 tickets/listar_estados.py`), folder map, link to `plan/` + `specs/`.
-  - [ ] Keep `GENERAL.md`'s pointers as-is / fold them into README and leave a stub — **human decision**.
+  - [x] **Decision (human, 2026-12-11): keep BOTH with separate audiences** — `README.md` = for humans (what the product is, capabilities, commands, structure); `GENERAL.md` rewritten as the **agent guide** (structure, tools, practices). Done: README created; GENERAL.md now documents `npm run tickets` / `python3 scripts/tickets.py` and `./dump.sh` so agents actually use them (human request).
+  - Note: the original E1 text pointed at `tickets/listar_estados.py` — superseded by B3 (`scripts/tickets.py`).
 - **E2 — `plan/README.md`:** add the 4.5 row to the phases table **now, as part of planning** (done with this file): between rows 4 and 5 — `| 4.5 | Cleanup & Refactor | [phase-04-5-cleanup-refactor.md](phase-04-5-cleanup-refactor.md) | — (maintenance) |`.
 - **E3 — [stack-addendum.md](stack-addendum.md) `Approval` section:** leave as historical record — **no retroactive edits** (note only; its "ESLint + Prettier" stack row is satisfied by A1/A2).
 
@@ -152,17 +159,17 @@ Order A → B → C → D → E, agents `general`, **each task ends with `tsc` +
 
 ## Exit criteria
 
-- [ ] `npm run lint` passes with a committed config; `npm run typecheck` exists and passes
-- [ ] tsconfig covers `scripts/` (`npx tsc -p scripts` documented in README)
-- [ ] `app.ts` layout extracted; full suite green; no DOM id/structure change (browser smoke evidence)
-- [ ] Download/slug helpers consolidated; dead-code audit report produced
-- [ ] Ticket 023 fixed + regression test + human re-verified (checklist cases 1–2)
-- [ ] Ticket 024 fixed + tests + all 16 presets visually validated
-- [ ] Artifact dispositions recorded (human checkboxes, B1–B3)
-- [ ] Root README exists; folder-layout marked as-built; `plan/README.md` has the 4.5 row
-- [ ] Prettier: config added, churn measured (baseline 76 files), format run (or explicitly deferred) — **human decision**
-- [ ] 556+ tests green, `tsc` 0, zero new console errors, network 100% localhost
-- [ ] Human acceptance recorded; this file's Status → done
+- [x] `npm run lint` passes with a committed config; `npm run typecheck` exists and passes (0 errors / 0 warnings; commits `ab2fb33`+)
+- [x] tsconfig covers `scripts/` (`npx tsc -p scripts` documented in README)
+- [x] `app.ts` layout extracted; full suite green; no DOM id/structure change (browser smoke evidence: DOM serializado byte-idéntico, 20617 bytes)
+- [x] Download/slug helpers consolidated; dead-code audit report produced (commits `4102cc9`, `771e4ce`)
+- [ ] Ticket 023 fixed + regression test + human re-verified (checklist cases 1–2) — **fix+test done (`cd84f5f`); human re-verification PENDING**
+- [ ] Ticket 024 fixed + tests + all 16 presets visually validated — **fix+tests done (`dc3b0a6`), Chromium 16/16 = 0 discrepancies; human visual validation PENDING (checklist case 7)**
+- [x] Artifact dispositions recorded (human checkboxes, B1–B3) — `pendiente-pruebas/` track-vs-ignore still open for the human
+- [x] Root README exists; folder-layout marked as-built; `plan/README.md` has the 4.5 row (E2 was already done at planning time)
+- [x] Prettier: config added, churn measured (53 files), format run approved by human and executed as isolated commit `ec738ed` — all green after
+- [x] 573 tests green (baseline 556 + 17 new), `tsc` 0, zero new console errors, network 100% localhost
+- [ ] Human acceptance recorded; this file's Status → done — **PENDING (human)**
 
 ## Relationship to phases
 
