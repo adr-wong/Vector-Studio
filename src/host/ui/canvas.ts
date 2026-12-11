@@ -54,6 +54,11 @@ const HANDLE_POSITIONS = [
   { dx: 2, dy: 2, cursor: 'se-resize' }, // bottom-right
 ];
 
+/** Outline color of the primary (last-selected) element / reference image. */
+const PRIMARY_SELECTION_COLOR = '#4f46e5';
+/** Outline color of secondary elements of a multi-selection (lighter, no handles). */
+const SECONDARY_SELECTION_COLOR = '#818cf8';
+
 export interface CanvasRendererOptions {
   container: HTMLElement;
   width?: number;
@@ -270,8 +275,11 @@ export class CanvasRenderer {
       }
     }
 
-    // Selection indicators (element and reference selection are mutually
-    // exclusive, so at most one box is drawn).
+    // Selection indicators. Element and reference selection are mutually
+    // exclusive: a reference draws its own single box, while an element
+    // selection draws one box per selected element (Phase 4.6 A2) — the
+    // primary (last-selected, drives the property inspector) in the strong
+    // color with handles, every secondary in the lighter color without them.
     const selectedRefId = this.selection.selectedReferenceId;
     if (selectedRefId !== undefined) {
       const ref = this.graph.getReferenceImage(selectedRefId);
@@ -285,11 +293,16 @@ export class CanvasRenderer {
       }
     } else {
       const primary = this.selection.primary;
-      if (primary) {
-        const element = this.graph.getElement(primary);
-        if (element) {
-          this.drawSelectionBox(getElementBounds(element), { color: '#4f46e5' });
-        }
+      // idsSnapshot is insertion-ordered with the primary last, so the primary
+      // box is painted last (on top of the secondary outlines).
+      for (const id of this.selection.idsSnapshot) {
+        const element = this.graph.getElement(id);
+        if (!element) continue;
+        const isPrimary = id === primary;
+        this.drawSelectionBox(getElementBounds(element), {
+          color: isPrimary ? PRIMARY_SELECTION_COLOR : SECONDARY_SELECTION_COLOR,
+          handles: isPrimary,
+        });
       }
     }
   }
@@ -394,10 +407,20 @@ export class CanvasRenderer {
     return el;
   }
 
-  /** Draw a selection box + handles around the given bounds. */
-  private drawSelectionBox(b: Bounds, options: { color: string; refHandle?: boolean }): void {
+  /**
+   * Draw a selection box + handles around the given bounds.
+   *
+   * `handles: false` draws the outline only: secondary elements of a
+   * multi-selection get no handles, since resize targets the primary alone
+   * (Phase 4.6 A2 — resizing a multi-selection is out of scope).
+   */
+  private drawSelectionBox(
+    b: Bounds,
+    options: { color: string; refHandle?: boolean; handles?: boolean },
+  ): void {
     const size = 8;
     const refHandle = options.refHandle === true;
+    const withHandles = options.handles !== false;
 
     // Outline rect.
     const outline = document.createElementNS(SVG_NS, 'rect');
@@ -414,6 +437,7 @@ export class CanvasRenderer {
     this.viewport.appendChild(outline);
 
     // Handles.
+    if (!withHandles) return;
     HANDLE_POSITIONS.forEach((pos, i) => {
       const hx = b.left + (b.width * pos.dx) / 2 - size / 2;
       const hy = b.top + (b.height * pos.dy) / 2 - size / 2;
@@ -608,21 +632,38 @@ export class CanvasRenderer {
       this.dragStart = { x, y };
     } else if (hit?.kind === 'element') {
       if (!hit.element.locked) {
-        this.selection.select(hit.element.id);
-        if (!this.inGesture) {
-          this.graph.beginTransaction();
+        // Modifier-click (Phase 4.6 A1): shift extends the selection,
+        // ctrl/meta toggles. A plain click keeps the replace-selection path
+        // below byte-for-byte. A modified click only updates the selection:
+        // it never starts the move gesture, so a multi-selection is never
+        // half-dragged (resize/move stay single-element — see drawSelectionBox).
+        if (e.shiftKey) {
+          this.selection.add(hit.element.id);
+        } else if (e.ctrlKey || e.metaKey) {
+          this.selection.toggle(hit.element.id);
+        } else {
+          this.selection.select(hit.element.id);
+          if (!this.inGesture) {
+            this.graph.beginTransaction();
+          }
+          this.inGesture = true;
+          this.isDragging = true;
+          this.dragElementId = hit.element.id;
+          this.dragStart = { x, y };
+          this.dragStartDoc = this.getElementDocPos(hit.element.id);
+          this.onElementSelect?.(hit.element.id);
         }
-        this.inGesture = true;
-        this.isDragging = true;
-        this.dragElementId = hit.element.id;
-        this.dragStart = { x, y };
-        this.dragStartDoc = this.getElementDocPos(hit.element.id);
-        this.onElementSelect?.(hit.element.id);
       } else {
+        // Locked elements keep their existing behavior: clicking one clears
+        // the selection, modifiers included.
         this.selection.clear();
       }
     } else {
-      this.selection.clear();
+      // Empty space: a click with a modifier keeps the selection (standard
+      // editor semantics); only a plain click clears it.
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        this.selection.clear();
+      }
     }
     this.render();
   }

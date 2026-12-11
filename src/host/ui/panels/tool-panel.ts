@@ -125,19 +125,32 @@ export class ToolPanel {
     this.btnDuplicate = makeBtn(
       'Duplicate',
       () => {
-        const id = this.selection.primary;
-        if (!id) return;
-        const copy = this.graph.duplicateElement(id);
-        if (copy) this.selection.select(copy.id);
+        // Duplicate the WHOLE selection (Phase 4.6 A4): one transaction → one
+        // undo; the fresh copies become the new selection.
+        const ids = this.selection.idsSnapshot;
+        if (ids.length === 0) return;
+        const copies: string[] = [];
+        this.graph.beginTransaction();
+        for (const id of ids) {
+          const copy = this.graph.duplicateElement(id);
+          if (copy) copies.push(copy.id);
+        }
+        this.graph.commitTransaction();
+        if (copies.length > 0) this.selection.set(copies);
       },
       this.selection.isEmpty,
     );
     this.btnDelete = makeBtn(
       'Delete',
       () => {
-        const id = this.selection.primary;
-        if (!id) return;
-        this.graph.removeElement(id);
+        // Delete the WHOLE selection (Phase 4.6 A4): one transaction → one undo.
+        const ids = this.selection.idsSnapshot;
+        if (ids.length === 0) return;
+        this.graph.beginTransaction();
+        for (const id of ids) {
+          this.graph.removeElement(id);
+        }
+        this.graph.commitTransaction();
         this.selection.clear();
       },
       this.selection.isEmpty,

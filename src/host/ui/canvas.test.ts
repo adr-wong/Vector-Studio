@@ -567,3 +567,217 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     expect(graph.getReferenceImage(refId)!.height).toBe(80);
   });
 });
+
+describe('CanvasRenderer — multi-selection modifiers + indicators (Phase 4.6 A1/A2)', () => {
+  const DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
+
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let rectA: string; // 50,50 → 150,110
+  let rectB: string; // 450,50 → 550,110
+  let rectC: string; // 50,300 → 150,360
+
+  /** Plain (unmodified unless init says otherwise) click at document coords. */
+  function click(x: number, y: number, init: PointerEventInit = {}): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1, ...init }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0, ...init }),
+    );
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    rectA = graph.addElement('rect').id; // 50,50 100×60
+    rectB = graph.addElement('rect').id;
+    graph.moveElement(rectB, 400, 0); // → 450,50
+    rectC = graph.addElement('rect').id;
+    graph.moveElement(rectC, 0, 250); // → 50,300
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  /* A1 — modifier clicks */
+
+  it('plain click (no modifiers) still REPLACES the selection', () => {
+    click(60, 60);
+    expect(selection.idsSnapshot).toEqual([rectA]);
+
+    click(460, 60); // plain click on B replaces A
+    expect(selection.idsSnapshot).toEqual([rectB]);
+    expect(selection.primary).toBe(rectB);
+
+    click(60, 320); // plain click on C replaces B
+    expect(selection.idsSnapshot).toEqual([rectC]);
+  });
+
+  it('shift-click EXTENDS the selection; the last clicked becomes primary', () => {
+    click(60, 60); // A
+    click(460, 60, { shiftKey: true }); // + B
+    expect([...selection.idsSnapshot].sort()).toEqual([rectA, rectB].sort());
+    expect(selection.primary).toBe(rectB);
+
+    click(460, 60, { shiftKey: true }); // already selected → no duplicate, primary stable
+    expect(selection.size).toBe(2);
+    expect(selection.primary).toBe(rectB);
+
+    click(60, 320, { shiftKey: true }); // + C
+    expect(selection.size).toBe(3);
+    expect(selection.primary).toBe(rectC);
+  });
+
+  it('ctrl-click TOGGLES an element out of / into the selection', () => {
+    selection.set([rectA, rectB]);
+    click(60, 60, { ctrlKey: true }); // toggle A off
+    expect(selection.idsSnapshot).toEqual([rectB]);
+
+    click(60, 60, { ctrlKey: true }); // toggle A back on
+    expect(selection.size).toBe(2);
+    expect(selection.primary).toBe(rectA);
+  });
+
+  it('metaKey behaves like ctrlKey (macOS-style toggle)', () => {
+    click(60, 60); // A
+    click(460, 60, { metaKey: true }); // + B
+    expect(selection.size).toBe(2);
+    expect(selection.primary).toBe(rectB);
+
+    click(460, 60, { metaKey: true }); // toggle B off
+    expect(selection.idsSnapshot).toEqual([rectA]);
+  });
+
+  it('clicking EMPTY SPACE with a modifier keeps the selection', () => {
+    selection.set([rectA, rectB]);
+    click(700, 550, { shiftKey: true });
+    expect(selection.size).toBe(2);
+    click(700, 550, { ctrlKey: true });
+    expect(selection.size).toBe(2);
+    click(700, 550, { metaKey: true });
+    expect(selection.size).toBe(2);
+  });
+
+  it('plain click on empty space still CLEARS the selection', () => {
+    selection.set([rectA, rectB]);
+    click(700, 550);
+    expect(selection.isEmpty).toBe(true);
+  });
+
+  it('a modified click never starts a move gesture (no movement, no history entry)', () => {
+    click(60, 60); // A selected
+    const before = graph.getHistory().undo;
+    const startB = graph.getElement(rectB)!.properties.x!;
+
+    click(460, 60, { shiftKey: true }); // extend → A + B
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 500, clientY: 70, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 500, clientY: 70, buttons: 0 }),
+    );
+
+    expect(graph.getElement(rectB)!.properties.x).toBe(startB);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.size).toBe(2);
+  });
+
+  it('reference images and locked elements keep their pre-existing behavior', () => {
+    // Reference: a modifier-click still replaces the element selection.
+    click(60, 60); // A selected
+    const refId = graph.addReferenceImage({
+      src: DATA_URL,
+      x: 400,
+      y: 400,
+      width: 100,
+      height: 80,
+    }).id;
+    click(450, 440, { shiftKey: true });
+    expect(selection.selectedReferenceId).toBe(refId);
+    expect(selection.primary).toBeUndefined();
+
+    // Locked element: clicking it clears the selection, modifiers included.
+    graph.setElementLock(rectA, true);
+    selection.set([rectB]);
+    click(60, 60, { ctrlKey: true });
+    expect(selection.isEmpty).toBe(true);
+  });
+
+  /* A2 — indicators */
+
+  it('every selected element gets an outline; only the primary has handles + the strong color', () => {
+    click(60, 60); // A
+    click(460, 60, { shiftKey: true }); // + B
+    click(60, 320, { shiftKey: true }); // + C (primary)
+
+    const outlines = viewport.querySelectorAll('.vs-canvas-selection');
+    expect(outlines).toHaveLength(3);
+
+    // Paint order = selection order (primary last → on top).
+    expect(Array.from(outlines).map((o) => o.getAttribute('x'))).toEqual(['50', '450', '50']);
+    expect(Array.from(outlines).map((o) => o.getAttribute('y'))).toEqual(['50', '50', '300']);
+
+    // Secondary outlines (A, B) are the lighter color; the primary is distinct.
+    expect(outlines[0].getAttribute('stroke')).toBe('#818cf8');
+    expect(outlines[1].getAttribute('stroke')).toBe('#818cf8');
+    expect(outlines[2].getAttribute('stroke')).toBe('#4f46e5');
+    expect(outlines[2].getAttribute('stroke-dasharray')).toBe('6,4');
+
+    // Handles belong to the primary alone (C: 50,300 100×60).
+    const handles = viewport.querySelectorAll('.vs-canvas-handle');
+    expect(handles).toHaveLength(8);
+    expect(handles[7].getAttribute('data-handle-index')).toBe('7');
+    expect(handles[7].getAttribute('x')).toBe('146'); // 50 + 100 − 4
+    expect(handles[7].getAttribute('y')).toBe('356'); // 300 + 60 − 4
+  });
+
+  it('a single selection looks exactly as before: one outline + eight handles', () => {
+    click(60, 60);
+
+    const outlines = viewport.querySelectorAll('.vs-canvas-selection');
+    expect(outlines).toHaveLength(1);
+    expect(outlines[0].getAttribute('stroke')).toBe('#4f46e5');
+    expect(outlines[0].getAttribute('x')).toBe('50');
+    expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(8);
+  });
+
+  it('resize via the handles affects the PRIMARY only (secondary untouched)', () => {
+    click(60, 60);
+    click(460, 60, { shiftKey: true }); // primary = B
+    const before = graph.getHistory().undo;
+    const startA = { ...graph.getElement(rectA)!.properties };
+
+    const handle = viewport.querySelector('[data-handle-index="7"]'); // bottom-right of B
+    expect(handle).not.toBeNull();
+    handle!.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 550, clientY: 110, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 570, clientY: 130, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 570, clientY: 130, buttons: 0 }),
+    );
+
+    const b = graph.getElement(rectB)!;
+    expect(b.properties.width).toBe(120); // 100 + 20
+    expect(b.properties.height).toBe(80); // 60 + 20
+    expect(graph.getElement(rectA)!.properties.x).toBe(startA.x);
+    expect(graph.getElement(rectA)!.properties.width).toBe(startA.width);
+    expect(graph.getHistory().undo).toBe(before + 1); // one gesture = one entry
+    expect(selection.size).toBe(2); // the resize does not alter the selection
+  });
+});

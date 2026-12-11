@@ -205,9 +205,14 @@ export function initApp(): void {
         graph.redo();
       }
       if (e.key === 'Backspace' || e.key === 'Delete') {
-        const id = selection.primary;
-        if (id) {
-          graph.removeElement(id);
+        const ids = selection.idsSnapshot;
+        if (ids.length > 0) {
+          // Whole-selection delete (Phase 4.6 A4): one transaction → one undo.
+          graph.beginTransaction();
+          for (const id of ids) {
+            graph.removeElement(id);
+          }
+          graph.commitTransaction();
           selection.clear();
         } else if (selection.selectedReferenceId) {
           graph.removeReferenceImage(selection.selectedReferenceId);
