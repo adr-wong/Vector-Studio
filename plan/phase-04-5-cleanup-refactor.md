@@ -1,7 +1,7 @@
 # Phase 4.5 — Cleanup & Refactor (intermediate)
 
 **Maps to:** no spec — maintenance track (tickets 023–026 follow-ups)
-**Status:** implemented (2026-12-11) — pending human acceptance (tickets 023/024 re-verify + checklist)
+**Status:** done (2026-12-11) — human acceptance recorded
 **Requested:** 2026-12-11 by the human owner
 
 ## Goal
@@ -169,7 +169,7 @@ Order A → B → C → D → E, agents `general`, **each task ends with `tsc` +
 - [x] Root README exists; folder-layout marked as-built; `plan/README.md` has the 4.5 row (E2 was already done at planning time)
 - [x] Prettier: config added, churn measured (53 files), format run approved by human and executed as isolated commit `ec738ed` — all green after
 - [x] 573 tests green (baseline 556 + 17 new), `tsc` 0, zero new console errors, network 100% localhost
-- [ ] Human acceptance recorded; this file's Status → done — **PENDING (human)**
+- [x] Human acceptance recorded; this file's Status → done — **"considero esta fase terminada" (human, 2026-12-11)**
 
 ## Relationship to phases
 
