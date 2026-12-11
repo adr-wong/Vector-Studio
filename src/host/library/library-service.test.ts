@@ -606,6 +606,74 @@ describe('thumbnail helpers', () => {
     expect(payload).toContain('<title>Thumb Title</title>');
   });
 
+  it('documentThumbnail payload parses as XML for text/rotated/grouped/line docs (ticket 023)', () => {
+    // Representative document: every element family that historically broke
+    // serialization — hostile text content, a rotated rect, a group, a line
+    // (duplicate `fill` attr, tickets 007/023) and a path.
+    const doc: Document = {
+      id: 'doc-thumb-complex',
+      width: 400,
+      height: 300,
+      elements: [
+        {
+          id: 't1',
+          type: 'text',
+          visible: true,
+          locked: false,
+          zIndex: 0,
+          properties: { x: 20, y: 40, content: 'A <b> & "c" 100%' },
+        },
+        {
+          id: 'r1',
+          type: 'rect',
+          visible: true,
+          locked: false,
+          zIndex: 1,
+          properties: { x: 10, y: 20, width: 50, height: 40, rotation: 35 },
+        },
+        {
+          id: 'g1',
+          type: 'group',
+          visible: true,
+          locked: false,
+          zIndex: 2,
+          properties: { x: 5, y: 5 },
+        },
+        {
+          id: 'l1',
+          type: 'line',
+          visible: true,
+          locked: false,
+          zIndex: 3,
+          properties: { x1: 0, y1: 0, x2: 100, y2: 60 },
+        },
+        {
+          id: 'p1',
+          type: 'path',
+          visible: true,
+          locked: false,
+          zIndex: 4,
+          properties: { d: 'M 10 10 L 100 50 Z' },
+        },
+      ],
+      referenceImages: [],
+      metadata: { title: 'Complex', created: 1, modified: 2 },
+    };
+    const url = documentThumbnail(doc);
+    const payload = decodeDataUrl(url);
+    const parsed = new DOMParser().parseFromString(payload, 'image/svg+xml');
+    expect(parsed.querySelector('parsererror')).toBeNull();
+    expect(parsed.documentElement.tagName).toBe('svg');
+    // The `<line>` must carry exactly one `fill` (it was emitted twice and the
+    // payload became invalid XML — the thumbnail then fails to render).
+    const lineTag = parsed.querySelector('line');
+    expect(lineTag).toBeTruthy();
+    expect(lineTag?.getAttribute('fill')).toBe('none');
+    // Exactly ONE `fill` attribute inside the serialized <line …> tag.
+    const lineTagMarkup = payload.match(/<line\b[^>]*>/)?.[0] ?? '';
+    expect((lineTagMarkup.match(/\bfill="/g) ?? []).length).toBe(1);
+  });
+
   it('shapeThumbnail normalizes the bounds origin to 0 0 so the backdrop covers the viewBox', () => {
     const rect: Element = {
       id: 'r1',

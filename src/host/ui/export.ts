@@ -116,7 +116,10 @@ export class SvgExporter {
 /** Convert one internal Element to an SVG markup string. */
 function elementToSvgString(element: Element): string {
   const p = element.properties;
-  const fill = escapeAttr(p.fill ?? 'none');
+  // `line` is always fill-less (preview/canvas force fill:none too), and its
+  // geometry branch already emits `fill="none"` — emitting it here as well
+  // would duplicate the attribute and produce invalid XML (tickets 007/023).
+  const fill = element.type === 'line' ? 'none' : escapeAttr(p.fill ?? 'none');
   const stroke = escapeAttr(p.stroke ?? 'none');
   const strokeWidth = p['stroke-width'] ?? 1;
   const opacity = p.opacity ?? 1;
@@ -145,7 +148,7 @@ function elementToSvgString(element: Element): string {
       geom = `cx="${p.cx ?? 0}" cy="${p.cy ?? 0}" rx="${p.rx ?? 0}" ry="${p.ry ?? 0}"`;
       break;
     case 'line':
-      geom = `x1="${p.x1 ?? 0}" y1="${p.y1 ?? 0}" x2="${p.x2 ?? 0}" y2="${p.y2 ?? 0}" fill="none"`;
+      geom = `x1="${p.x1 ?? 0}" y1="${p.y1 ?? 0}" x2="${p.x2 ?? 0}" y2="${p.y2 ?? 0}"`;
       break;
     case 'path':
       geom = `d="${escapeAttr(p.d ?? '')}"`;
