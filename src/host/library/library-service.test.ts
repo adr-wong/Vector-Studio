@@ -304,17 +304,22 @@ describe('LibraryService — insertItem', () => {
     const originalRect = mustGetElement(graph, rect.id);
     const originalEllipse = mustGetElement(graph, ellipse.id);
     selection.set([rect.id, ellipse.id]);
+    const historyBeforeSave = graph.getHistory().undo;
 
     const item = expectShapeItem(await service.saveSelectionAsShape(' duo '));
     expect(item.name).toBe('duo'); // trimmed by the store
     expect(item.content.elements).toHaveLength(2);
+    // Saving only READS the graph (clone + store write) → no undo entry.
+    expect(graph.getHistory().undo).toBe(historyBeforeSave);
 
     // Insert into a brand-new blank document.
     const target = new DocumentGraph();
     const targetService = new LibraryService(store, target, new Selection());
+    const historyBeforeInsert = target.getHistory().undo;
     const ids = targetService.insertItem(item.id);
 
     expect(ids).toHaveLength(2);
+    expect(target.getHistory().undo).toBe(historyBeforeInsert + 1); // ONE undo entry
     expect(target.getDocument().elements).toHaveLength(2);
     const insertedRect = mustGetElement(target, ids[0]);
     const insertedEllipse = mustGetElement(target, ids[1]);
@@ -340,6 +345,11 @@ describe('LibraryService — insertItem', () => {
       stroke: '#111111',
       'stroke-width': 4,
     });
+
+    // ONE undo reverts the whole insert (back to the blank target document).
+    target.undo();
+    expect(target.getDocument().elements).toHaveLength(0);
+    expect(target.getHistory().undo).toBe(historyBeforeInsert);
   });
 
   it('inserts nothing for animation presets and unknown ids', async () => {
@@ -388,6 +398,29 @@ describe('LibraryService — saveSelectionAsShape', () => {
     if (savedChild === undefined) throw new Error('child missing from shape content');
     // parentId still points at the group's ORIGINAL id — never remapped.
     expect(savedChild.parentId).toBe(groupId);
+  });
+
+  it('stores the UNION bounds of N elements and pushes no undo entry (phase 4.6 C1)', async () => {
+    const { service, graph, selection } = await createFixture();
+    graph.createDocument({ title: 'Multi' });
+    const rect = graph.addElement('rect');
+    graph.restyleElement(rect.id, { x: 10, y: 20, width: 60, height: 40 }); // (10,20)-(70,60)
+    const ellipse = graph.addElement('ellipse');
+    graph.restyleElement(ellipse.id, { cx: 120, cy: 90, rx: 30, ry: 20 }); // (90,70)-(150,110)
+    const line = graph.addElement('line');
+    graph.restyleElement(line.id, { x1: 0, y1: 200, x2: 40, y2: 150 }); // (0,150)-(40,200)
+    selection.set([rect.id, ellipse.id, line.id]);
+    const historyBefore = graph.getHistory().undo;
+
+    const item = expectShapeItem(await service.saveSelectionAsShape('Triple'));
+
+    // Union of the three boxes: (0,20)-(150,200) → 150×180.
+    // (The first element alone would give 60×40 — the union must span all N.)
+    expect(item.content.elements).toHaveLength(3);
+    expect(item.content.width).toBe(150);
+    expect(item.content.height).toBe(180);
+    // Saving only READS the graph (clone + store write) → no undo entry.
+    expect(graph.getHistory().undo).toBe(historyBefore);
   });
 });
 
