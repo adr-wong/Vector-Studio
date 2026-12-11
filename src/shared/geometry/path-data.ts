@@ -426,7 +426,7 @@ function arcToCenter(
   const vec2x = (-x1p - cxp) / rxAdj;
   const vec2y = (-y1p - cyp) / ryAdj;
 
-  let angle1 = Math.atan2(vec1y, vec1x);
+  const angle1 = Math.atan2(vec1y, vec1x);
   let angle2 = Math.atan2(vec2y, vec2x);
 
   if (sweepFlag === 0 && angle2 > angle1) angle2 -= 2 * Math.PI;

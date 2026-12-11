@@ -1,0 +1,19 @@
+# Local artifacts / regenerable
+*_dump.txt
+orchestrator_output.txt
+dump.sh
+
+# Build / deps
+dist/
+node_modules/
+.vite/
+
+# Planning & tickets (human/agent docs, not product code)
+plan/
+tickets/
+
+# Local-only knowledge & evidence (not tracked by git)
+knowledge/
+reportes/
+pendiente-pruebas/
+.playwright-mcp/

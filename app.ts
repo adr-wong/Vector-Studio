@@ -269,7 +269,7 @@ export function initApp(): void {
   });
 
   // Expose for debugging / console.
-  (window as any).__vs = {
+  const vsDebug = {
     graph,
     selection,
     canvas,
@@ -280,4 +280,5 @@ export function initApp(): void {
     libraryStore,
     libraryPanel,
   };
+  (window as unknown as { __vs: typeof vsDebug }).__vs = vsDebug;
 }

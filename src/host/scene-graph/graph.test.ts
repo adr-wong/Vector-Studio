@@ -9,16 +9,7 @@ import { getElementBounds } from './transform.js';
 import { createElement } from '../../shared/elements.js';
 import { pathBounds } from '../../shared/geometry/path-data.js';
 import { SvgExporter } from '../ui/export.js';
-import type { Element } from '../../shared/model.js';
 
-function rectAt(x: number, y: number, id = 'r'): Element {
-  const el = createElement('rect', id);
-  el.properties.x = x;
-  el.properties.y = y;
-  el.properties.width = 50;
-  el.properties.height = 40;
-  return el;
-}
 
 describe('DocumentGraph — document lifecycle (create document)', () => {
   it('createDocument yields a blank editable document of defined canvas size', () => {

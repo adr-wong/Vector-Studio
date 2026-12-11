@@ -159,7 +159,7 @@ export class ToolPanel {
     }, this.selection.isEmpty || !isGroupSel);
 
     // Expose for external wiring (export / import).
-    (this.root as any)._panel = this;
+    (this.root as HTMLElement & { _panel?: ToolPanel })._panel = this;
   }
 
   private btnUndo!: HTMLButtonElement;
