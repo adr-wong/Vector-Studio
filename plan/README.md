@@ -13,6 +13,7 @@ Each phase is an individual file. Phases run sequentially; a phase starts only a
 | 2 | Reference Images | [phase-02-reference-images.md](phase-02-reference-images.md) | M2 |
 | 3 | Animations | [phase-03-animations.md](phase-03-animations.md) | M3 |
 | 4 | Library & Shapes | [phase-04-library-shapes.md](phase-04-library-shapes.md) | M4 |
+| 4.5 | Cleanup & Refactor | [phase-04-5-cleanup-refactor.md](phase-04-5-cleanup-refactor.md) | — (maintenance) |
 | 5 | Export Formats | [phase-05-export-formats.md](phase-05-export-formats.md) | M5 |
 | 6 | MCP Server | [phase-06-mcp-server.md](phase-06-mcp-server.md) | M6 |
 | 7 | Agent End-to-End Demo | [phase-07-agent-demo.md](phase-07-agent-demo.md) | M7 |
