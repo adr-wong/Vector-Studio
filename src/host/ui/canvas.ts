@@ -331,6 +331,8 @@ export class CanvasRenderer {
     el.setAttribute('stroke', stroke);
     el.setAttribute('stroke-width', String(strokeWidth));
     el.setAttribute('opacity', String(opacity));
+    if (p['stroke-linejoin']) el.setAttribute('stroke-linejoin', String(p['stroke-linejoin']));
+    if (p['stroke-linecap']) el.setAttribute('stroke-linecap', String(p['stroke-linecap']));
     if (element.locked) el.setAttribute('data-locked', 'true');
 
     // Transform (rotation).

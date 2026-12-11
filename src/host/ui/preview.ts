@@ -224,6 +224,8 @@ export class Preview {
     el.setAttribute('stroke', String(p.stroke ?? 'none'));
     el.setAttribute('stroke-width', String(p['stroke-width'] ?? 1));
     el.setAttribute('opacity', String(p.opacity ?? 1));
+    if (p['stroke-linejoin']) el.setAttribute('stroke-linejoin', String(p['stroke-linejoin']));
+    if (p['stroke-linecap']) el.setAttribute('stroke-linecap', String(p['stroke-linecap']));
 
     const rotation = (p.rotation as number | undefined) ?? 0;
     if (rotation) {

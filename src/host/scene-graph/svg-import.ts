@@ -116,6 +116,10 @@ export function parseSvgToDocument(svgText: string): Document {
     if (stroke !== null) props.stroke = stroke;
     const sw = node.getAttribute('stroke-width');
     if (sw !== null) props['stroke-width'] = parseFloat(sw);
+    const join = node.getAttribute('stroke-linejoin');
+    if (join !== null) props['stroke-linejoin'] = join;
+    const cap = node.getAttribute('stroke-linecap');
+    if (cap !== null) props['stroke-linecap'] = cap;
     const opacity = node.getAttribute('opacity');
     if (opacity !== null) props.opacity = parseFloat(opacity);
 
@@ -137,8 +141,16 @@ export function parseSvgToDocument(svgText: string): Document {
         type = 'ellipse';
         props.cx = parseLengthOrZero(node.getAttribute('cx'));
         props.cy = parseLengthOrZero(node.getAttribute('cy'));
-        props.rx = parseLengthOrZero(node.getAttribute('rx'));
-        props.ry = parseLengthOrZero(node.getAttribute('ry'));
+        if (tag === 'circle') {
+          // `<circle r>` has no rx/ry — map r to both, else the ellipse
+          // degenerates to 0×0 and the shape disappears (ticket 024).
+          const r = parseLengthOrZero(node.getAttribute('r'));
+          props.rx = r;
+          props.ry = r;
+        } else {
+          props.rx = parseLengthOrZero(node.getAttribute('rx'));
+          props.ry = parseLengthOrZero(node.getAttribute('ry'));
+        }
         break;
       case 'line':
         type = 'line';

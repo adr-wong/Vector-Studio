@@ -16,6 +16,9 @@ export interface ElementProperties {
   stroke?: string;
   'stroke-width'?: number;
   opacity?: number;
+  /** SVG stroke shaping — shape presets rely on `round` (ticket 024). */
+  'stroke-linejoin'?: string;
+  'stroke-linecap'?: string;
 
   // rect
   x?: number;

@@ -123,6 +123,14 @@ function elementToSvgString(element: Element): string {
   const stroke = escapeAttr(p.stroke ?? 'none');
   const strokeWidth = p['stroke-width'] ?? 1;
   const opacity = p.opacity ?? 1;
+  // Emitted only when present so animation-free elements without these
+  // properties keep their byte-for-byte form.
+  const joinAttr = p['stroke-linejoin']
+    ? ` stroke-linejoin="${escapeAttr(String(p['stroke-linejoin']))}"`
+    : '';
+  const capAttr = p['stroke-linecap']
+    ? ` stroke-linecap="${escapeAttr(String(p['stroke-linecap']))}"`
+    : '';
   const id = escapeAttr(element.id);
   const locked = element.locked ? ' data-locked="true"' : '';
   const vis = element.visible ? '' : ' visibility="hidden"';
@@ -186,7 +194,7 @@ function elementToSvgString(element: Element): string {
     // geom no longer embeds a closer; animate children go before the single closer.
     return `<text id="${id}"${locked}${vis} ${geom}${animateChildren}</text>`;
   }
-  const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}" ${geom}`;
+  const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}"${joinAttr}${capAttr} ${geom}`;
   if (animateChildren === '') {
     return `${openTag}/>`;
   }
