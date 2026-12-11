@@ -18,6 +18,7 @@ import type { LibraryItem, LibraryItemKind } from '../../../shared/library.js';
 import { SHAPE_PRESETS } from '../../../shared/shape-presets.js';
 import type { LibraryService } from '../../library/library-service.js';
 import { downloadJson, slugify } from '../download.js';
+import { errorMessage } from '../../../shared/errors.js';
 
 export interface LibraryPanelOptions {
   container: HTMLElement;
@@ -68,11 +69,6 @@ const SMALL_BTN =
 const DANGER_BTN =
   'padding: 4px 8px; font-size: 12px; border: 1px solid #fecaca; ' +
   'border-radius: 6px; background: #fef2f2; color: #991b1b; cursor: pointer;';
-
-/** Human-readable message extracted from a thrown/rejected value. */
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 /** Read a file into text via FileReader (async in jsdom as in browsers). */
 function readFileAsText(file: File): Promise<string> {

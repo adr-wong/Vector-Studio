@@ -4,6 +4,7 @@
  */
 
 import type { Element, ElementProperties } from '../../shared/model.js';
+import { DEFAULT_FONT_SIZE } from '../../shared/constants.js';
 import { pathBounds, scalePathData, translatePathData } from '../../shared/geometry/path-data.js';
 import {
   parsePoints,
@@ -265,8 +266,6 @@ export function getElementBounds(element: Element): BoundingBox {
     centerY: (top + bottom) / 2,
   };
 }
-
-const DEFAULT_FONT_SIZE = 24;
 
 /** Move an element's geometry by dx/dy, mutating its properties. Returns the new properties. */
 export function moveElementProperties(element: Element, dx: number, dy: number): ElementProperties {

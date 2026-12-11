@@ -18,6 +18,7 @@
  */
 
 import type { LibraryItem } from '../../shared/library.js';
+import { errorMessage } from '../../shared/errors.js';
 import type { LibraryBackend } from './library-storage.js';
 
 /** Application database name (Phase-0 stack decision: one DB, many stores). */
@@ -29,14 +30,9 @@ const DB_VERSION = 1;
 /** Object store holding {@link LibraryItem} records (keyPath `id`). */
 const STORE_NAME = 'library';
 
-/** Render a caught failure as text without asserting `any`. */
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Wrap a caught failure into a descriptive `Error` naming the operation. */
 function fail(operation: string, error: unknown): Error {
-  return new Error(`IndexedDB ${operation}: ${errorText(error)}`);
+  return new Error(`IndexedDB ${operation}: ${errorMessage(error)}`);
 }
 
 /**

@@ -17,6 +17,7 @@ import { LibraryStore } from './src/host/persistence/library-store.js';
 import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
 import { LibraryService } from './src/host/library/library-service.js';
 import { createLayoutShell } from './src/host/ui/layout.js';
+import { errorMessage } from './src/shared/errors.js';
 
 /** Mount the full editor into #app. */
 export function initApp(): void {
@@ -83,7 +84,7 @@ export function initApp(): void {
     .then(() => libraryPanel.refresh())
     .catch((err: unknown) => {
       // The panel stays empty, but the failure must not be silent.
-      status.textContent = `Library failed to load: ${err instanceof Error ? err.message : String(err)}`;
+      status.textContent = `Library failed to load: ${errorMessage(err)}`;
     });
 
   const exporter = new SvgExporter(graph);
@@ -158,7 +159,7 @@ export function initApp(): void {
         status.textContent = `Saved to library: "${item.name}"`;
       })
       .catch((err: unknown) => {
-        status.textContent = `Could not save to library: ${err instanceof Error ? err.message : String(err)}`;
+        status.textContent = `Could not save to library: ${errorMessage(err)}`;
       });
   });
   header.appendChild(saveToLibraryBtn);

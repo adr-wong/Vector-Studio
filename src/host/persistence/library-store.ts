@@ -27,6 +27,7 @@ import {
   validateLibraryFile,
 } from '../../shared/library.js';
 import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../shared/library.js';
+import { errorMessage } from '../../shared/errors.js';
 import type { LibraryBackend } from './library-storage.js';
 
 /** Name used when a user-supplied name trims to nothing. */
@@ -324,7 +325,7 @@ export class LibraryStore extends EventTarget {
     } catch (err) {
       // Partial state is real state: announce it with ONE change event.
       this.dispatchChange();
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       return {
         ok: false,
         error:
