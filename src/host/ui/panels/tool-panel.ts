@@ -197,6 +197,95 @@ export class ToolPanel {
       this.selection.isEmpty || !isGroupSel,
     );
 
+    // Arrange section — align / distribute (Phase 4.6 B1 + B2).
+    // TEMPORARY location: the UI redesign will relocate these controls.
+    const arrangeDivider = document.createElement('div');
+    arrangeDivider.style.cssText = 'border-top: 1px solid #cbd5e1; margin: 8px 0;';
+    this.root.appendChild(arrangeDivider);
+
+    const arrangeSection = document.createElement('div');
+    arrangeSection.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
+    const arrangeLabel = document.createElement('div');
+    arrangeLabel.textContent = 'Organizar';
+    arrangeLabel.style.cssText =
+      'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+    arrangeSection.appendChild(arrangeLabel);
+
+    const makeArrangeBtn = (
+      parent: HTMLElement,
+      label: string,
+      title: string,
+      handler: () => void,
+    ): void => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.title = title;
+      // Disabled until updateActions() sees ≥2 selected elements.
+      b.disabled = true;
+      b.style.cssText = `
+        padding: 6px 8px; font-size: 12px; border: 1px solid #94a3b8;
+        border-radius: 6px; background: #ffffff; color: #0f172a;
+        opacity: 0.5; cursor: not-allowed;
+      `;
+      b.addEventListener('click', handler);
+      parent.appendChild(b);
+      this.arrangeBtns.push(b);
+    };
+
+    const alignGrid = 'display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;';
+
+    // Horizontal align: left / center / right.
+    const alignH = document.createElement('div');
+    alignH.style.cssText = alignGrid;
+    arrangeSection.appendChild(alignH);
+    makeArrangeBtn(alignH, 'Izq.', 'Alinear a la izquierda', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'left');
+    });
+    makeArrangeBtn(alignH, 'Centro', 'Alinear al centro (horizontal)', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'center');
+    });
+    makeArrangeBtn(alignH, 'Der.', 'Alinear a la derecha', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'right');
+    });
+
+    // Vertical align: top / middle / bottom.
+    const alignV = document.createElement('div');
+    alignV.style.cssText = alignGrid;
+    arrangeSection.appendChild(alignV);
+    makeArrangeBtn(alignV, 'Arriba', 'Alinear arriba', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'top');
+    });
+    makeArrangeBtn(alignV, 'Medio', 'Alinear al medio (vertical)', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'middle');
+    });
+    makeArrangeBtn(alignV, 'Abajo', 'Alinear abajo', () => {
+      this.graph.alignElements(this.selection.idsSnapshot, 'bottom');
+    });
+
+    // Distribute: horizontal + vertical (the graph needs ≥3 elements).
+    const distributeBtns = document.createElement('div');
+    distributeBtns.style.cssText = 'display: grid; grid-template-columns: 1fr; gap: 6px;';
+    arrangeSection.appendChild(distributeBtns);
+    makeArrangeBtn(
+      distributeBtns,
+      'Distribuir horizontal',
+      'Distribuir horizontalmente (mín. 3 elementos)',
+      () => {
+        this.graph.distributeElements([...this.selection.idsSnapshot], 'horizontal');
+      },
+    );
+    makeArrangeBtn(
+      distributeBtns,
+      'Distribuir vertical',
+      'Distribuir verticalmente (mín. 3 elementos)',
+      () => {
+        this.graph.distributeElements([...this.selection.idsSnapshot], 'vertical');
+      },
+    );
+
+    this.root.appendChild(arrangeSection);
+
     // Expose for external wiring (export / import).
     (this.root as HTMLElement & { _panel?: ToolPanel })._panel = this;
   }
@@ -209,12 +298,17 @@ export class ToolPanel {
   private btnBack!: HTMLButtonElement;
   private btnGroup!: HTMLButtonElement;
   private btnUngroup!: HTMLButtonElement;
+  /** Arrange section buttons (Phase 4.6 B1): 6 align + 2 distribute. */
+  private readonly arrangeBtns: HTMLButtonElement[] = [];
 
   private updateActions(): void {
     const empty = this.selection.isEmpty;
     const primary = this.selection.primary;
     const el = primary ? this.graph.getElement(primary) : undefined;
     const isGroup = el ? el.type === 'group' : false;
+    // Align/distribute need a real multi-selection (0 or 1 elements → off;
+    // a reference-only selection has size 0 → off as well).
+    const canArrange = this.selection.size >= 2;
 
     this.btnUndo.disabled = !this.graph.canUndo;
     this.btnRedo.disabled = !this.graph.canRedo;
@@ -224,6 +318,7 @@ export class ToolPanel {
     this.btnBack.disabled = empty;
     this.btnGroup.disabled = empty || this.selection.size < 2;
     this.btnUngroup.disabled = empty || !isGroup;
+    for (const b of this.arrangeBtns) b.disabled = !canArrange;
 
     for (const b of [
       this.btnUndo,
@@ -234,6 +329,7 @@ export class ToolPanel {
       this.btnBack,
       this.btnGroup,
       this.btnUngroup,
+      ...this.arrangeBtns,
     ]) {
       if (b.disabled) {
         b.style.opacity = '0.5';

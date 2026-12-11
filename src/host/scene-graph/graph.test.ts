@@ -419,6 +419,34 @@ describe('DocumentGraph — align / distribute', () => {
     }
   });
 
+  it('align right/center/bottom/middle anchor on the right edge / center (UNEQUAL sizes)', () => {
+    // Regression: every mode used to shift by `target - left/top`, which
+    // displaced right/center-aligned elements when sizes differ.
+    g.resizeElement(ids[0], 40, 20);
+    g.resizeElement(ids[1], 100, 60);
+    g.resizeElement(ids[2], 160, 100);
+
+    g.alignElements(ids, 'right');
+    const rights = ids.map((id) => getElementBounds(g.getElement(id)!).right);
+    expect(rights[0]).toBe(rights[1]);
+    expect(rights[1]).toBe(rights[2]);
+
+    g.alignElements(ids, 'center');
+    const centersX = ids.map((id) => getElementBounds(g.getElement(id)!).centerX);
+    expect(centersX[0]).toBeCloseTo(centersX[1], 5);
+    expect(centersX[1]).toBeCloseTo(centersX[2], 5);
+
+    g.alignElements(ids, 'bottom');
+    const bottoms = ids.map((id) => getElementBounds(g.getElement(id)!).bottom);
+    expect(bottoms[0]).toBe(bottoms[1]);
+    expect(bottoms[1]).toBe(bottoms[2]);
+
+    g.alignElements(ids, 'middle');
+    const centersY = ids.map((id) => getElementBounds(g.getElement(id)!).centerY);
+    expect(centersY[0]).toBeCloseTo(centersY[1], 5);
+    expect(centersY[1]).toBeCloseTo(centersY[2], 5);
+  });
+
   it('distribute horizontal spaces centers evenly', () => {
     g.distributeElements(ids, 'horizontal');
     const centers = ids.map((i) => {

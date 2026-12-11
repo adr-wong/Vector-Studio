@@ -35,16 +35,9 @@ import {
   scaleElementProperties,
 } from './transform.js';
 import { parseSvgToDocument } from './svg-import.js';
-import {
-  translatePathData,
-  validatePathData,
-} from '../../shared/geometry/path-data.js';
+import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { validateAnimation } from '../../shared/animation.js';
-import {
-  translatePoints,
-  serializePoints,
-  parsePoints,
-} from '../../shared/geometry/points.js';
+import { translatePoints, serializePoints, parsePoints } from '../../shared/geometry/points.js';
 
 /**
  * Cheap "did the reference images change?" check used on every mutation.
@@ -755,7 +748,16 @@ export class DocumentGraph extends EventTarget {
         const props = { ...el.properties };
         const before = boxes[i];
         if (targetX !== undefined) {
-          const shift = targetX - before.left;
+          // Anchor on the edge the mode actually aligns: 'right' aligns RIGHT
+          // edges and 'center' aligns CENTERS — using `left` for every mode
+          // displaced right/center-aligned elements (Phase 4.6 B1 finding).
+          const anchorX =
+            alignment === 'right'
+              ? before.right
+              : alignment === 'center'
+                ? before.centerX
+                : before.left;
+          const shift = targetX - anchorX;
           switch (el.type) {
             case 'rect':
             case 'text':
@@ -782,7 +784,15 @@ export class DocumentGraph extends EventTarget {
           }
         }
         if (targetY !== undefined) {
-          const shift = targetY - before.top;
+          // Same anchoring rule as horizontal: 'bottom' aligns BOTTOM edges,
+          // 'middle' aligns CENTERS (not top edges).
+          const anchorY =
+            alignment === 'bottom'
+              ? before.bottom
+              : alignment === 'middle'
+                ? before.centerY
+                : before.top;
+          const shift = targetY - anchorY;
           switch (el.type) {
             case 'rect':
             case 'text':
