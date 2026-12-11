@@ -138,7 +138,7 @@ Git state verified with `git check-ignore` 2026-12-11: every item below is IGNOR
 ### E. Documentation alignment
 
 - **E1 — Root `README.md`** (does not exist today; only `GENERAL.md`, 151 bytes, two pointer lines): what the project is (one paragraph), phase/spec pointer, how to run (`npm run dev`), test (`npm test`), typecheck (`npm run typecheck`), lint (`npm run lint`), `npx tsc -p scripts`, tickets workflow (`python3 tickets/listar_estados.py`), folder map, link to `plan/` + `specs/`.
-  - [x] **Decision (human, 2026-12-11): keep BOTH with separate audiences** — `README.md` = for humans (what the product is, capabilities, commands, structure); `GENERAL.md` rewritten as the **agent guide** (structure, tools, practices). Done: README created; GENERAL.md now documents `npm run tickets` / `python3 scripts/tickets.py` and `./dump.sh` so agents actually use them (human request).
+  - [x] **Decision (human, 2026-12-11): keep BOTH with separate audiences** — `README.md` = for humans (what the product is, capabilities, commands, structure); `GENERAL.md` rewritten as the **agent guide** (structure, tools, practices). Done: README created; GENERAL.md now documents `npm run tickets` / `python3 scripts/tickets.py` and `./dump.sh` so agents actually use them (human request). **Note:** the human renamed `GENERAL.md` → `AGENTS.md` later the same day (convention for AI-agent context files); README link updated.
   - Note: the original E1 text pointed at `tickets/listar_estados.py` — superseded by B3 (`scripts/tickets.py`).
 - **E2 — `plan/README.md`:** add the 4.5 row to the phases table **now, as part of planning** (done with this file): between rows 4 and 5 — `| 4.5 | Cleanup & Refactor | [phase-04-5-cleanup-refactor.md](phase-04-5-cleanup-refactor.md) | — (maintenance) |`.
 - **E3 — [stack-addendum.md](stack-addendum.md) `Approval` section:** leave as historical record — **no retroactive edits** (note only; its "ESLint + Prettier" stack row is satisfied by A1/A2).
@@ -163,8 +163,8 @@ Order A → B → C → D → E, agents `general`, **each task ends with `tsc` +
 - [x] tsconfig covers `scripts/` (`npx tsc -p scripts` documented in README)
 - [x] `app.ts` layout extracted; full suite green; no DOM id/structure change (browser smoke evidence: DOM serializado byte-idéntico, 20617 bytes)
 - [x] Download/slug helpers consolidated; dead-code audit report produced (commits `4102cc9`, `771e4ce`)
-- [ ] Ticket 023 fixed + regression test + human re-verified (checklist cases 1–2) — **fix+test done (`cd84f5f`); human re-verification PENDING**
-- [ ] Ticket 024 fixed + tests + all 16 presets visually validated — **fix+tests done (`dc3b0a6`), Chromium 16/16 = 0 discrepancies; human visual validation PENDING (checklist case 7)**
+- [x] Ticket 023 fixed + regression test + human re-verified (checklist cases 1–2) — **done `cd84f5f`; human re-verified 2026-12-11: "Ahora en Documentos sí aparece la miniatura" → ticket closed**
+- [x] Ticket 024 fixed + tests + all 16 presets visually validated — **done `dc3b0a6`, Chromium 16/16 = 0 discrepancies; human re-verified 2026-12-11: "las 16 formas se insertan bien" → ticket closed**
 - [x] Artifact dispositions recorded (human checkboxes, B1–B3) — `pendiente-pruebas/` track-vs-ignore still open for the human
 - [x] Root README exists; folder-layout marked as-built; `plan/README.md` has the 4.5 row (E2 was already done at planning time)
 - [x] Prettier: config added, churn measured (53 files), format run approved by human and executed as isolated commit `ec738ed` — all green after

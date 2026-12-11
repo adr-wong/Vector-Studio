@@ -77,4 +77,4 @@ El árbol detallado y las convenciones de capas están en
 
 - [`plan/README.md`](plan/README.md) — índice de fases y su estado.
 - [`specs/README.md`](specs/README.md) — especificaciones del producto.
-- [`GENERAL.md`](GENERAL.md) — guía operativa para agentes de IA.
+- [`AGENTS.md`](AGENTS.md) — guía operativa para agentes de IA.
