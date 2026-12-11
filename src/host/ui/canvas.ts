@@ -24,6 +24,7 @@ const CLASSES = {
   handle: 'vs-canvas-handle',
   element: 'vs-canvas-element',
   reference: 'vs-canvas-reference',
+  marquee: 'vs-canvas-marquee',
 };
 
 /** An entry of the interleaved paint order (elements + reference images). */
@@ -33,6 +34,10 @@ type PaintItem =
 
 /** What the geometric hit test found at a document point. */
 type HitTarget = { kind: 'element'; element: Element } | { kind: 'ref'; ref: ReferenceImage };
+
+/** Modifier semantics of a marquee gesture (Phase 4.6 A3): how the touched
+ * elements combine with the selection captured at pointerdown. */
+type MarqueeMode = 'replace' | 'add' | 'toggle';
 
 /** Minimal axis-aligned bounds used for selection boxes and hit tests. */
 interface Bounds {
@@ -92,6 +97,18 @@ export class CanvasRenderer {
     height: number;
   } | null = null;
   private inGesture = false;
+
+  /** Active marquee (rubber-band) gesture in document coords, or null when
+   * idle. Only ever set from the empty-space branch of onPointerDown, so it
+   * cannot overlap the pan (button 1/2), resize (handle) or move (element/ref)
+   * gestures. */
+  private marquee: {
+    startX: number;
+    startY: number;
+    currentX: number;
+    currentY: number;
+    mode: MarqueeMode;
+  } | null = null;
 
   private onElementSelect: ((id: string) => void) | null = null;
 
@@ -305,6 +322,25 @@ export class CanvasRenderer {
         });
       }
     }
+
+    // Marquee rubber-band (Phase 4.6 A3): painted last so it sits above the
+    // selection indicators; pointer-events none so it can never become a hit
+    // target (it lives in the viewport, so it pans/zooms with the document).
+    if (this.marquee) {
+      const m = this.marquee;
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', String(Math.min(m.startX, m.currentX)));
+      rect.setAttribute('y', String(Math.min(m.startY, m.currentY)));
+      rect.setAttribute('width', String(Math.abs(m.currentX - m.startX)));
+      rect.setAttribute('height', String(Math.abs(m.currentY - m.startY)));
+      rect.setAttribute('fill', 'rgba(79,70,229,0.08)');
+      rect.setAttribute('stroke', PRIMARY_SELECTION_COLOR);
+      rect.setAttribute('stroke-width', '1');
+      rect.setAttribute('stroke-dasharray', '4,3');
+      rect.setAttribute('pointer-events', 'none');
+      rect.classList.add(CLASSES.marquee);
+      this.viewport.appendChild(rect);
+    }
   }
 
   /** Convert a ReferenceImage to an SVG <image> element. */
@@ -473,7 +509,12 @@ export class CanvasRenderer {
     // Safety net: if the pointer is released outside the SVG the svg-level
     // handlers never fire, which would leave the gesture transaction open forever.
     // endGesture is idempotent, so this is a no-op when the svg handler already ran.
-    window.addEventListener('pointerup', () => this.endGesture());
+    // applyMarquee is likewise a no-op unless a marquee is active, so releasing
+    // a resize/move gesture outside the svg behaves exactly as before.
+    window.addEventListener('pointerup', () => {
+      this.applyMarquee();
+      this.endGesture();
+    });
     window.addEventListener('pointercancel', () => this.endGesture());
 
     // Wheel: zoom under cursor (view-only, document coordinates unchanged).
@@ -660,16 +701,31 @@ export class CanvasRenderer {
       }
     } else {
       // Empty space: a click with a modifier keeps the selection (standard
-      // editor semantics); only a plain click clears it.
+      // editor semantics); only a plain click clears it. Both behaviors stay
+      // exactly where they were — the drag that may follow is a marquee
+      // (rubber-band, Phase 4.6 A3) which is APPLIED on pointerup.
+      //
+      // This branch is already disjoint from the other gestures: pan is bound
+      // to button 1/2 in its own listeners (onPointerDown returns for
+      // e.button !== 0), and handles / elements / reference images all return
+      // earlier. So a marquee can only ever start on a left-button press over
+      // empty space — no gesture-state restructuring needed.
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
         this.selection.clear();
       }
+      this.marquee = {
+        startX: x,
+        startY: y,
+        currentX: x,
+        currentY: y,
+        mode: e.shiftKey ? 'add' : e.ctrlKey || e.metaKey ? 'toggle' : 'replace',
+      };
     }
     this.render();
   }
 
   private onPointerMove(e: PointerEvent): void {
-    if (!this.isDragging) return;
+    if (!this.isDragging && this.marquee === null) return;
     // pointerup may never arrive if the button was released outside the
     // browser window; re-entry only produces pointermove with buttons=0.
     if ((e.buttons & 1) === 0) {
@@ -677,6 +733,15 @@ export class CanvasRenderer {
       return;
     }
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
+
+    // Marquee mode: rubber-band over empty space (Phase 4.6 A3). Just tracks
+    // the current corner and repaints; the selection is applied on pointerup.
+    if (this.marquee !== null) {
+      this.marquee.currentX = x;
+      this.marquee.currentY = y;
+      this.render();
+      return;
+    }
 
     // Resize mode: a reference-image handle is being dragged (free scale).
     if (this.dragHandleIndex !== null && this.dragRefId && this.dragStart && this.dragStartBounds) {
@@ -781,11 +846,57 @@ export class CanvasRenderer {
   }
 
   private onPointerUp(_e: PointerEvent): void {
+    this.applyMarquee();
     this.endGesture();
   }
 
+  /**
+   * Apply a finished marquee gesture (Phase 4.6 A3): every visible, unlocked
+   * element whose bounds the rubber-band TOUCHES ("touches" = intersects, no
+   * containment requirement) joins the selection with the modifier semantics
+   * captured at pointerdown — shift adds, ctrl/meta toggles, plain replaces.
+   *
+   * Reference images are never marquee-selected (a press on a ref starts the
+   * ref-move gesture instead of a marquee) and locked elements are skipped,
+   * so both keep their pre-A3 behavior. No history entry: selection is not
+   * part of the document history.
+   *
+   * No-op when no marquee is active, so every shared gesture-end path (svg
+   * pointerup, window safety net) stays safe for the other gestures.
+   */
+  private applyMarquee(): void {
+    const m = this.marquee;
+    if (!m) return;
+    this.marquee = null;
+
+    const left = Math.min(m.startX, m.currentX);
+    const right = Math.max(m.startX, m.currentX);
+    const top = Math.min(m.startY, m.currentY);
+    const bottom = Math.max(m.startY, m.currentY);
+
+    const touched: string[] = [];
+    for (const element of this.graph.getElementsSortedByZ()) {
+      if (!element.visible || element.locked) continue;
+      const b = getElementBounds(element);
+      const touches =
+        b.left <= right && b.left + b.width >= left && b.top <= bottom && b.top + b.height >= top;
+      if (touches) touched.push(element.id);
+    }
+
+    if (m.mode === 'replace') {
+      this.selection.set(touched);
+    } else if (m.mode === 'add') {
+      for (const id of touched) this.selection.add(id);
+    } else {
+      for (const id of touched) this.selection.toggle(id);
+    }
+    this.render();
+  }
+
   /** Terminate the full gesture: commit the open transaction and reset all
-   * drag state to idle (idempotent). */
+   * drag state to idle (idempotent). An active marquee is discarded without
+   * being applied (stale-gesture cleanup matches the other gestures; a
+   * normal release applies it in onPointerUp / the window safety net first). */
   private endGesture(): void {
     if (this.inGesture) {
       this.graph.commitTransaction();
@@ -798,6 +909,7 @@ export class CanvasRenderer {
     this.dragStartDoc = null;
     this.dragHandleIndex = null;
     this.dragStartBounds = null;
+    this.marquee = null;
   }
 
   private getElementDocPos(id: string): { x: number; y: number } | null {

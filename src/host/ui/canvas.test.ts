@@ -781,3 +781,224 @@ describe('CanvasRenderer — multi-selection modifiers + indicators (Phase 4.6 A
     expect(selection.size).toBe(2); // the resize does not alter the selection
   });
 });
+
+describe('CanvasRenderer — marquee (rubber-band) selection (Phase 4.6 A3)', () => {
+  const DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
+
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let rectA: string; // 50,50 → 150,110 (z 0)
+  let rectB: string; // 450,50 → 550,110 (z 1)
+  let rectC: string; // 50,300 → 150,360 (z 2)
+
+  /** Drag a rubber-band from (fromX,fromY) to (toX,toY) in document coords.
+   * The start point must be EMPTY space (outside every element + hit tol). */
+  function marquee(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    init: PointerEventInit = {},
+  ): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', {
+        bubbles: true,
+        clientX: fromX,
+        clientY: fromY,
+        buttons: 1,
+        ...init,
+      }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', {
+        bubbles: true,
+        clientX: toX,
+        clientY: toY,
+        buttons: 1,
+        ...init,
+      }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', {
+        bubbles: true,
+        clientX: toX,
+        clientY: toY,
+        buttons: 0,
+        ...init,
+      }),
+    );
+  }
+
+  /** The live rubber-band rect, or null when no marquee gesture is active. */
+  function band(): Element | null {
+    return viewport.querySelector('.vs-canvas-marquee');
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    rectA = graph.addElement('rect').id; // 50,50 100×60
+    rectB = graph.addElement('rect').id;
+    graph.moveElement(rectB, 400, 0); // → 450,50
+    rectC = graph.addElement('rect').id;
+    graph.moveElement(rectC, 0, 250); // → 50,300
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('marquee selects the elements it touches, leaves the ones outside, creates no history entry', () => {
+    const before = graph.getHistory().undo;
+
+    // (40,40) is empty space; the band 40,40 → 560,130 covers A and B, misses C.
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 40, clientY: 40, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 560, clientY: 130, buttons: 1 }),
+    );
+
+    // The rubber-band is visible during the drag, in document coordinates.
+    const b = band();
+    expect(b).not.toBeNull();
+    expect(b!.getAttribute('x')).toBe('40');
+    expect(b!.getAttribute('y')).toBe('40');
+    expect(b!.getAttribute('width')).toBe('520');
+    expect(b!.getAttribute('height')).toBe('90');
+
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 560, clientY: 130, buttons: 0 }),
+    );
+
+    expect([...selection.idsSnapshot].sort()).toEqual([rectA, rectB].sort());
+    expect(selection.has(rectC)).toBe(false);
+    expect(selection.primary).toBe(rectB); // frontmost touched element (paint order)
+    expect(band()).toBeNull(); // band is gone once applied
+    expect(graph.getHistory().undo).toBe(before); // selection is not document history
+  });
+
+  it('marquee uses TOUCHES semantics: a corner sliver counts, containment is not required', () => {
+    // pointerdown (200,120) is empty space; the band 200,120 → 460,100 only
+    // clips a 10×10 corner of B (450..550 × 50..110) and touches nothing else.
+    marquee(200, 120, 460, 100);
+
+    expect(selection.idsSnapshot).toEqual([rectB]);
+    expect(selection.has(rectA)).toBe(false);
+    expect(selection.has(rectC)).toBe(false);
+  });
+
+  it('shift-marquee ADDS the touched elements to the current selection', () => {
+    selection.set([rectC]);
+
+    marquee(40, 40, 560, 130, { shiftKey: true });
+
+    expect([...selection.idsSnapshot].sort()).toEqual([rectA, rectB, rectC].sort());
+    expect(selection.primary).toBe(rectB); // C kept its place; A then B appended
+  });
+
+  it('ctrl-marquee TOGGLES the touched elements (off when selected, on when not); metaKey behaves the same', () => {
+    selection.set([rectA, rectB]);
+    marquee(40, 40, 560, 130, { ctrlKey: true }); // touches A + B → both off
+    expect(selection.isEmpty).toBe(true);
+
+    selection.set([rectC]);
+    marquee(40, 40, 560, 130, { ctrlKey: true }); // touches A + B → both on, C kept
+    expect([...selection.idsSnapshot].sort()).toEqual([rectA, rectB, rectC].sort());
+
+    marquee(40, 40, 560, 130, { metaKey: true }); // toggles A + B off again
+    expect(selection.idsSnapshot).toEqual([rectC]);
+  });
+
+  it('plain marquee REPLACES the selection (elements outside the band are dropped)', () => {
+    selection.set([rectC]);
+
+    marquee(40, 40, 560, 130);
+
+    expect([...selection.idsSnapshot].sort()).toEqual([rectA, rectB].sort());
+    expect(selection.has(rectC)).toBe(false);
+  });
+
+  it('pointerdown on an existing element never starts a marquee (the move gesture wins)', () => {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    expect(band()).toBeNull();
+
+    // Dragging across B's area must not rubber-band.
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 500, clientY: 60, buttons: 1 }),
+    );
+    expect(band()).toBeNull();
+
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 500, clientY: 60, buttons: 0 }),
+    );
+
+    // It was a move gesture: A moved, only A is selected (B/C untouched).
+    expect(graph.getElement(rectA)!.properties.x).toBe(490); // 50 + (500 − 60)
+    expect(selection.idsSnapshot).toEqual([rectA]);
+  });
+
+  it('pan (middle/right button) is unaffected: no marquee starts, selection and history untouched', () => {
+    selection.set([rectC]);
+    const before = graph.getHistory().undo;
+
+    // Right-button pointerdown never reaches the pointerdown selection path.
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', {
+        bubbles: true,
+        button: 2,
+        clientX: 400,
+        clientY: 400,
+        buttons: 2,
+      }),
+    );
+    expect(band()).toBeNull();
+
+    // Middle-button drag pans the viewport (its own gesture, buttons 1/2).
+    svg.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, button: 1, clientX: 100, clientY: 100 }),
+    );
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 150, clientY: 120 }));
+    expect(renderer.getPanX()).toBe(50);
+    expect(renderer.getPanY()).toBe(20);
+    expect(band()).toBeNull();
+    expect(selection.idsSnapshot).toEqual([rectC]); // selection untouched by pan
+    expect(graph.getHistory().undo).toBe(before); // pan is view-only
+
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 150, clientY: 120 }));
+  });
+
+  it('locked elements and reference images keep their pre-A3 behavior (never marquee-selected)', () => {
+    graph.setElementLock(rectA, true);
+    const refId = graph.addReferenceImage({
+      src: DATA_URL,
+      x: 300,
+      y: 60,
+      width: 100,
+      height: 80,
+    }).id;
+    selection.selectReference(refId); // a reference image is selected first
+
+    // Band covers the ref (300..400 × 60..140), locked A and B; misses C.
+    marquee(40, 40, 560, 150);
+
+    expect(selection.has(rectA)).toBe(false); // locked → skipped
+    expect(selection.has(rectB)).toBe(true);
+    expect(selection.has(rectC)).toBe(false);
+    expect(selection.selectedReferenceId).toBeUndefined(); // refs are never marquee-selected
+  });
+});
