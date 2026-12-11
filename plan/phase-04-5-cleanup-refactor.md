@@ -30,24 +30,28 @@ Verified 2026-12-11: `npm run lint` is **broken** — package.json:13 runs `esli
 - **What:** legacy `.eslintrc.cjs` (eslint 8.57 expects the legacy config format; flat config is opt-in) with `@typescript-eslint/recommended` + the project's **"no any"** rule (`@typescript-eslint/no-explicit-any: error`, matches app.ts:3 "No `any`"); ignore `dist/`, `node_modules/`, `scripts/__pycache__/`.
 - **Files:** create `.eslintrc.cjs`.
 - **Verified:** `npm run lint` exits 0 with **0 errors**; warnings policy: aim for 0 warnings too — record the baseline count in this file.
+  - **Evidence 2026-12-11:** 0 errors / **0 warnings** after fixes (see below). Also configured `@typescript-eslint/no-unused-vars` with `^_` ignore pattern (intentional discards). Code fixes required: `app.ts` `__vs` and `tool-panel.ts` `_panel` `as any` → typed casts; `prefer-const` in `path-data.ts`; dead `rectAt` helper removed from `graph.test.ts`. **Known limitation:** @typescript-eslint 6.21 officially supports TS `<5.4.0` vs installed TS 5.9.3 — works, may warn; upgrading deps is out of scope for this phase.
 
 #### A2 — Prettier config (measure first)
 
 - **What:** `.prettierrc` matching the CURRENT code style — spot-checked single quotes, semicolons, 2-space indent, trailing commas (src/host/ui/export.ts, app.ts); pick `printWidth` etc. for **MINIMAL churn** — plus `.prettierignore` (dumps, `dist/`, `node_modules/`, `plan/`, `tickets/` as decided).
 - **Files:** create `.prettierrc`, `.prettierignore`.
 - **Verified:** measure FIRST with `npx prettier --check .` (baseline: 76 files) and report the count; run `npm run format` ONCE as an **isolated final commit** so churn is separable — **or defer the run to a human decision** (Exit criteria) if churn would be too large.
+  - **Evidence 2026-12-11:** re-measured with `.prettierrc` (`singleQuote`, `printWidth: 100`): **53 files** churn (default-settings baseline was 56/76 depending on measurement). **Human approved the run:** commit `ab2fb33` (base) → `npm run format` → lint 0/0, `tsc` 0, **556/556 tests green** → isolated commit `ec738ed` (53 files, +901/−648). Format kept.
 
 #### A3 — tsconfig coverage for `scripts/`
 
 - **What:** root include is `["src/**/*.ts", "app.ts", "index.html"]` (tsconfig.json:27) so `scripts/` never typechecks; `npm run tickets` compiles with ad-hoc flags (package.json:12) and Phase 3 verified `export-phase3-sample.ts` only via a throwaway tsconfig mirror outside the repo. Add `scripts/tsconfig.json` (extends `../tsconfig.json`, `noEmit`, covers `scripts/**/*.ts`, excludes `__pycache__`).
 - **Files:** create `scripts/tsconfig.json`.
 - **Verified:** `npx tsc -p scripts` exits 0; document the command in README (E1). Phase files are historical — **no** retroactive edits to phase-03 evidence.
+  - **Evidence 2026-12-11:** `npx tsc -p scripts` = 0 errors (after B3 removed `scripts/tickets.ts`, which had 3 TS6133 errors).
 
 #### A4 — package.json scripts
 
 - **What:** add `"typecheck": "tsc --noEmit"`.
 - **Files:** modify `package.json`.
 - **Verified:** `npm run build`, `npm run test`, `npm run tickets`, `npm run lint`, `npm run typecheck` all exit 0 after A1–A3.
+  - **Evidence 2026-12-11:** all five verified green (556 tests).
 
 ### B. Repository hygiene
 
@@ -55,28 +59,29 @@ Verified 2026-12-11: `npm run lint` is **broken** — package.json:13 runs `esli
 
 Git state verified with `git check-ignore` 2026-12-11: every item below is IGNORED, none tracked, none untracked-visible. **Nothing is deleted in this phase without explicit human choice** — dispositions are checkboxes:
 
-| Artifact | What it is | Git state | Recommended disposition (human decides) |
+| Artifact | What it is | Git state | Disposition (recorded 2026-12-11, human decision) |
 |----------|-----------|-----------|------------------------------------------|
-| `project_dump.txt` (~394 KB), `specs_dump.txt`, `plan_dump.txt` | `dump.sh` output snapshots (2026-12-06) | ignored (`*_dump.txt`) | [ ] delete — stale, regenerable |
-| `dump.sh` | script that concatenates the whole tree into a dump (see B2) | ignored | [ ] see B2 |
-| `.playwright-mcp/` | Playwright MCP session artifacts | ignored | [ ] keep + ignore |
-| `reportes/` | local reports directory | ignored | [ ] keep + ignore |
-| `knowledge/` | human's notes (GENERAL.md points at it) | ignored | [ ] keep + ignore |
-| `pendiente-pruebas/` | **acceptance evidence** (checklists 01–05, incl. `05-fase4-libreria.md`) | ignored | [ ] track / [ ] keep ignored — **human decision**, it holds acceptance evidence |
-| `dist/` | build output | ignored | [ ] keep + ignore |
-| `scripts/__pycache__/`, `tickets/__pycache__/` | Python bytecode | ignored (`__pycache__/`) | [ ] keep + ignore |
-| `orchestrator_output.txt` (~70 KB) | local session log | ignored | [ ] delete |
+| `project_dump.txt` (~394 KB), `specs_dump.txt`, `plan_dump.txt` | `dump.sh` output snapshots (2026-12-06) | ignored (`*_dump.txt`) | [x] **deleted** (2026-12-11) — stale, regenerable via `./dump.sh` |
+| `dump.sh` | script that concatenates the whole tree into a dump (see B2) | ignored | [x] **kept + fixed** (see B2) |
+| `.playwright-mcp/` | Playwright MCP session artifacts | ignored | [x] keep + ignore |
+| `reportes/` | local reports directory | ignored | [x] keep + ignore |
+| `knowledge/` | human's notes (GENERAL.md points at it) | ignored | [x] keep + ignore |
+| `pendiente-pruebas/` | **acceptance evidence** (checklists 01–05, incl. `05-fase4-libreria.md`) | ignored | [ ] track / [ ] keep ignored — **still open (human decision)**, it holds acceptance evidence |
+| `dist/` | build output | ignored | [x] keep + ignore |
+| `scripts/__pycache__/`, `tickets/__pycache__/` | Python bytecode | ignored (`__pycache__/`) | [x] keep + ignore |
+| `orchestrator_output.txt` (~70 KB) | local session log — **master reviewed by another agent** | ignored | [x] **keep** (human override of the "delete" recommendation) |
 
 #### B2 — `dump.sh`
 
 - **What:** read it (54 lines): writes a `tree` map + every non-ignored file's contents into `project_dump.txt`; usage comment still references `./a.sh`.
 - **Files:** `dump.sh` (root, gitignored).
-- **Decision:** [ ] keep (it produced the local dumps) / [ ] archive out of root / [ ] remove — **human decision**.
+- **Decision:** [x] **keep** — human decision 2026-12-11 (it exists so an agent can read the whole project from a single file and save tooling; the human wants agents to actually use it → documented in `GENERAL.md`, E1). Fixed: stale `./a.sh` usage comment and added `-not -name "$(basename "$OUTPUT_FILE")"` so the dump excludes itself. Verified: `./dump.sh . /tmp/opencode/dump-test.txt` → 136 files, 1.1 MB, no self-reference.
 
 #### B3 — Ticket tooling consolidation
 
 - **What:** three tools exist today — `scripts/tickets.ts` (full CLI behind `npm run tickets`, package.json:12), `scripts/tickets.py` (separate Python CLI manager), and `tickets/listar_estados.py` (the simple lister `GENERAL.md` actually points to).
-- **Decision:** [ ] pick one source of truth; if both `tickets.ts` and `tickets.py` stay (cheap), document each one's role in README and mark the third deprecated — **human decision**.
+- **Decision:** [x] **`scripts/tickets.py` is the single source of truth** — human decision 2026-12-11: the TypeScript version was created by mistake by another agent and never removed. **Done:** `scripts/tickets.ts` and `tickets/listar_estados.py` deleted; `npm run tickets` → `python3 scripts/tickets.py`; the `tickets/` pointer file now says `USE 'python3 scripts/tickets.py list'`. Roles documented in `GENERAL.md` (agent guide) per the human's request that agents use the ticket system and `dump.sh`.
+- **Known divergence to watch:** `tickets.py` has an `etiquetas` field `tickets.ts` lacked — now moot with a single implementation.
 - **Note:** `tickets/` itself is gitignored (`.gitignore` "# Tickets") — record the chosen policy in the README either way.
 
 ### C. Code organization & safe refactors (behavior-preserving, **one commit each**)
