@@ -89,7 +89,9 @@ export function loadImageSize(dataUrl: string): Promise<{ width: number; height:
     };
     image.onerror = () => {
       reject(
-        new Error('The image could not be decoded — it may be corrupt or in an unsupported format.'),
+        new Error(
+          'The image could not be decoded — it may be corrupt or in an unsupported format.',
+        ),
       );
     };
     image.src = dataUrl;
@@ -341,7 +343,8 @@ export class ReferencePanel {
     slider.style.cssText = 'flex: 1 1 auto; min-width: 0;';
     const opacityValue = document.createElement('span');
     opacityValue.textContent = `${slider.value}%`;
-    opacityValue.style.cssText = 'font-size: 12px; color: #64748b; min-width: 34px; text-align: right;';
+    opacityValue.style.cssText =
+      'font-size: 12px; color: #64748b; min-width: 34px; text-align: right;';
     opacityRow.appendChild(opacityLabel);
     opacityRow.appendChild(slider);
     opacityRow.appendChild(opacityValue);

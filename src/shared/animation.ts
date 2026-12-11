@@ -10,11 +10,7 @@
  */
 
 import type { Point } from './geometry/points.js';
-import type {
-  AnimationDraft,
-  AnimationEasing,
-  AnimationTiming,
-} from './model.js';
+import type { AnimationDraft, AnimationEasing, AnimationTiming } from './model.js';
 
 /** Known animation types (anything else is rejected). */
 const ANIMATION_TYPES: ReadonlySet<string> = new Set<string>([
@@ -61,10 +57,7 @@ export function validateAnimation(input: AnimationDraft): string[] {
   if (!Number.isFinite(timing.delayMs) || timing.delayMs < 0) {
     errors.push('El retraso debe ser un número mayor o igual que 0');
   }
-  if (
-    timing.repeat !== 'infinite' &&
-    (!Number.isInteger(timing.repeat) || timing.repeat < 1)
-  ) {
+  if (timing.repeat !== 'infinite' && (!Number.isInteger(timing.repeat) || timing.repeat < 1)) {
     errors.push('La repetición debe ser un entero mayor o igual que 1 o "infinite"');
   }
   if (!EASINGS.has(String(timing.easing))) {

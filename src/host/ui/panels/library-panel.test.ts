@@ -126,11 +126,7 @@ describe('LibraryPanel', () => {
 
     const tabs = container.querySelectorAll('#vs-lib-tabs button');
     expect(tabs.length).toBe(3);
-    expect(Array.from(tabs).map((b) => b.textContent)).toEqual([
-      'Documents',
-      'Shapes',
-      'Presets',
-    ]);
+    expect(Array.from(tabs).map((b) => b.textContent)).toEqual(['Documents', 'Shapes', 'Presets']);
 
     expect(container.querySelector('#vs-lib-search')).not.toBeNull();
     expect(container.querySelector('#vs-lib-save-doc')).not.toBeNull();

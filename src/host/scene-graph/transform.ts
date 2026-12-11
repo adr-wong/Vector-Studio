@@ -269,11 +269,7 @@ export function getElementBounds(element: Element): BoundingBox {
 const DEFAULT_FONT_SIZE = 24;
 
 /** Move an element's geometry by dx/dy, mutating its properties. Returns the new properties. */
-export function moveElementProperties(
-  element: Element,
-  dx: number,
-  dy: number,
-): ElementProperties {
+export function moveElementProperties(element: Element, dx: number, dy: number): ElementProperties {
   const p = { ...element.properties };
   const bounds = getElementBounds(element);
 
@@ -427,10 +423,7 @@ export function resizeElementProperties(
 }
 
 /** Rotate an element's transform by degrees around its center. */
-export function rotateElementProperties(
-  element: Element,
-  degrees: number,
-): ElementProperties {
+export function rotateElementProperties(element: Element, degrees: number): ElementProperties {
   const p = { ...element.properties };
   p.rotation = degrees;
   return p;

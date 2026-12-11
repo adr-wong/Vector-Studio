@@ -40,8 +40,14 @@ describe('SvgExporter', () => {
     doc.referenceImages.push({
       id: 'ref1',
       src: 'data:image/png;base64,abc',
-      x: 0, y: 0, width: 100, height: 100,
-      opacity: 0.5, visible: true, locked: false, zIndex: 0,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      opacity: 0.5,
+      visible: true,
+      locked: false,
+      zIndex: 0,
     });
 
     const exporter = new SvgExporter(g);
@@ -57,8 +63,14 @@ describe('SvgExporter', () => {
     doc.referenceImages.push({
       id: 'ref1',
       src: 'data:image/png;base64,abc',
-      x: 0, y: 0, width: 100, height: 100,
-      opacity: 0.5, visible: true, locked: false, zIndex: 0,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      opacity: 0.5,
+      visible: true,
+      locked: false,
+      zIndex: 0,
     });
 
     const exporter = new SvgExporter(g);
@@ -75,8 +87,14 @@ describe('SvgExporter', () => {
     doc.referenceImages.push({
       id: 'ref-hidden',
       src: 'data:image/png;base64,hidden',
-      x: 0, y: 0, width: 100, height: 100,
-      opacity: 0.5, visible: false, locked: false, zIndex: 0,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      opacity: 0.5,
+      visible: false,
+      locked: false,
+      zIndex: 0,
     });
 
     const exporter = new SvgExporter(g);
@@ -94,20 +112,38 @@ describe('SvgExporter', () => {
       {
         id: 'ref-a',
         src: 'data:image/png;base64,aaaa',
-        x: 0, y: 0, width: 50, height: 50,
-        opacity: 1, visible: true, locked: false, zIndex: 0,
+        x: 0,
+        y: 0,
+        width: 50,
+        height: 50,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        zIndex: 0,
       },
       {
         id: 'ref-b',
         src: 'data:image/jpeg;base64,bbbb',
-        x: 10, y: 10, width: 60, height: 60,
-        opacity: 0.7, visible: true, locked: false, zIndex: 1,
+        x: 10,
+        y: 10,
+        width: 60,
+        height: 60,
+        opacity: 0.7,
+        visible: true,
+        locked: false,
+        zIndex: 1,
       },
       {
         id: 'ref-c',
         src: 'data:image/png;base64,cccc',
-        x: 20, y: 20, width: 70, height: 70,
-        opacity: 0.3, visible: true, locked: false, zIndex: 2,
+        x: 20,
+        y: 20,
+        width: 70,
+        height: 70,
+        opacity: 0.3,
+        visible: true,
+        locked: false,
+        zIndex: 2,
       },
     );
     const rect = g.addElement('rect');
@@ -167,7 +203,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     g.createDocument();
     const el = g.addElement('rect');
     expect(
-      g.addAnimation(el.id, opacityDraft({ durationMs: 1000, delayMs: 500, repeat: 3, easing: 'linear' })),
+      g.addAnimation(
+        el.id,
+        opacityDraft({ durationMs: 1000, delayMs: 500, repeat: 3, easing: 'linear' }),
+      ),
     ).not.toBeNull();
 
     const svg = new SvgExporter(g).serialize();
@@ -183,7 +222,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     g.createDocument();
     const el = g.addElement('rect');
     expect(
-      g.addAnimation(el.id, opacityDraft({ durationMs: 800, delayMs: 0, repeat: 'infinite', easing: 'linear' })),
+      g.addAnimation(
+        el.id,
+        opacityDraft({ durationMs: 800, delayMs: 0, repeat: 'infinite', easing: 'linear' }),
+      ),
     ).not.toBeNull();
 
     const svg = new SvgExporter(g).serialize();
@@ -195,7 +237,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     g1.createDocument();
     const eased = g1.addElement('rect');
     expect(
-      g1.addAnimation(eased.id, opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'ease-in-out' })),
+      g1.addAnimation(
+        eased.id,
+        opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'ease-in-out' }),
+      ),
     ).not.toBeNull();
     expect(new SvgExporter(g1).serialize()).toContain(
       'calcMode="spline" keyTimes="0;1" keySplines="0.42,0,0.58,1"',
@@ -205,7 +250,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     g2.createDocument();
     const linear = g2.addElement('rect');
     expect(
-      g2.addAnimation(linear.id, opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'linear' })),
+      g2.addAnimation(
+        linear.id,
+        opacityDraft({ durationMs: 600, delayMs: 0, repeat: 1, easing: 'linear' }),
+      ),
     ).not.toBeNull();
     const linearSvg = new SvgExporter(g2).serialize();
     expect(linearSvg).not.toContain('calcMode=');
@@ -218,7 +266,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     const el = g.addElement('rect');
     g.restyleElement(el.id, { opacity: 1 });
     expect(
-      g.addAnimation(el.id, opacityDraft({ durationMs: 500, delayMs: 100, repeat: 2, easing: 'ease' })),
+      g.addAnimation(
+        el.id,
+        opacityDraft({ durationMs: 500, delayMs: 100, repeat: 2, easing: 'ease' }),
+      ),
     ).not.toBeNull();
 
     const svg = new SvgExporter(g).serialize();
@@ -276,7 +327,10 @@ describe('SvgExporter — SMIL opacity animations', () => {
     const text = g.addElement('text');
     g.restyleElement(text.id, { content: 'Hi' });
     expect(
-      g.addAnimation(text.id, opacityDraft({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' })),
+      g.addAnimation(
+        text.id,
+        opacityDraft({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' }),
+      ),
     ).not.toBeNull();
 
     const svg = new SvgExporter(g).serialize();
@@ -425,7 +479,8 @@ describe('SvgExporter — SMIL scale animations', () => {
     ).not.toBeNull();
 
     const line = elementLine(new SvgExporter(g).serialize(), el.id);
-    const shared = ' dur="500ms" begin="100ms" repeatCount="3" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"';
+    const shared =
+      ' dur="500ms" begin="100ms" repeatCount="3" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"';
     const first = `<animateTransform attributeName="transform" type="translate" from="60 40" to="60 40" additive="sum"${shared}/>`;
     const second = `<animateTransform attributeName="transform" type="scale" from="1 1" to="2 2" additive="sum"${shared}/>`;
     const third = `<animateTransform attributeName="transform" type="translate" from="-60 -40" to="-60 -40" additive="sum"${shared}/>`;
@@ -534,7 +589,8 @@ describe('SvgExporter — combination rule: multiple animations on one element',
   const R =
     '<animateTransform attributeName="transform" type="rotate" from="0 100 80" to="90 100 80"' +
     ' additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>';
-  const O = '<animate attributeName="opacity" from="0" to="1" dur="1000ms" begin="0ms" repeatCount="1"/>';
+  const O =
+    '<animate attributeName="opacity" from="0" to="1" dur="1000ms" begin="0ms" repeatCount="1"/>';
   // The scale recipe's fixed 3-node chain: T(+c), S, T(−c) — ONE list slot.
   const CHAIN = [
     '<animateTransform attributeName="transform" type="translate" from="100 80" to="100 80"' +
@@ -792,7 +848,10 @@ describe('SvgExporter — Phase 3 sample export (well-formed SMIL document)', ()
 
   it('keeps combination list order A (translate→rotate) vs B (rotate→translate) and R(−θ) deltas', () => {
     const svg = new SvgExporter(buildPhase3SampleGraph()).serialize();
-    expect(new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror').length).toBe(0);
+    expect(
+      new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror')
+        .length,
+    ).toBe(0);
 
     // List order A: translate node emitted before the rotate node.
     const a = elementLine(svg, 'combo-tr');
@@ -876,8 +935,14 @@ describe('serializeDocumentToSvg (Phase 4)', () => {
     doc.referenceImages.push({
       id: 'ref1',
       src: 'data:image/png;base64,abc',
-      x: 0, y: 0, width: 100, height: 100,
-      opacity: 0.5, visible: true, locked: false, zIndex: 0,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      opacity: 0.5,
+      visible: true,
+      locked: false,
+      zIndex: 0,
     });
 
     const withoutRefs = serializeDocumentToSvg(doc);

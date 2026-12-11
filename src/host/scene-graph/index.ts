@@ -4,7 +4,4 @@
 
 export { DocumentGraph } from './graph.js';
 export { Selection } from './selection.js';
-export type {
-  BoundingBox,
-  DecomposedTransform,
-} from './transform.js';
+export type { BoundingBox, DecomposedTransform } from './transform.js';

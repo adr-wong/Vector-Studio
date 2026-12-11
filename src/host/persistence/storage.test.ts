@@ -30,7 +30,14 @@ describe('storage (LocalStorage)', () => {
       width: 800,
       height: 600,
       elements: [
-        { id: 'e1', type: 'rect', visible: true, locked: false, zIndex: 0, properties: { x: 10, y: 20, width: 50, height: 40, fill: '#4f46e5' } },
+        {
+          id: 'e1',
+          type: 'rect',
+          visible: true,
+          locked: false,
+          zIndex: 0,
+          properties: { x: 10, y: 20, width: 50, height: 40, fill: '#4f46e5' },
+        },
       ],
       referenceImages: [],
       metadata: { title: 'T', created: 1, modified: 2 },
@@ -48,13 +55,11 @@ describe('storage (LocalStorage)', () => {
   });
 
   it('saveDocument returns false when the store rejects the write (quota exceeded)', () => {
-    const spy = vi
-      .spyOn(Storage.prototype, 'setItem')
-      .mockImplementation((key: string) => {
-        // The availability probe keeps working; only real writes hit the quota.
-        if (key === '__vs_ls_test__') return;
-        throw new DOMException('QuotaExceededError', 'QuotaExceededError');
-      });
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
+      // The availability probe keeps working; only real writes hit the quota.
+      if (key === '__vs_ls_test__') return;
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    });
     try {
       const doc = {
         id: 'doc-big',
@@ -62,7 +67,18 @@ describe('storage (LocalStorage)', () => {
         height: 600,
         elements: [],
         referenceImages: [
-          { id: 'r1', src: 'data:image/png;base64,AAAA', x: 0, y: 0, width: 10, height: 10, opacity: 0.5, visible: true, locked: false, zIndex: -1 },
+          {
+            id: 'r1',
+            src: 'data:image/png;base64,AAAA',
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            opacity: 0.5,
+            visible: true,
+            locked: false,
+            zIndex: -1,
+          },
         ],
         metadata: { title: 'T', created: 1, modified: 2 },
       };

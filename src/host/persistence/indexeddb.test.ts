@@ -12,18 +12,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-  IndexedDbLibraryBackend,
-  isIndexedDbAvailable,
-} from './indexeddb.js';
-import {
-  createDefaultLibraryBackend,
-  MemoryLibraryBackend,
-} from './library-storage.js';
+import { IndexedDbLibraryBackend, isIndexedDbAvailable } from './indexeddb.js';
+import { createDefaultLibraryBackend, MemoryLibraryBackend } from './library-storage.js';
 import type { LibraryItem } from '../../shared/library.js';
 
-const THUMBNAIL =
-  'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
+const THUMBNAIL = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
 
 function shapeItem(): LibraryItem {
   return {
@@ -69,12 +62,8 @@ describe('IndexedDbLibraryBackend failure path', () => {
   it('rejects every method with a descriptive Error when the factory cannot open', async () => {
     const backend = new IndexedDbLibraryBackend(failingFactory('factory boom'));
 
-    await expect(backend.getAll()).rejects.toThrow(
-      'IndexedDB open failed: factory boom',
-    );
-    await expect(backend.put(shapeItem())).rejects.toThrow(
-      'IndexedDB open failed: factory boom',
-    );
+    await expect(backend.getAll()).rejects.toThrow('IndexedDB open failed: factory boom');
+    await expect(backend.put(shapeItem())).rejects.toThrow('IndexedDB open failed: factory boom');
     await expect(backend.delete('lib_missing')).rejects.toThrow(
       'IndexedDB open failed: factory boom',
     );

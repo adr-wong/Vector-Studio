@@ -10,15 +10,11 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { LibraryStore } from './library-store.js';
 import type { LibraryChangeDetail } from './library-store.js';
 import { MemoryLibraryBackend } from './library-storage.js';
-import {
-  LIBRARY_FILE_FORMAT,
-  LIBRARY_FILE_VERSION,
-} from '../../shared/library.js';
+import { LIBRARY_FILE_FORMAT, LIBRARY_FILE_VERSION } from '../../shared/library.js';
 import type { LibraryFile, LibraryItem } from '../../shared/library.js';
 import type { Animation, Document, Element } from '../../shared/model.js';
 
-const THUMBNAIL =
-  'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
+const THUMBNAIL = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
 
 function documentContent(): Document {
   return {
@@ -251,12 +247,8 @@ describe('LibraryStore search', () => {
     expect(store.search('POSTER')).toHaveLength(2);
     expect(store.search('poster')).toHaveLength(2);
     // Kind filter combined with the query.
-    expect(store.search('poster', 'shape').map((i) => i.name)).toEqual([
-      'poster badge',
-    ]);
-    expect(store.search('poster', 'document').map((i) => i.name)).toEqual([
-      'Summer Poster',
-    ]);
+    expect(store.search('poster', 'shape').map((i) => i.name)).toEqual(['poster badge']);
+    expect(store.search('poster', 'document').map((i) => i.name)).toEqual(['Summer Poster']);
     // Whitespace-trimmed / empty query returns everything of the kind.
     expect(store.search('   ')).toHaveLength(3);
     expect(store.search('', 'shape')).toHaveLength(1);
@@ -418,13 +410,9 @@ describe('LibraryStore persistence across restart', () => {
 
     // Serialization boundary: whatever the backend hands back goes through
     // JSON (what a file write / IndexedDB round-trip does).
-    const roundTripped: unknown = JSON.parse(
-      JSON.stringify(await backendA.getAll()),
-    );
+    const roundTripped: unknown = JSON.parse(JSON.stringify(await backendA.getAll()));
     expect(Array.isArray(roundTripped)).toBe(true);
-    const storeB = new LibraryStore(
-      new MemoryLibraryBackend(roundTripped as LibraryItem[]),
-    );
+    const storeB = new LibraryStore(new MemoryLibraryBackend(roundTripped as LibraryItem[]));
     await storeB.init();
 
     expect(storeB.count()).toBe(3);
@@ -570,7 +558,12 @@ describe('LibraryStore importFile', () => {
     if (!result.ok) throw new Error(result.error);
     expect(result.renamed).toBe(1);
     expect(store.count()).toBe(2);
-    expect(store.list().map((i) => i.name).sort()).toEqual(['X', 'X (2)']);
+    expect(
+      store
+        .list()
+        .map((i) => i.name)
+        .sort(),
+    ).toEqual(['X', 'X (2)']);
     // Fresh ids: incoming ids are never reused.
     expect(store.list().every((i) => i.id.startsWith('lib_'))).toBe(true);
   });
@@ -672,9 +665,7 @@ describe('LibraryStore change events', () => {
     await store.remove(gamma.id); // 5
     expect(batches).toHaveLength(5);
 
-    const imported = await store.importFile(
-      envelope([shapeItem('in-1', 'Imported')]),
-    ); // 6 — ONE event for the whole file
+    const imported = await store.importFile(envelope([shapeItem('in-1', 'Imported')])); // 6 — ONE event for the whole file
     expect(imported.ok).toBe(true);
     expect(batches).toHaveLength(6);
 
@@ -724,11 +715,7 @@ describe('LibraryStore list ordering', () => {
     });
     nowSpy.mockRestore();
 
-    expect(store.list().map((i) => i.name)).toEqual([
-      'Third',
-      'Second',
-      'First',
-    ]);
+    expect(store.list().map((i) => i.name)).toEqual(['Third', 'Second', 'First']);
 
     // A rename bumps updatedAt (real time ≫ the seeded 1000..3000 stamps),
     // moving the item to the front.

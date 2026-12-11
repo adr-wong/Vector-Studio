@@ -25,7 +25,8 @@ export interface PathSegment {
 }
 
 /** Machine-readable error codes for path parsing failures. */
-export type PathErrorCode = 'missing-params' | 'invalid-number' | 'invalid-flag' | 'unexpected-char';
+export type PathErrorCode =
+  'missing-params' | 'invalid-number' | 'invalid-flag' | 'unexpected-char';
 
 /** Structured parse error. */
 export interface PathParseError {
@@ -282,18 +283,30 @@ function readNumber(
       pos += 1;
     }
     if (!expDigits) {
-      return { value: 0, nextIndex: expStart, error: { index: expStart, message: `Invalid exponent at position ${expStart}` } };
+      return {
+        value: 0,
+        nextIndex: expStart,
+        error: { index: expStart, message: `Invalid exponent at position ${expStart}` },
+      };
     }
   }
 
   if (!hasDigits && !hasDot) {
-    return { value: 0, nextIndex: i, error: { index: i, message: `Invalid number at position ${i}` } };
+    return {
+      value: 0,
+      nextIndex: i,
+      error: { index: i, message: `Invalid number at position ${i}` },
+    };
   }
 
   const str = d.slice(i, pos);
   const value = Number(str);
   if (!Number.isFinite(value)) {
-    return { value: 0, nextIndex: pos, error: { index: i, message: `Non-finite number '${str}' at position ${i}` } };
+    return {
+      value: 0,
+      nextIndex: pos,
+      error: { index: i, message: `Non-finite number '${str}' at position ${i}` },
+    };
   }
 
   return { value, nextIndex: pos };
@@ -411,12 +424,13 @@ function arcToCenter(
   }
 
   const sign = largeArcFlag === sweepFlag ? -1 : 1;
-  const numerator = rxAdj * rxAdj * ryAdj * ryAdj - rxAdj * rxAdj * y1p * y1p - ryAdj * ryAdj * x1p * x1p;
+  const numerator =
+    rxAdj * rxAdj * ryAdj * ryAdj - rxAdj * rxAdj * y1p * y1p - ryAdj * ryAdj * x1p * x1p;
   const denominator = rxAdj * rxAdj * y1p * y1p + ryAdj * ryAdj * x1p * x1p;
   const coef = denominator === 0 ? 0 : numerator / denominator;
   const coefSqrt = Math.sqrt(Math.max(0, coef));
-  const cxp = sign * coefSqrt * (rxAdj * y1p) / ryAdj;
-  const cyp = sign * coefSqrt * (-(ryAdj * x1p)) / rxAdj;
+  const cxp = (sign * coefSqrt * (rxAdj * y1p)) / ryAdj;
+  const cyp = (sign * coefSqrt * -(ryAdj * x1p)) / rxAdj;
 
   const cx = cosRot * cxp - sinRot * cyp + (x1 + x2) / 2;
   const cy = sinRot * cxp + cosRot * cyp + (y1 + y2) / 2;
@@ -484,8 +498,10 @@ function addArcBounds(
   }
 
   for (const angle of checkAngles) {
-    const x = cx + rx * Math.cos(angle) * Math.cos(rotation) - ry * Math.sin(angle) * Math.sin(rotation);
-    const y = cy + rx * Math.cos(angle) * Math.sin(rotation) + ry * Math.sin(angle) * Math.cos(rotation);
+    const x =
+      cx + rx * Math.cos(angle) * Math.cos(rotation) - ry * Math.sin(angle) * Math.sin(rotation);
+    const y =
+      cy + rx * Math.cos(angle) * Math.sin(rotation) + ry * Math.sin(angle) * Math.cos(rotation);
     updateBBox(bbox, x, y);
   }
 }
@@ -678,7 +694,16 @@ export function pathBounds(d: string): PathBBox | null {
           if (rx > 0 && ry > 0) {
             const center = arcToCenter(cx, cy, rx, ry, rotation, largeArcFlag, sweepFlag, x, y);
             if (center) {
-              addArcBounds(bbox, center.cx, center.cy, rx, ry, rotation, center.startAngle, center.sweep);
+              addArcBounds(
+                bbox,
+                center.cx,
+                center.cy,
+                rx,
+                ry,
+                rotation,
+                center.startAngle,
+                center.sweep,
+              );
             }
           }
 
@@ -899,13 +924,25 @@ export function validatePathData(d: string): PathValidationResult {
   if (result.error) {
     const e = result.error;
     if (e.code === 'missing-params') {
-      return { ok: false, index: e.index, message: `Comando ${e.command} (${e.cmd}): faltan parámetros` };
+      return {
+        ok: false,
+        index: e.index,
+        message: `Comando ${e.command} (${e.cmd}): faltan parámetros`,
+      };
     }
     if (e.code === 'invalid-number') {
-      return { ok: false, index: e.index, message: `Comando ${e.command} (${e.cmd}): número inválido` };
+      return {
+        ok: false,
+        index: e.index,
+        message: `Comando ${e.command} (${e.cmd}): número inválido`,
+      };
     }
     if (e.code === 'invalid-flag') {
-      return { ok: false, index: e.index, message: `Comando ${e.command} (${e.cmd}): flag debe ser 0 o 1` };
+      return {
+        ok: false,
+        index: e.index,
+        message: `Comando ${e.command} (${e.cmd}): flag debe ser 0 o 1`,
+      };
     }
     return {
       ok: false,

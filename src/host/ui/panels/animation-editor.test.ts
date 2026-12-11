@@ -348,10 +348,7 @@ describe('AnimationEditor — Animaciones section', () => {
     setType('color');
     const property = control<HTMLSelectElement>('vs-anim-color-property');
     expect(property.value).toBe('fill');
-    expect(Array.from(property.options).map((o) => o.textContent)).toEqual([
-      'Relleno',
-      'Borde',
-    ]);
+    expect(Array.from(property.options).map((o) => o.textContent)).toEqual(['Relleno', 'Borde']);
     control<HTMLInputElement>('vs-anim-from').value = '#00ff00';
     control<HTMLInputElement>('vs-anim-to').value = '#ffffff';
     fillTiming({ duration: '500' });

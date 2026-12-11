@@ -3,7 +3,13 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { parsePoints, scalePoints, serializePoints, translatePoints, pointsBounds } from './points.js';
+import {
+  parsePoints,
+  scalePoints,
+  serializePoints,
+  translatePoints,
+  pointsBounds,
+} from './points.js';
 
 describe('parsePoints', () => {
   it('parses space-separated pairs', () => {
@@ -59,7 +65,11 @@ describe('parsePoints', () => {
 
 describe('serializePoints', () => {
   it('serializes points to string', () => {
-    const pts = [{ x: 50, y: 50 }, { x: 150, y: 50 }, { x: 100, y: 120 }];
+    const pts = [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+      { x: 100, y: 120 },
+    ];
     const s = serializePoints(pts);
     expect(s).toContain('50 50');
     expect(s).toContain('150 50');
@@ -73,9 +83,15 @@ describe('serializePoints', () => {
 
 describe('translatePoints', () => {
   it('translates all points by dx/dy', () => {
-    const pts = [{ x: 50, y: 50 }, { x: 150, y: 50 }];
+    const pts = [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+    ];
     const result = translatePoints(pts, 10, 20);
-    expect(result).toEqual([{ x: 60, y: 70 }, { x: 160, y: 70 }]);
+    expect(result).toEqual([
+      { x: 60, y: 70 },
+      { x: 160, y: 70 },
+    ]);
   });
 
   it('does not mutate the input array', () => {
@@ -88,7 +104,10 @@ describe('translatePoints', () => {
 
 describe('scalePoints', () => {
   it('scales all points around the origin', () => {
-    const pts = [{ x: 50, y: 50 }, { x: 150, y: 50 }];
+    const pts = [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+    ];
     const result = scalePoints(pts, 2, 2, 0, 0);
     expect(result).toEqual([
       { x: 100, y: 100 },
@@ -97,7 +116,10 @@ describe('scalePoints', () => {
   });
 
   it('scales around a non-zero origin', () => {
-    const pts = [{ x: 50, y: 50 }, { x: 150, y: 50 }];
+    const pts = [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+    ];
     const result = scalePoints(pts, 2, 2, 50, 50);
     expect(result).toEqual([
       { x: 50, y: 50 },
@@ -121,7 +143,11 @@ describe('scalePoints', () => {
 
 describe('pointsBounds', () => {
   it('computes bounding box', () => {
-    const pts = [{ x: 50, y: 50 }, { x: 150, y: 50 }, { x: 100, y: 120 }];
+    const pts = [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+      { x: 100, y: 120 },
+    ];
     const b = pointsBounds(pts);
     expect(b).toEqual({ left: 50, top: 50, right: 150, bottom: 120 });
   });

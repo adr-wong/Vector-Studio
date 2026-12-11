@@ -13,15 +13,15 @@ Use AI agents across the entire development lifecycle — requirements, design, 
 
 ## Functions and expected outcomes (per phase)
 
-| Phase | AI-agent function | Expected outcome |
-|-------|-------------------|------------------|
-| Requirements | Agent drafts and refines spec documents from an initial brief. | Spec files reviewed and approved by the human (this spec sheet). |
-| Design | Agent proposes interface outlines, document-model concepts, and tool inventories. | Conceptual designs recorded in the relevant spec documents. |
-| Implementation | Agent writes features against an approved spec entry. | Working feature matching the spec's "expected outcome" column. |
-| Review | Agent reviews diffs against specs and this document's constraints. | Review comments resolved before merge/acceptance. |
-| Testing | Agent derives test cases from the functions/expected-outcome tables. | Tests covering happy paths and error paths for each function. |
-| Documentation | Agent maintains spec sheets and user-facing help as behavior evolves. | Specs stay in sync with actual behavior at each milestone. |
-| Dogfooding | Agent uses MCP tools to create/modify sample SVGs in the product. | At least one sample asset produced purely by an agent via MCP. |
+| Phase          | AI-agent function                                                                 | Expected outcome                                                 |
+| -------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Requirements   | Agent drafts and refines spec documents from an initial brief.                    | Spec files reviewed and approved by the human (this spec sheet). |
+| Design         | Agent proposes interface outlines, document-model concepts, and tool inventories. | Conceptual designs recorded in the relevant spec documents.      |
+| Implementation | Agent writes features against an approved spec entry.                             | Working feature matching the spec's "expected outcome" column.   |
+| Review         | Agent reviews diffs against specs and this document's constraints.                | Review comments resolved before merge/acceptance.                |
+| Testing        | Agent derives test cases from the functions/expected-outcome tables.              | Tests covering happy paths and error paths for each function.    |
+| Documentation  | Agent maintains spec sheets and user-facing help as behavior evolves.             | Specs stay in sync with actual behavior at each milestone.       |
+| Dogfooding     | Agent uses MCP tools to create/modify sample SVGs in the product.                 | At least one sample asset produced purely by an agent via MCP.   |
 
 ## Human control points
 

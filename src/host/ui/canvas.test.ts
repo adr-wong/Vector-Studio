@@ -83,11 +83,21 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     const startX = graph.getElement(rectId)!.properties.x!;
     const startY = graph.getElement(rectId)!.properties.y!;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 75, clientY: 65, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 90, clientY: 70, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 110, clientY: 80, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 110, clientY: 80, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 75, clientY: 65, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 90, clientY: 70, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 110, clientY: 80, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 110, clientY: 80, buttons: 0 }),
+    );
 
     // Whole drag coalesced into a single history entry.
     expect(graph.getHistory().undo).toBe(before + 1);
@@ -106,8 +116,12 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
   it('pointerdown + pointerup without moving (plain selection) creates no history entry', () => {
     const before = graph.getHistory().undo;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before);
     expect(selection.primary).toBe(rectId); // selection did happen
@@ -117,8 +131,12 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     const before = graph.getHistory().undo;
     const startX = graph.getElement(rectId)!.properties.x!;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }),
+    );
     // Released over another widget: the svg-level pointerup never fires.
     window.dispatchEvent(pointerEvent('pointerup', { clientX: 85, clientY: 60, buttons: 0 }));
 
@@ -135,9 +153,15 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     const startX = graph.getElement(rectId)!.properties.x!;
     const startY = graph.getElement(rectId)!.properties.y!;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }),
+    );
     // Suelta fuera del svg pero dentro de la ventana del navegador.
     window.dispatchEvent(pointerEvent('pointerup', { clientX: 100, clientY: 60, buttons: 0 }));
 
@@ -147,9 +171,15 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     expect(graph.getHistory().undo).toBe(before + 1);
 
     // Re-entry over the svg: must be a complete no-op (drag state was reset).
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 130, clientY: 60, buttons: 0 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 160, clientY: 90, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 190, clientY: 90, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 130, clientY: 60, buttons: 0 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 160, clientY: 90, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 190, clientY: 90, buttons: 0 }),
+    );
 
     expect(graph.getElement(rectId)!.properties.x).toBe(afterUpX);
     expect(graph.getElement(rectId)!.properties.y).toBe(startY);
@@ -161,21 +191,33 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     const startX = graph.getElement(rectId)!.properties.x!;
     const startY = graph.getElement(rectId)!.properties.y!;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }),
+    );
     const lastButtonX = startX + 40; // 60 → 100
 
     // No pointerup at all (released outside the window). Re-entry: pointermove, buttons=0.
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 150, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 150, clientY: 60, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before + 1);
     expect(graph.getElement(rectId)!.properties.x).toBe(lastButtonX);
     expect(graph.getElement(rectId)!.properties.y).toBe(startY);
 
     // Later moves (with or without button) add nothing and move nothing.
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 200, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 250, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 200, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 250, clientY: 60, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before + 1);
     expect(graph.getElement(rectId)!.properties.x).toBe(lastButtonX);
@@ -187,19 +229,31 @@ describe('CanvasRenderer — one history entry per pointer gesture (ticket 021)'
     const startX = graph.getElement(rectId)!.properties.x!;
     const startY = graph.getElement(rectId)!.properties.y!;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 85, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 100, clientY: 60, buttons: 1 }),
+    );
     const staleX = startX + 40; // x = 90 (element still under the cursor)
 
     // New pointerdown with no pointerup in between: closes the stale gesture.
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 105, clientY: 60, buttons: 1 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 105, clientY: 60, buttons: 1 }),
+    );
     expect(graph.getHistory().undo).toBe(before + 1); // stale gesture committed alone
     expect(graph.getElement(rectId)!.properties.x).toBe(staleX);
 
     // The new gesture is independent: its move + pointerup = its own entry.
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 115, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 115, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 115, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 115, clientY: 60, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before + 2);
     expect(graph.getElement(rectId)!.properties.x).toBe(staleX + 10);
@@ -295,8 +349,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400);
     selection.select(rectId);
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
 
     expect(selection.selectedReferenceId).toBe(refId);
     expect(selection.primary).toBeUndefined();
@@ -306,8 +364,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const rectId = graph.addElement('rect').id; // z = 0
     refAt(50, 50, 100, 60); // default z = −1 → behind the rect
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }),
+    );
 
     expect(selection.primary).toBe(rectId);
     expect(selection.selectedReferenceId).toBeUndefined();
@@ -318,8 +380,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(50, 50, 100, 60);
     graph.updateReferenceImage(refId, { zIndex: 1 }); // in front of the rect
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }),
+    );
 
     expect(selection.selectedReferenceId).toBe(refId);
     expect(selection.primary).toBeUndefined();
@@ -331,8 +397,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     graph.updateReferenceImage(refId, { zIndex: 1 }); // above the rect
     graph.setReferenceImageLocked(refId, true);
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 60, clientY: 60, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 60, clientY: 60, buttons: 0 }),
+    );
 
     expect(selection.selectedReferenceId).toBeUndefined();
     expect(selection.primary).toBe(rectId);
@@ -342,8 +412,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400);
     graph.setReferenceImageLocked(refId, true);
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
 
     expect(selection.isEmpty).toBe(true);
     expect(selection.selectedReferenceId).toBeUndefined();
@@ -353,8 +427,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400);
     graph.setReferenceImageVisibility(refId, false);
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
 
     expect(selection.isEmpty).toBe(true);
   });
@@ -363,8 +441,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400);
     selection.selectReference(refId);
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 700, clientY: 550, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 700, clientY: 550, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 700, clientY: 550, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 700, clientY: 550, buttons: 0 }),
+    );
 
     expect(selection.isEmpty).toBe(true);
     expect(selection.selectedReferenceId).toBeUndefined();
@@ -372,8 +454,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
 
   it('selected reference draws a dashed blue selection box (distinct from elements)', () => {
     refAt(400, 400);
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
 
     const outline = viewport.querySelector('.vs-canvas-selection');
     expect(outline).not.toBeNull();
@@ -402,10 +488,18 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400, 100, 80);
     const before = graph.getHistory().undo;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 470, clientY: 450, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 500, clientY: 460, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 500, clientY: 460, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 470, clientY: 450, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 500, clientY: 460, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 500, clientY: 460, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before + 1);
     const stored = graph.getReferenceImage(refId)!;
@@ -424,8 +518,12 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400);
     const before = graph.getHistory().undo;
 
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before);
     expect(selection.selectedReferenceId).toBe(refId);
@@ -435,17 +533,27 @@ describe('CanvasRenderer — reference images (Phase 2, work item 2)', () => {
     const refId = refAt(400, 400, 100, 80);
 
     // Select the reference first (draws its handles).
-    svg.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }));
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 450, clientY: 440, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 450, clientY: 440, buttons: 0 }),
+    );
     expect(selection.selectedReferenceId).toBe(refId);
 
     const handle = viewport.querySelector('[data-ref-handle][data-handle-index="7"]'); // bottom-right
     expect(handle).not.toBeNull();
 
     const before = graph.getHistory().undo;
-    handle!.dispatchEvent(pointerEvent('pointerdown', { bubbles: true, clientX: 500, clientY: 480, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointermove', { bubbles: true, clientX: 520, clientY: 500, buttons: 1 }));
-    svg.dispatchEvent(pointerEvent('pointerup', { bubbles: true, clientX: 520, clientY: 500, buttons: 0 }));
+    handle!.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: 500, clientY: 480, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: 520, clientY: 500, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: 520, clientY: 500, buttons: 0 }),
+    );
 
     expect(graph.getHistory().undo).toBe(before + 1);
     const stored = graph.getReferenceImage(refId)!;

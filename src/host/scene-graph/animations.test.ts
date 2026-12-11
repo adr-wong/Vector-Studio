@@ -10,12 +10,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { DocumentGraph } from './graph.js';
 import { createElement } from '../../shared/elements.js';
 import { validateAnimation } from '../../shared/animation.js';
-import type {
-  Animation,
-  AnimationDraft,
-  AnimationTiming,
-  Document,
-} from '../../shared/model.js';
+import type { Animation, AnimationDraft, AnimationTiming, Document } from '../../shared/model.js';
 
 const TIMING: AnimationTiming = {
   durationMs: 500,
@@ -128,8 +123,14 @@ describe('DocumentGraph — addAnimation', () => {
       ['delay -1', { ...translateDraft(), timing: { ...TIMING, delayMs: -1 } }],
       ['repeat 0', { ...translateDraft(), timing: { ...TIMING, repeat: 0 } }],
       ['opacity 2', { type: 'opacity', from: 0, to: 2, timing: { ...TIMING } }],
-      ['unknown type', { type: 'fade', from: 0, to: 1, timing: { ...TIMING } } as unknown as AnimationDraft],
-      ['empty color', { type: 'color', property: 'fill', from: '', to: '#000', timing: { ...TIMING } }],
+      [
+        'unknown type',
+        { type: 'fade', from: 0, to: 1, timing: { ...TIMING } } as unknown as AnimationDraft,
+      ],
+      [
+        'empty color',
+        { type: 'color', property: 'fill', from: '', to: '#000', timing: { ...TIMING } },
+      ],
       ['bad easing', { ...translateDraft(), timing: { ...TIMING, easing: 'bounce' as 'linear' } }],
     ];
 
@@ -342,7 +343,12 @@ describe('validateAnimation', () => {
   it('returns [] for every valid animation type', () => {
     const drafts: AnimationDraft[] = [
       { type: 'translate', from: { x: 0, y: 0 }, to: { x: 10, y: 10 }, timing: { ...TIMING } },
-      { type: 'scale', from: { x: 1, y: 1 }, to: { x: 2, y: 2 }, timing: { ...TIMING, repeat: 'infinite' } },
+      {
+        type: 'scale',
+        from: { x: 1, y: 1 },
+        to: { x: 2, y: 2 },
+        timing: { ...TIMING, repeat: 'infinite' },
+      },
       { type: 'rotate', from: 0, to: 360, timing: { ...TIMING } },
       { type: 'opacity', from: 0, to: 1, timing: { ...TIMING, delayMs: 0 } },
       { type: 'color', property: 'stroke', from: '#000', to: 'none', timing: { ...TIMING } },
@@ -372,10 +378,21 @@ describe('validateAnimation', () => {
       validateAnimation({ type: 'rotate', from: Number.NaN, to: 0, timing: { ...TIMING } }),
     ).not.toEqual([]);
     expect(
-      validateAnimation({ type: 'color', property: 'fill', from: ' ', to: '#000', timing: { ...TIMING } }),
+      validateAnimation({
+        type: 'color',
+        property: 'fill',
+        from: ' ',
+        to: '#000',
+        timing: { ...TIMING },
+      }),
     ).not.toEqual([]);
     expect(
-      validateAnimation({ type: 'nope', from: 0, to: 1, timing: { ...TIMING } } as unknown as AnimationDraft),
+      validateAnimation({
+        type: 'nope',
+        from: 0,
+        to: 1,
+        timing: { ...TIMING },
+      } as unknown as AnimationDraft),
     ).toEqual(['Tipo de animación no válido']);
   });
 });

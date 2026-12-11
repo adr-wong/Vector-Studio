@@ -112,18 +112,30 @@ function readNumber(
       pos += 1;
     }
     if (!expDigits) {
-      return { value: 0, nextIndex: expStart, error: { index: expStart, message: `Invalid exponent at position ${expStart}` } };
+      return {
+        value: 0,
+        nextIndex: expStart,
+        error: { index: expStart, message: `Invalid exponent at position ${expStart}` },
+      };
     }
   }
 
   if (!hasDigits && !hasDot) {
-    return { value: 0, nextIndex: i, error: { index: i, message: `Invalid number at position ${i}` } };
+    return {
+      value: 0,
+      nextIndex: i,
+      error: { index: i, message: `Invalid number at position ${i}` },
+    };
   }
 
   const str = s.slice(i, pos);
   const value = Number(str);
   if (!Number.isFinite(value)) {
-    return { value: 0, nextIndex: pos, error: { index: i, message: `Non-finite number '${str}' at position ${i}` } };
+    return {
+      value: 0,
+      nextIndex: pos,
+      error: { index: i, message: `Non-finite number '${str}' at position ${i}` },
+    };
   }
 
   return { value, nextIndex: pos };
@@ -176,7 +188,9 @@ export function scalePoints(
 }
 
 /** Compute the bounding box of an array of points. */
-export function pointsBounds(pts: readonly Point[]): { left: number; top: number; right: number; bottom: number } | null {
+export function pointsBounds(
+  pts: readonly Point[],
+): { left: number; top: number; right: number; bottom: number } | null {
   if (pts.length === 0) return null;
   let left = Infinity;
   let top = Infinity;

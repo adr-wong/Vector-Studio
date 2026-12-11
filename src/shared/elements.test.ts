@@ -3,21 +3,19 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { createElement, mergeProperties, ADDABLE_ELEMENT_TYPES, ELEMENT_DEFAULTS } from './elements.js';
+import {
+  createElement,
+  mergeProperties,
+  ADDABLE_ELEMENT_TYPES,
+  ELEMENT_DEFAULTS,
+} from './elements.js';
 import type { ElementType } from './model.js';
 import { parsePathData, pathBounds } from './geometry/path-data.js';
 import { parsePoints, pointsBounds } from './geometry/points.js';
 
 describe('elements registry', () => {
   it('lists all addable element types from spec 02', () => {
-    expect(ADDABLE_ELEMENT_TYPES).toEqual([
-      'rect',
-      'ellipse',
-      'line',
-      'path',
-      'polygon',
-      'text',
-    ]);
+    expect(ADDABLE_ELEMENT_TYPES).toEqual(['rect', 'ellipse', 'line', 'path', 'polygon', 'text']);
   });
 
   it('creates a rect with default properties and is selected-ready', () => {
@@ -119,7 +117,14 @@ describe('elements registry', () => {
 
   it('covers every ElementType in defaults registry', () => {
     const types: ElementType[] = [
-      'rect', 'ellipse', 'line', 'path', 'polygon', 'text', 'image', 'group',
+      'rect',
+      'ellipse',
+      'line',
+      'path',
+      'polygon',
+      'text',
+      'image',
+      'group',
     ];
     for (const t of types) {
       expect(ELEMENT_DEFAULTS[t]).toBeDefined();

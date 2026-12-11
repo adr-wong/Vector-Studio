@@ -57,7 +57,14 @@ describe('DocumentGraph — addReferenceImage', () => {
   });
 
   it('respects explicit x/y/opacity (opacity clamped to 0..1)', () => {
-    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, x: 5, y: 7, opacity: 2 });
+    const ref = g.addReferenceImage({
+      src: DATA_URL,
+      width: 10,
+      height: 10,
+      x: 5,
+      y: 7,
+      opacity: 2,
+    });
     expect(ref.x).toBe(5);
     expect(ref.y).toBe(7);
     expect(ref.opacity).toBe(1);
@@ -89,7 +96,9 @@ describe('DocumentGraph — addReferenceImage', () => {
   });
 
   it('rejects non-data URL src', () => {
-    expect(() => g.addReferenceImage({ src: 'http://example.com/a.png', width: 10, height: 10 })).toThrow();
+    expect(() =>
+      g.addReferenceImage({ src: 'http://example.com/a.png', width: 10, height: 10 }),
+    ).toThrow();
     expect(() => g.addReferenceImage({ src: 'blob:abc', width: 10, height: 10 })).toThrow();
     expect(g.getDocument().referenceImages).toHaveLength(0);
   });
@@ -104,9 +113,15 @@ describe('DocumentGraph — addReferenceImage', () => {
   });
 
   it('rejects non-finite x/y/opacity', () => {
-    expect(() => g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, x: Number.NaN })).toThrow();
-    expect(() => g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, y: Infinity })).toThrow();
-    expect(() => g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, opacity: Number.NaN })).toThrow();
+    expect(() =>
+      g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, x: Number.NaN }),
+    ).toThrow();
+    expect(() =>
+      g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, y: Infinity }),
+    ).toThrow();
+    expect(() =>
+      g.addReferenceImage({ src: DATA_URL, width: 10, height: 10, opacity: Number.NaN }),
+    ).toThrow();
   });
 });
 

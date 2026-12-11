@@ -66,7 +66,8 @@ export class ToolPanel {
     addSection.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
     const addLabel = document.createElement('div');
     addLabel.textContent = 'Add element';
-    addLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+    addLabel.style.cssText =
+      'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
     addSection.appendChild(addLabel);
 
     const btns = document.createElement('div');
@@ -96,7 +97,8 @@ export class ToolPanel {
     // Actions section.
     const actLabel = document.createElement('div');
     actLabel.textContent = 'Actions';
-    actLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+    actLabel.style.cssText =
+      'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
     this.root.appendChild(actLabel);
 
     const actions = document.createElement('div');
@@ -120,43 +122,67 @@ export class ToolPanel {
 
     this.btnUndo = makeBtn('Undo (Ctrl+Z)', () => this.graph.undo());
     this.btnRedo = makeBtn('Redo (Ctrl+Y)', () => this.graph.redo());
-    this.btnDuplicate = makeBtn('Duplicate', () => {
-      const id = this.selection.primary;
-      if (!id) return;
-      const copy = this.graph.duplicateElement(id);
-      if (copy) this.selection.select(copy.id);
-    }, this.selection.isEmpty);
-    this.btnDelete = makeBtn('Delete', () => {
-      const id = this.selection.primary;
-      if (!id) return;
-      this.graph.removeElement(id);
-      this.selection.clear();
-    }, this.selection.isEmpty);
-    this.btnFront = makeBtn('Bring to front', () => {
-      const id = this.selection.primary;
-      if (!id) return;
-      this.graph.bringToFront(id);
-    }, this.selection.isEmpty);
-    this.btnBack = makeBtn('Send to back', () => {
-      const id = this.selection.primary;
-      if (!id) return;
-      this.graph.sendToBack(id);
-    }, this.selection.isEmpty);
-    this.btnGroup = makeBtn('Group', () => {
-      const ids = this.selection.idsSnapshot;
-      if (ids.length < 2) return;
-      const groupId = this.graph.groupElements(ids);
-      if (groupId) this.selection.select(groupId);
-    }, this.selection.isEmpty || this.selection.size < 2);
+    this.btnDuplicate = makeBtn(
+      'Duplicate',
+      () => {
+        const id = this.selection.primary;
+        if (!id) return;
+        const copy = this.graph.duplicateElement(id);
+        if (copy) this.selection.select(copy.id);
+      },
+      this.selection.isEmpty,
+    );
+    this.btnDelete = makeBtn(
+      'Delete',
+      () => {
+        const id = this.selection.primary;
+        if (!id) return;
+        this.graph.removeElement(id);
+        this.selection.clear();
+      },
+      this.selection.isEmpty,
+    );
+    this.btnFront = makeBtn(
+      'Bring to front',
+      () => {
+        const id = this.selection.primary;
+        if (!id) return;
+        this.graph.bringToFront(id);
+      },
+      this.selection.isEmpty,
+    );
+    this.btnBack = makeBtn(
+      'Send to back',
+      () => {
+        const id = this.selection.primary;
+        if (!id) return;
+        this.graph.sendToBack(id);
+      },
+      this.selection.isEmpty,
+    );
+    this.btnGroup = makeBtn(
+      'Group',
+      () => {
+        const ids = this.selection.idsSnapshot;
+        if (ids.length < 2) return;
+        const groupId = this.graph.groupElements(ids);
+        if (groupId) this.selection.select(groupId);
+      },
+      this.selection.isEmpty || this.selection.size < 2,
+    );
     const primaryId = this.selection.primary;
     const isGroupSel = primaryId ? this.graph.getElement(primaryId)?.type === 'group' : false;
-    this.btnUngroup = makeBtn('Ungroup', () => {
-      const id = this.selection.primary;
-      if (!id) return;
-      const target = this.graph.getElement(id);
-      if (!target || target.type !== 'group') return;
-      this.graph.ungroupElement(id);
-    }, this.selection.isEmpty || !isGroupSel);
+    this.btnUngroup = makeBtn(
+      'Ungroup',
+      () => {
+        const id = this.selection.primary;
+        if (!id) return;
+        const target = this.graph.getElement(id);
+        if (!target || target.type !== 'group') return;
+        this.graph.ungroupElement(id);
+      },
+      this.selection.isEmpty || !isGroupSel,
+    );
 
     // Expose for external wiring (export / import).
     (this.root as HTMLElement & { _panel?: ToolPanel })._panel = this;
@@ -186,8 +212,16 @@ export class ToolPanel {
     this.btnGroup.disabled = empty || this.selection.size < 2;
     this.btnUngroup.disabled = empty || !isGroup;
 
-    for (const b of [this.btnUndo, this.btnRedo, this.btnDuplicate, this.btnDelete,
-                     this.btnFront, this.btnBack, this.btnGroup, this.btnUngroup]) {
+    for (const b of [
+      this.btnUndo,
+      this.btnRedo,
+      this.btnDuplicate,
+      this.btnDelete,
+      this.btnFront,
+      this.btnBack,
+      this.btnGroup,
+      this.btnUngroup,
+    ]) {
       if (b.disabled) {
         b.style.opacity = '0.5';
         b.style.cursor = 'not-allowed';

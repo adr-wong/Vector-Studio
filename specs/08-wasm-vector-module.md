@@ -30,24 +30,24 @@ Add a lean WebAssembly module (built from C/C++ or Rust) to the pure-frontend ed
 
 ## Memory & boundary contract
 
-| Rule | Expected outcome |
-|------|------------------|
+| Rule                       | Expected outcome                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Single linear memory owner | WASM owns one contiguous linear memory buffer; JS/TS reads/writes typed arrays (`Float32Array`, `Uint8Array`) over allocated offsets — no per-point JS objects cross the boundary. |
-| Batching | Complete path/shape buffers are sent per operation (e.g., "Apply Boolean", "Export") — never a WASM call per mouse-move event. |
-| Explicit lifecycle | Every WASM-side allocation pairs with a corresponding free/arena reset from JS (`try`/`finally`), so linear memory does not grow across a long-running session. |
-| Target memory budget | Peak WASM heap stays under 32–64 MB for typical vector documents; oversized inputs are rejected or tiled. |
+| Batching                   | Complete path/shape buffers are sent per operation (e.g., "Apply Boolean", "Export") — never a WASM call per mouse-move event.                                                     |
+| Explicit lifecycle         | Every WASM-side allocation pairs with a corresponding free/arena reset from JS (`try`/`finally`), so linear memory does not grow across a long-running session.                    |
+| Target memory budget       | Peak WASM heap stays under 32–64 MB for typical vector documents; oversized inputs are rejected or tiled.                                                                          |
 
 ## Functions and expected outcomes (minimal ABI)
 
 The exported surface stays small and predictable (example C/WASM-style signatures):
 
-| Function | Direction | Expected outcome |
-|----------|-----------|------------------|
-| `alloc(size: u32) -> ptr: u32` | JS → WASM | Reserves bytes in linear memory for input paths/params. |
-| `free(ptr: u32, size: u32)` | JS → WASM | Releases the buffer after the result has been copied to JS. |
-| `reset_scratch()` | JS → WASM | Clears temporary arena allocations between operations. |
+| Function                                                                       | Direction | Expected outcome                                                                     |
+| ------------------------------------------------------------------------------ | --------- | ------------------------------------------------------------------------------------ |
+| `alloc(size: u32) -> ptr: u32`                                                 | JS → WASM | Reserves bytes in linear memory for input paths/params.                              |
+| `free(ptr: u32, size: u32)`                                                    | JS → WASM | Releases the buffer after the result has been copied to JS.                          |
+| `reset_scratch()`                                                              | JS → WASM | Clears temporary arena allocations between operations.                               |
 | `boolean_op(op: u32, a_ptr, a_len, b_ptr, b_len, out_len_ptr) -> out_ptr: u32` | JS → WASM | Runs the boolean op on encoded path buffers; returns a pointer to the output buffer. |
-| `simplify_path(in_ptr, in_len, tolerance: f32, out_len_ptr) -> out_ptr: u32` | JS → WASM | Simplifies path vertices/segments within the given tolerance. |
+| `simplify_path(in_ptr, in_len, tolerance: f32, out_len_ptr) -> out_ptr: u32`   | JS → WASM | Simplifies path vertices/segments within the given tolerance.                        |
 
 **Encoding format:** a compact binary layout (command tags + f32 coordinates) — SVG strings are never parsed/serialized inside WASM.
 
@@ -61,11 +61,11 @@ The exported surface stays small and predictable (example C/WASM-style signature
 
 ## Performance & verification targets
 
-| Target | Measurement |
-|--------|-------------|
-| Cold load | `.wasm` download + instantiation < 100 ms on standard broadband; instant from Service Worker cache offline. |
-| Operation latency | Standard boolean/simplify on a few hundred path segments completes in < 16–50 ms inside the worker. |
-| Leak check | 500 repeated boolean/simplify calls + undo/redo cycles leave WASM linear memory and JS heap stable after cleanup. |
+| Target            | Measurement                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Cold load         | `.wasm` download + instantiation < 100 ms on standard broadband; instant from Service Worker cache offline.       |
+| Operation latency | Standard boolean/simplify on a few hundred path segments completes in < 16–50 ms inside the worker.               |
+| Leak check        | 500 repeated boolean/simplify calls + undo/redo cycles leave WASM linear memory and JS heap stable after cleanup. |
 
 ## Progress markers
 

@@ -59,7 +59,8 @@ export function initApp(): void {
   left.style.cssText = `flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-width: 300px; min-height: 0;`;
   const canvasLabel = document.createElement('div');
   canvasLabel.textContent = 'Canvas';
-  canvasLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+  canvasLabel.style.cssText =
+    'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
   const canvasContainer = document.createElement('div');
   canvasContainer.style.cssText = 'flex: 1 1 0; height: 100%;';
   left.appendChild(canvasLabel);
@@ -70,7 +71,8 @@ export function initApp(): void {
   center.style.cssText = `flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-width: 300px; min-height: 0;`;
   const previewLabel = document.createElement('div');
   previewLabel.textContent = 'Preview';
-  previewLabel.style.cssText = 'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+  previewLabel.style.cssText =
+    'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
   const previewContainer = document.createElement('div');
   previewContainer.style.cssText = 'flex: 1 1 0; height: 100%;';
   center.appendChild(previewLabel);
@@ -119,7 +121,11 @@ export function initApp(): void {
 
   // UI.
   const canvas = new CanvasRenderer(
-    { container: canvasContainer, width: graph.getDocument().width, height: graph.getDocument().height },
+    {
+      container: canvasContainer,
+      width: graph.getDocument().width,
+      height: graph.getDocument().height,
+    },
     graph,
     selection,
   );
@@ -232,7 +238,7 @@ export function initApp(): void {
   `;
   clearBtn.addEventListener('click', () => {
     const confirmed = window.confirm(
-      '¿Borrar todos los elementos del canvas? Esta acción no se puede deshacer...'
+      '¿Borrar todos los elementos del canvas? Esta acción no se puede deshacer...',
     );
     if (!confirmed) return;
     graph.clearDocument();
@@ -253,8 +259,14 @@ export function initApp(): void {
       return;
     }
     if (e.ctrlKey || e.metaKey) {
-      if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); graph.undo(); }
-      if ((e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); graph.redo(); }
+      if (e.key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        graph.undo();
+      }
+      if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        graph.redo();
+      }
       if (e.key === 'Backspace' || e.key === 'Delete') {
         const id = selection.primary;
         if (id) {

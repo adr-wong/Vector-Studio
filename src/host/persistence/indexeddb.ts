@@ -68,8 +68,8 @@ export class IndexedDbLibraryBackend implements LibraryBackend {
 
   /** All persisted items, deep-cloned. */
   async getAll(): Promise<LibraryItem[]> {
-    const items = await this.readRequest<LibraryItem[]>((store) =>
-      store.getAll() as IDBRequest<LibraryItem[]>,
+    const items = await this.readRequest<LibraryItem[]>(
+      (store) => store.getAll() as IDBRequest<LibraryItem[]>,
     );
     return structuredClone(items);
   }
@@ -113,8 +113,7 @@ export class IndexedDbLibraryBackend implements LibraryBackend {
           }
         };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () =>
-          reject(fail('open failed', request.error ?? 'unknown error'));
+        request.onerror = () => reject(fail('open failed', request.error ?? 'unknown error'));
         request.onblocked = () =>
           reject(
             new Error(
@@ -127,9 +126,7 @@ export class IndexedDbLibraryBackend implements LibraryBackend {
   }
 
   /** Run a read-only request in a fresh transaction; resolve with its result. */
-  private async readRequest<T>(
-    body: (store: IDBObjectStore) => IDBRequest<T>,
-  ): Promise<T> {
+  private async readRequest<T>(body: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await this.openDb();
     return new Promise<T>((resolve, reject) => {
       let tx: IDBTransaction;
@@ -142,17 +139,13 @@ export class IndexedDbLibraryBackend implements LibraryBackend {
         return;
       }
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () =>
-        reject(fail('request failed', req.error ?? 'unknown error'));
-      tx.onabort = () =>
-        reject(fail('transaction aborted', tx.error ?? 'unknown error'));
+      req.onerror = () => reject(fail('request failed', req.error ?? 'unknown error'));
+      tx.onabort = () => reject(fail('transaction aborted', tx.error ?? 'unknown error'));
     });
   }
 
   /** Run `body` in a readwrite transaction; resolve only when it completes. */
-  private async writeTransaction(
-    body: (store: IDBObjectStore) => void,
-  ): Promise<void> {
+  private async writeTransaction(body: (store: IDBObjectStore) => void): Promise<void> {
     const db = await this.openDb();
     return new Promise<void>((resolve, reject) => {
       let tx: IDBTransaction;
@@ -164,10 +157,8 @@ export class IndexedDbLibraryBackend implements LibraryBackend {
         return;
       }
       tx.oncomplete = () => resolve();
-      tx.onerror = () =>
-        reject(fail('transaction failed', tx.error ?? 'unknown error'));
-      tx.onabort = () =>
-        reject(fail('transaction aborted', tx.error ?? 'unknown error'));
+      tx.onerror = () => reject(fail('transaction failed', tx.error ?? 'unknown error'));
+      tx.onabort = () => reject(fail('transaction aborted', tx.error ?? 'unknown error'));
     });
   }
 }

@@ -7,14 +7,7 @@
 import type { Point } from './geometry/points.js';
 
 export type ElementType =
-  | 'rect'
-  | 'ellipse'
-  | 'line'
-  | 'path'
-  | 'polygon'
-  | 'text'
-  | 'image'
-  | 'group';
+  'rect' | 'ellipse' | 'line' | 'path' | 'polygon' | 'text' | 'image' | 'group';
 
 /** Property bag for an element. Keys mirror SVG attribute names where sensible. */
 export interface ElementProperties {
@@ -63,20 +56,10 @@ export interface ElementProperties {
 /* ------------------------------------------------------------------ */
 
 /** What an animation drives on an element. */
-export type AnimationType =
-  | 'translate'
-  | 'scale'
-  | 'rotate'
-  | 'opacity'
-  | 'color';
+export type AnimationType = 'translate' | 'scale' | 'rotate' | 'opacity' | 'color';
 
 /** Interpolation curve between the `from` and `to` keyframes. */
-export type AnimationEasing =
-  | 'linear'
-  | 'ease'
-  | 'ease-in'
-  | 'ease-out'
-  | 'ease-in-out';
+export type AnimationEasing = 'linear' | 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out';
 
 /**
  * Playback timing shared by every animation.
@@ -105,7 +88,14 @@ export type Animation =
   | { id: string; type: 'scale'; from: Point; to: Point; timing: AnimationTiming }
   | { id: string; type: 'rotate'; from: number; to: number; timing: AnimationTiming }
   | { id: string; type: 'opacity'; from: number; to: number; timing: AnimationTiming }
-  | { id: string; type: 'color'; property: 'fill' | 'stroke'; from: string; to: string; timing: AnimationTiming };
+  | {
+      id: string;
+      type: 'color';
+      property: 'fill' | 'stroke';
+      from: string;
+      to: string;
+      timing: AnimationTiming;
+    };
 
 /** Omit that distributes over a union (plain `Omit` collapses union keys). */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

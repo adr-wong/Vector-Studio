@@ -22,17 +22,17 @@ Out of scope: physics simulations, scroll-driven animation, timeline editors com
 
 ## Functions and expected outcomes
 
-| Function | Expected outcome |
-|----------|------------------|
-| Add animation to element | An animation definition attaches to the element and appears in its animation list. |
-| Choose animation type | The element animates with the selected property (move/scale/rotate/fade/color). |
-| Set keyframes / from–to values | Preview shows motion or transition between the specified values. |
-| Set duration, delay, repeat, easing | Playback timing matches the configured values exactly. |
-| Preview (play / stop / restart) | The canvas plays, halts, or restarts the animation on demand. |
-| Edit animation | Changed parameters take effect on next playback. |
-| Remove animation | Element returns to its static state; history records the removal. |
-| Export with animation | The downloaded SVG contains the animation definitions and plays in a standard browser. |
-| Animation via MCP tools | An agent can create, modify, list, and delete animations with the same result as the UI. |
+| Function                            | Expected outcome                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- |
+| Add animation to element            | An animation definition attaches to the element and appears in its animation list.       |
+| Choose animation type               | The element animates with the selected property (move/scale/rotate/fade/color).          |
+| Set keyframes / from–to values      | Preview shows motion or transition between the specified values.                         |
+| Set duration, delay, repeat, easing | Playback timing matches the configured values exactly.                                   |
+| Preview (play / stop / restart)     | The canvas plays, halts, or restarts the animation on demand.                            |
+| Edit animation                      | Changed parameters take effect on next playback.                                         |
+| Remove animation                    | Element returns to its static state; history records the removal.                        |
+| Export with animation               | The downloaded SVG contains the animation definitions and plays in a standard browser.   |
+| Animation via MCP tools             | An agent can create, modify, list, and delete animations with the same result as the UI. |
 
 ## Progress markers
 

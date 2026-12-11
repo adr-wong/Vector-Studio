@@ -17,22 +17,22 @@ Persist created SVGs, user-made shapes, built-in shape presets, and reusable ani
 
 ## Functions and expected outcomes
 
-| Function | Expected outcome |
-|----------|------------------|
-| Save current document to library | A new library entry appears with a name, thumbnail, and timestamp. |
-| List library | All stored items are shown with name and preview thumbnail. |
-| Search / filter by name | Only matching items remain visible. |
-| Open item | Its full content loads into the editor for further editing. |
-| Insert item into current document | Its contents are added to the active document without replacing it. |
-| Duplicate item | An independent copy appears in the library; editing the copy does not affect the original. |
-| Rename item | The new name is stored and used in search. |
-| Delete item | The item leaves the library; a confirmation step prevents accidental loss. |
-| Save animation preset | A reusable animation configuration is stored and can be applied to other elements. |
-| Browse shape presets | A built-in set of shapes (stars, arrows, callouts, etc.) is listed and insertable into the document. |
-| Save selection as shape | The current selection is stored as a named shape; inserting it later reproduces the original geometry and styling. |
-| Export library item(s) to file | One item, selected items, or the whole library downloads as shareable files. |
-| Import library file | An exported file loads and merges into (or restores) the library; conflicts (duplicate names) are handled predictably. |
-| Library access via MCP | An agent can save, list, search, get, delete, export, and import library items with equivalent results. |
+| Function                          | Expected outcome                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Save current document to library  | A new library entry appears with a name, thumbnail, and timestamp.                                                     |
+| List library                      | All stored items are shown with name and preview thumbnail.                                                            |
+| Search / filter by name           | Only matching items remain visible.                                                                                    |
+| Open item                         | Its full content loads into the editor for further editing.                                                            |
+| Insert item into current document | Its contents are added to the active document without replacing it.                                                    |
+| Duplicate item                    | An independent copy appears in the library; editing the copy does not affect the original.                             |
+| Rename item                       | The new name is stored and used in search.                                                                             |
+| Delete item                       | The item leaves the library; a confirmation step prevents accidental loss.                                             |
+| Save animation preset             | A reusable animation configuration is stored and can be applied to other elements.                                     |
+| Browse shape presets              | A built-in set of shapes (stars, arrows, callouts, etc.) is listed and insertable into the document.                   |
+| Save selection as shape           | The current selection is stored as a named shape; inserting it later reproduces the original geometry and styling.     |
+| Export library item(s) to file    | One item, selected items, or the whole library downloads as shareable files.                                           |
+| Import library file               | An exported file loads and merges into (or restores) the library; conflicts (duplicate names) are handled predictably. |
+| Library access via MCP            | An agent can save, list, search, get, delete, export, and import library items with equivalent results.                |
 
 ## Constraints
 

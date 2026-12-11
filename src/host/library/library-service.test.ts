@@ -384,9 +384,7 @@ describe('LibraryService — saveSelectionAsShape', () => {
       ellipse.id,
       groupId,
     ]);
-    const savedChild = item.content.elements.find(
-      (element) => element.id === rect.id,
-    );
+    const savedChild = item.content.elements.find((element) => element.id === rect.id);
     if (savedChild === undefined) throw new Error('child missing from shape content');
     // parentId still points at the group's ORIGINAL id — never remapped.
     expect(savedChild.parentId).toBe(groupId);
@@ -450,9 +448,7 @@ describe('LibraryService — applyAnimationPreset', () => {
 
     const presetIds = preset.content.animations.map((animation) => animation.id);
     for (const animation of applied) expect(presetIds).not.toContain(animation.id);
-    expect(applied.map(animationFacts)).toEqual(
-      preset.content.animations.map(animationFacts),
-    );
+    expect(applied.map(animationFacts)).toEqual(preset.content.animations.map(animationFacts));
 
     graph.undo(); // ONE undo removes both
     expect(graph.getAnimations(target.id)).toHaveLength(0);
@@ -543,9 +539,7 @@ describe('LibraryService — insertShapePreset', () => {
 
     service.insertShapePreset('four-point-star');
 
-    const path = graph.getDocument().elements.find(
-      (element) => element.type === 'path',
-    );
+    const path = graph.getDocument().elements.find((element) => element.type === 'path');
     if (path === undefined) throw new Error('expected a parsed path element');
     expect(path.properties.d).toContain('M 60 14');
     expect(path.properties.fill).toBe('#f59e0b');
@@ -574,8 +568,16 @@ describe('LibraryService — export/import passthroughs', () => {
     expect(result.renamed).toBe(0);
     expect(b.service.count()).toBe(2);
     expect(
-      b.service.list().map((item) => item.name).sort(),
-    ).toEqual(a.service.list().map((item) => item.name).sort());
+      b.service
+        .list()
+        .map((item) => item.name)
+        .sort(),
+    ).toEqual(
+      a.service
+        .list()
+        .map((item) => item.name)
+        .sort(),
+    );
   });
 });
 
@@ -585,9 +587,7 @@ describe('LibraryService — export/import passthroughs', () => {
 
 describe('thumbnail helpers', () => {
   it('toSvgDataUrl percent-encodes the SVG payload', () => {
-    expect(toSvgDataUrl('<svg/>')).toBe(
-      'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E',
-    );
+    expect(toSvgDataUrl('<svg/>')).toBe('data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E');
   });
 
   it('documentThumbnail decodes to SVG carrying the document title', () => {

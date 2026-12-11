@@ -294,10 +294,15 @@ describe('ReferencePanel', () => {
   it('rejects a file that cannot be decoded; document unchanged', async () => {
     vi.stubGlobal('Image', FailureImage);
     const before = graph.getHistory().undo;
-    pickFile(fileInput, new File([new Uint8Array([1, 2, 3])], 'corrupt.png', { type: 'image/png' }));
+    pickFile(
+      fileInput,
+      new File([new Uint8Array([1, 2, 3])], 'corrupt.png', { type: 'image/png' }),
+    );
 
     await vi.waitFor(() => {
-      expect(container.querySelector('#vs-ref-error')!.textContent).toContain('could not be decoded');
+      expect(container.querySelector('#vs-ref-error')!.textContent).toContain(
+        'could not be decoded',
+      );
     });
     expect(graph.getDocument().referenceImages).toHaveLength(0);
     expect(graph.getHistory().undo).toBe(before);
@@ -322,13 +327,16 @@ describe('ReferencePanel', () => {
   });
 
   it('scales down an image larger than the canvas while preserving aspect ratio', async () => {
-    vi.stubGlobal('Image', class BigImage extends SuccessImage {
-      override set src(_value: string) {
-        this.naturalWidth = 2400;
-        this.naturalHeight = 1200;
-        queueMicrotask(() => this.onload?.());
-      }
-    });
+    vi.stubGlobal(
+      'Image',
+      class BigImage extends SuccessImage {
+        override set src(_value: string) {
+          this.naturalWidth = 2400;
+          this.naturalHeight = 1200;
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
     pickFile(fileInput, new File([new Uint8Array([1])], 'huge.png', { type: 'image/png' }));
 
     await vi.waitFor(() => {

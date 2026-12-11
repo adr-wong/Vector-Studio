@@ -94,8 +94,8 @@ export class PolygonEditor {
     while (this.rows.firstChild) {
       this.rows.removeChild(this.rows.firstChild);
     }
-    const locked = this.elementId !== null
-      && this.graph.getElement(this.elementId)?.locked === true;
+    const locked =
+      this.elementId !== null && this.graph.getElement(this.elementId)?.locked === true;
 
     this.pts.forEach((pt, index) => {
       const row = document.createElement('div');
@@ -160,9 +160,10 @@ export class PolygonEditor {
   private onAdd(): void {
     const first = this.pts[0];
     const last = this.pts[this.pts.length - 1];
-    const mid = this.pts.length >= 1 && first && last
-      ? { x: (last.x + first.x) / 2, y: (last.y + first.y) / 2 }
-      : { x: 0, y: 0 };
+    const mid =
+      this.pts.length >= 1 && first && last
+        ? { x: (last.x + first.x) / 2, y: (last.y + first.y) / 2 }
+        : { x: 0, y: 0 };
     this.pts = [...this.pts, mid];
     this.commitPoints();
   }

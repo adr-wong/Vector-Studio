@@ -55,9 +55,7 @@ describe('SHAPE_PRESETS catalog', () => {
 
   it('exposes unique categories in catalog order', () => {
     expect(SHAPE_PRESET_CATEGORIES).toEqual(['stars', 'arrows', 'callouts', 'badges']);
-    expect(new Set(SHAPE_PRESET_CATEGORIES).size).toBe(
-      SHAPE_PRESET_CATEGORIES.length,
-    );
+    expect(new Set(SHAPE_PRESET_CATEGORIES).size).toBe(SHAPE_PRESET_CATEGORIES.length);
   });
 });
 

@@ -341,8 +341,7 @@ export class AnimationEditor {
    * `Rotar 0°→90° · …`, `Color #ff0000→#0000ff · …`, `Opacidad · …`.
    */
   private rowLabel(anim: Animation): string {
-    const repeat =
-      anim.timing.repeat === 'infinite' ? '×infinito' : `×${anim.timing.repeat}`;
+    const repeat = anim.timing.repeat === 'infinite' ? '×infinito' : `×${anim.timing.repeat}`;
     const tail = `${anim.timing.durationMs}ms · ${repeat}`;
     const head = TYPE_LABELS[anim.type];
     switch (anim.type) {
@@ -459,10 +458,8 @@ export class AnimationEditor {
 
     switch (type) {
       case 'translate': {
-        const from =
-          source !== null && source.type === 'translate' ? source.from : { x: 0, y: 0 };
-        const to =
-          source !== null && source.type === 'translate' ? source.to : { x: 100, y: 0 };
+        const from = source !== null && source.type === 'translate' ? source.from : { x: 0, y: 0 };
+        const to = source !== null && source.type === 'translate' ? source.to : { x: 100, y: 0 };
         const fromX = this.numberInput('vs-anim-from-x', '1');
         fromX.value = String(from.x);
         const fromY = this.numberInput('vs-anim-from-y', '1');
@@ -484,8 +481,7 @@ export class AnimationEditor {
         break;
       }
       case 'scale': {
-        const from =
-          source !== null && source.type === 'scale' ? source.from : { x: 1, y: 1 };
+        const from = source !== null && source.type === 'scale' ? source.from : { x: 1, y: 1 };
         const to = source !== null && source.type === 'scale' ? source.to : { x: 2, y: 2 };
         const fromX = this.numberInput('vs-anim-from-x', '0.1');
         fromX.value = String(from.x);
@@ -542,8 +538,7 @@ export class AnimationEditor {
         break;
       }
       case 'color': {
-        const property =
-          source !== null && source.type === 'color' ? source.property : 'fill';
+        const property = source !== null && source.type === 'color' ? source.property : 'fill';
         const from = source !== null && source.type === 'color' ? source.from : '#ff0000';
         const to = source !== null && source.type === 'color' ? source.to : '#0000ff';
         const propertySelect = document.createElement('select');
@@ -598,9 +593,7 @@ export class AnimationEditor {
     return {
       durationMs: this.readNumber(this.durationInput),
       delayMs: this.readNumber(this.delayInput),
-      repeat: this.infiniteInput.checked
-        ? 'infinite'
-        : this.readNumber(this.repeatInput),
+      repeat: this.infiniteInput.checked ? 'infinite' : this.readNumber(this.repeatInput),
       easing: this.readEasing(),
     };
   }

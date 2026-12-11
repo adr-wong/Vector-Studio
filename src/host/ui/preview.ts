@@ -131,7 +131,8 @@ export class Preview {
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('width', '100%');
     this.svg.setAttribute('height', '100%');
-    this.svg.style.cssText = 'display: block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;';
+    this.svg.style.cssText =
+      'display: block; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;';
     this.viewport = document.createElementNS(SVG_NS, 'g');
     this.svg.appendChild(this.viewport);
 
@@ -213,7 +214,8 @@ export class Preview {
   }
 
   private elementToSvg(element: Element): SVGElement | null {
-    const tag = element.type === 'path' ? 'path' : element.type === 'polygon' ? 'polygon' : element.type;
+    const tag =
+      element.type === 'path' ? 'path' : element.type === 'polygon' ? 'polygon' : element.type;
     const el = document.createElementNS(SVG_NS, tag);
     const p = element.properties;
     el.setAttribute('data-id', element.id);

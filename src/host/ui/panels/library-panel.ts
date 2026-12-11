@@ -14,11 +14,7 @@
  * Strict TypeScript. No `any`.
  */
 
-import type {
-  LibraryFile,
-  LibraryItem,
-  LibraryItemKind,
-} from '../../../shared/library.js';
+import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../../shared/library.js';
 import { SHAPE_PRESETS } from '../../../shared/shape-presets.js';
 import type { LibraryService } from '../../library/library-service.js';
 
@@ -134,7 +130,10 @@ export class LibraryPanel {
   /** Ids checked via the row checkboxes (source of truth for re-renders). */
   private readonly selectedIds = new Set<string>();
 
-  constructor(options: LibraryPanelOptions, private readonly service: LibraryService) {
+  constructor(
+    options: LibraryPanelOptions,
+    private readonly service: LibraryService,
+  ) {
     this.root = document.createElement('div');
     this.root.id = 'vs-lib-panel';
     this.root.style.cssText = `
@@ -400,7 +399,8 @@ export class LibraryPanel {
     meta.style.cssText = 'display: flex; flex-direction: column; gap: 2px;';
     const nameEl = document.createElement('div');
     nameEl.textContent = item.name;
-    nameEl.style.cssText = 'font-size: 13px; font-weight: 700; color: #0f172a; overflow-wrap: anywhere;';
+    nameEl.style.cssText =
+      'font-size: 13px; font-weight: 700; color: #0f172a; overflow-wrap: anywhere;';
     const dateEl = document.createElement('div');
     dateEl.textContent = new Date(item.updatedAt).toLocaleString();
     dateEl.style.cssText = 'font-size: 11px; color: #64748b;';

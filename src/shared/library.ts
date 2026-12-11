@@ -50,10 +50,7 @@ export interface LibraryAnimationPresetItem extends LibraryItemBase {
 }
 
 /** Discriminated union over {@link LibraryItemBase.kind}. */
-export type LibraryItem =
-  | LibraryDocumentItem
-  | LibraryShapeItem
-  | LibraryAnimationPresetItem;
+export type LibraryItem = LibraryDocumentItem | LibraryShapeItem | LibraryAnimationPresetItem;
 
 /** Exportable/importable envelope for a whole library. */
 export interface LibraryFile {
@@ -76,10 +73,7 @@ const UNTITLED_NAME = 'Untitled';
  *
  * Pure: no DOM, no mutation.
  */
-export function resolveDuplicateName(
-  existingNames: readonly string[],
-  candidate: string,
-): string {
+export function resolveDuplicateName(existingNames: readonly string[], candidate: string): string {
   const trimmed = candidate.trim();
   const base = trimmed === '' ? UNTITLED_NAME : trimmed;
   if (!existingNames.includes(base)) return base;
@@ -169,10 +163,7 @@ function validateAnimationValue(value: unknown, at: string): string | null {
   if (!isFiniteNumber(timing.delayMs) || timing.delayMs < 0) {
     return `${at}.timing.delayMs must be a finite number >= 0`;
   }
-  if (
-    !(isFiniteNumber(timing.repeat) && timing.repeat >= 1) &&
-    timing.repeat !== 'infinite'
-  ) {
+  if (!(isFiniteNumber(timing.repeat) && timing.repeat >= 1) && timing.repeat !== 'infinite') {
     return `${at}.timing.repeat must be a finite number >= 1 or "infinite"`;
   }
   if (typeof timing.easing !== 'string' || !ANIMATION_EASINGS.has(timing.easing)) {
@@ -227,10 +218,7 @@ function validateElementValue(value: unknown, at: string): string | null {
     const animations = asUnknownArray(value.animations);
     if (animations === null) return `${at}.animations must be an array`;
     for (let i = 0; i < animations.length; i += 1) {
-      const problem = validateAnimationValue(
-        animations[i],
-        `${at}.animations[${i}]`,
-      );
+      const problem = validateAnimationValue(animations[i], `${at}.animations[${i}]`);
       if (problem !== null) return problem;
     }
   }
@@ -250,11 +238,7 @@ function validateLibraryItem(value: unknown, index: number): string | null {
   if (!isNonEmptyString(value.name)) {
     return `${at}.name must be a non-empty string`;
   }
-  if (
-    value.kind !== 'document' &&
-    value.kind !== 'shape' &&
-    value.kind !== 'animation-preset'
-  ) {
+  if (value.kind !== 'document' && value.kind !== 'shape' && value.kind !== 'animation-preset') {
     return `${at}.kind must be "document", "shape" or "animation-preset"`;
   }
   if (!isFiniteNumber(value.createdAt)) {
@@ -278,10 +262,7 @@ function validateLibraryItem(value: unknown, index: number): string | null {
       return `${at}.content.animations must be an array`;
     }
     for (let i = 0; i < animations.length; i += 1) {
-      const problem = validateAnimationValue(
-        animations[i],
-        `${at}.content.animations[${i}]`,
-      );
+      const problem = validateAnimationValue(animations[i], `${at}.content.animations[${i}]`);
       if (problem !== null) return problem;
     }
   } else {
@@ -316,10 +297,7 @@ function validateLibraryItem(value: unknown, index: number): string | null {
       }
     }
     for (let i = 0; i < elements.length; i += 1) {
-      const problem = validateElementValue(
-        elements[i],
-        `${at}.content.elements[${i}]`,
-      );
+      const problem = validateElementValue(elements[i], `${at}.content.elements[${i}]`);
       if (problem !== null) return problem;
     }
   }

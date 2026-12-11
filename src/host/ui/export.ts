@@ -104,7 +104,8 @@ export class SvgExporter {
   /** Download the serialized SVG as a file. */
   download(options: ExportOptions = {}): string {
     const svg = this.serialize(options);
-    const filename = options.filename || `${this.sanitizeFilename(this.graph.getDocument().metadata.title)}.svg`;
+    const filename =
+      options.filename || `${this.sanitizeFilename(this.graph.getDocument().metadata.title)}.svg`;
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -118,10 +119,12 @@ export class SvgExporter {
   }
 
   private sanitizeFilename(title: string): string {
-    return title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'document';
+    return (
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'document'
+    );
   }
 }
 
@@ -315,9 +318,13 @@ function animationToSvgString(animation: Animation, element: Element): string {
       // (getElementBounds returns visual bounds that include them).
       const b = getElementBounds(element);
       const cx =
-        element.type === 'group' ? b.centerX - ((element.properties.x as number | undefined) ?? 0) : b.centerX;
+        element.type === 'group'
+          ? b.centerX - ((element.properties.x as number | undefined) ?? 0)
+          : b.centerX;
       const cy =
-        element.type === 'group' ? b.centerY - ((element.properties.y as number | undefined) ?? 0) : b.centerY;
+        element.type === 'group'
+          ? b.centerY - ((element.properties.y as number | undefined) ?? 0)
+          : b.centerY;
       // T(+c) · S · T(−c): scale about (cx, cy), center fixed at every
       // instant. All three must share identical timing to activate together.
       return (

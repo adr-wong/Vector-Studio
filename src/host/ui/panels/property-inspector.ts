@@ -177,11 +177,17 @@ export class PropertyInspector {
     });
     this.widthInput.addEventListener('input', () => {
       this.beginInputTxn(this.widthInput);
-      this.applyCoord({ width: Number(this.widthInput.value) || 0, height: Number(this.heightInput.value) || 0 });
+      this.applyCoord({
+        width: Number(this.widthInput.value) || 0,
+        height: Number(this.heightInput.value) || 0,
+      });
     });
     this.heightInput.addEventListener('input', () => {
       this.beginInputTxn(this.heightInput);
-      this.applyCoord({ width: Number(this.widthInput.value) || 0, height: Number(this.heightInput.value) || 0 });
+      this.applyCoord({
+        width: Number(this.widthInput.value) || 0,
+        height: Number(this.heightInput.value) || 0,
+      });
     });
 
     for (const input of [
@@ -235,7 +241,8 @@ export class PropertyInspector {
   private colorInput(_label: string): HTMLInputElement {
     const input = document.createElement('input');
     input.type = 'color';
-    input.style.cssText = 'padding: 2px; border: none; border-radius: 6px; background: transparent; width: 32px; height: 32px; cursor: pointer;';
+    input.style.cssText =
+      'padding: 2px; border: none; border-radius: 6px; background: transparent; width: 32px; height: 32px; cursor: pointer;';
     return input;
   }
 

@@ -26,11 +26,7 @@ import {
   resolveDuplicateName,
   validateLibraryFile,
 } from '../../shared/library.js';
-import type {
-  LibraryFile,
-  LibraryItem,
-  LibraryItemKind,
-} from '../../shared/library.js';
+import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../shared/library.js';
 import type { LibraryBackend } from './library-storage.js';
 
 /** Name used when a user-supplied name trims to nothing. */
@@ -113,9 +109,7 @@ export class LibraryStore extends EventTarget {
    */
   list(kind?: LibraryItemKind): LibraryItem[] {
     const items =
-      kind === undefined
-        ? this.cache.slice()
-        : this.cache.filter((item) => item.kind === kind);
+      kind === undefined ? this.cache.slice() : this.cache.filter((item) => item.kind === kind);
     return items.sort(compareItems);
   }
 
@@ -257,9 +251,7 @@ export class LibraryStore extends EventTarget {
     if (ids === undefined) {
       items = this.list();
     } else {
-      const byId = new Map(
-        this.cache.map((item): [string, LibraryItem] => [item.id, item]),
-      );
+      const byId = new Map(this.cache.map((item): [string, LibraryItem] => [item.id, item]));
       items = ids
         .map((id) => byId.get(id))
         .filter((item): item is LibraryItem => item !== undefined);
@@ -295,8 +287,7 @@ export class LibraryStore extends EventTarget {
   async importFile(
     raw: unknown,
   ): Promise<
-    | { ok: true; imported: LibraryItem[]; renamed: number }
-    | { ok: false; error: string }
+    { ok: true; imported: LibraryItem[]; renamed: number } | { ok: false; error: string }
   > {
     const validation = validateLibraryFile(raw);
     if (!validation.ok) return { ok: false, error: validation.error };

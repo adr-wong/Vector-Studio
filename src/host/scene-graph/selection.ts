@@ -141,9 +141,7 @@ export class Selection extends EventTarget {
       this.order.push(id);
     }
     const changed =
-      this.ids.size !== before.size ||
-      [...this.ids].some((i) => !before.has(i)) ||
-      refCleared;
+      this.ids.size !== before.size || [...this.ids].some((i) => !before.has(i)) || refCleared;
     if (changed) this.changed();
   }
 

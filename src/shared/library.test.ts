@@ -129,9 +129,7 @@ describe('resolveDuplicateName', () => {
 
   it('picks the first free suffix after multiple conflicts', () => {
     expect(resolveDuplicateName(['Logo', 'Logo (2)'], 'Logo')).toBe('Logo (3)');
-    expect(
-      resolveDuplicateName(['Logo', 'Logo (2)', 'Logo (3)'], 'Logo'),
-    ).toBe('Logo (4)');
+    expect(resolveDuplicateName(['Logo', 'Logo (2)', 'Logo (3)'], 'Logo')).toBe('Logo (4)');
   });
 
   it('uses "Untitled" when the candidate trims to empty', () => {
@@ -216,9 +214,7 @@ describe('validateLibraryFile', () => {
 
   it('rejects a document item whose content.elements is not an array', () => {
     const result = validateLibraryFile(
-      makeEnvelope([
-        makeItem('document', { width: 800, height: 600, elements: 'nope' }),
-      ]),
+      makeEnvelope([makeItem('document', { width: 800, height: 600, elements: 'nope' })]),
     );
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected failure');
@@ -281,9 +277,7 @@ describe('validateLibraryFile', () => {
     const result = validateLibraryFile(
       makeEnvelope([
         makeItem('animation-preset', {
-          animations: [
-            { ...ANIMATION, timing: { ...ANIMATION.timing, easing: 'bouncy' } },
-          ],
+          animations: [{ ...ANIMATION, timing: { ...ANIMATION.timing, easing: 'bouncy' } }],
         }),
       ]),
     );

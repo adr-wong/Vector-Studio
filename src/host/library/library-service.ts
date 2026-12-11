@@ -17,18 +17,9 @@
  * Strict TypeScript. No `any`.
  */
 
-import type {
-  LibraryFile,
-  LibraryItem,
-  LibraryItemKind,
-} from '../../shared/library.js';
+import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../shared/library.js';
 import { SHAPE_PRESETS } from '../../shared/shape-presets.js';
-import type {
-  Animation,
-  AnimationDraft,
-  Document,
-  Element,
-} from '../../shared/model.js';
+import type { Animation, AnimationDraft, Document, Element } from '../../shared/model.js';
 import type { LibraryStore } from '../persistence/library-store.js';
 import type { DocumentGraph } from '../scene-graph/graph.js';
 import type { Selection } from '../scene-graph/selection.js';
@@ -251,8 +242,7 @@ export class LibraryService {
   importFile(
     raw: unknown,
   ): Promise<
-    | { ok: true; imported: LibraryItem[]; renamed: number }
-    | { ok: false; error: string }
+    { ok: true; imported: LibraryItem[]; renamed: number } | { ok: false; error: string }
   > {
     return this.store.importFile(raw);
   }
@@ -339,9 +329,7 @@ export class LibraryService {
     }
 
     // Z-order preserved: document order filtered by the id set.
-    const elements = this.graph
-      .getElementsSortedByZ()
-      .filter((element) => ids.has(element.id));
+    const elements = this.graph.getElementsSortedByZ().filter((element) => ids.has(element.id));
     if (elements.length === 0) return null;
 
     const cloned = structuredClone(elements);
@@ -364,10 +352,7 @@ export class LibraryService {
    * 'animation-preset' item; null when there is no target or it has no
    * animations.
    */
-  async saveAnimationPreset(
-    name: string,
-    elementId?: string,
-  ): Promise<LibraryItem | null> {
+  async saveAnimationPreset(name: string, elementId?: string): Promise<LibraryItem | null> {
     const targetId = elementId ?? this.selection.primary;
     if (targetId === undefined) return null;
     const element = this.graph.getElement(targetId);

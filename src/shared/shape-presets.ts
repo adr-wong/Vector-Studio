@@ -158,9 +158,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     id: 'lightning-bolt',
     name: 'Lightning Bolt',
     category: 'badges',
-    svg: wrap(
-      `<polygon points="66,14 34,66 56,66 50,106 86,52 62,52" fill="#f59e0b" ${OUTLINE}/>`,
-    ),
+    svg: wrap(`<polygon points="66,14 34,66 56,66 50,106 86,52 62,52" fill="#f59e0b" ${OUTLINE}/>`),
   },
   {
     id: 'pentagon',

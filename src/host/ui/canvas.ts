@@ -32,9 +32,7 @@ type PaintItem =
   | { kind: 'ref'; z: number; ref: ReferenceImage };
 
 /** What the geometric hit test found at a document point. */
-type HitTarget =
-  | { kind: 'element'; element: Element }
-  | { kind: 'ref'; ref: ReferenceImage };
+type HitTarget = { kind: 'element'; element: Element } | { kind: 'ref'; ref: ReferenceImage };
 
 /** Minimal axis-aligned bounds used for selection boxes and hit tests. */
 interface Bounds {
@@ -317,7 +315,10 @@ export class CanvasRenderer {
   private elementToSvg(element: Element): SVGElement | null {
     const { type, properties } = element;
     const p = properties;
-    const el = document.createElementNS(SVG_NS, type === 'path' ? 'path' : type === 'polygon' ? 'polygon' : type);
+    const el = document.createElementNS(
+      SVG_NS,
+      type === 'path' ? 'path' : type === 'polygon' ? 'polygon' : type,
+    );
     el.setAttribute('data-id', element.id);
     el.style.cursor = element.locked ? 'not-allowed' : 'pointer';
 
@@ -336,10 +337,7 @@ export class CanvasRenderer {
     const rotation = (p.rotation as number | undefined) ?? 0;
     if (rotation) {
       const b = getElementBounds(element);
-      el.setAttribute(
-        'transform',
-        `rotate(${rotation} ${b.centerX} ${b.centerY})`,
-      );
+      el.setAttribute('transform', `rotate(${rotation} ${b.centerX} ${b.centerY})`);
     }
 
     switch (type) {
@@ -546,8 +544,7 @@ export class CanvasRenderer {
     // Handle drag: resize the selected element or reference image.
     const target = e.target as HTMLElement | null;
     const handleAttr = target ? target.getAttribute('data-handle-index') : null;
-    const handleIndex =
-      handleAttr !== null ? Number(handleAttr) : null;
+    const handleIndex = handleAttr !== null ? Number(handleAttr) : null;
     if (handleIndex !== null && Number.isFinite(handleIndex)) {
       const isRefHandle = target?.getAttribute('data-ref-handle') === 'true';
       if (isRefHandle) {
@@ -639,12 +636,7 @@ export class CanvasRenderer {
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
 
     // Resize mode: a reference-image handle is being dragged (free scale).
-    if (
-      this.dragHandleIndex !== null &&
-      this.dragRefId &&
-      this.dragStart &&
-      this.dragStartBounds
-    ) {
+    if (this.dragHandleIndex !== null && this.dragRefId && this.dragStart && this.dragStartBounds) {
       const pos = HANDLE_POSITIONS[this.dragHandleIndex];
       const deltaX = x - this.dragStart.x;
       const deltaY = y - this.dragStart.y;
@@ -706,8 +698,8 @@ export class CanvasRenderer {
         let moveX = newLeft - left;
         let moveY = newTop - top;
         if (isEllipse) {
-          moveX = (pos.dx === 0 || pos.dx === 2) ? deltaX / 2 : 0;
-          moveY = (pos.dy === 0 || pos.dy === 2) ? deltaY / 2 : 0;
+          moveX = pos.dx === 0 || pos.dx === 2 ? deltaX / 2 : 0;
+          moveY = pos.dy === 0 || pos.dy === 2 ? deltaY / 2 : 0;
         }
         if (moveX !== 0 || moveY !== 0) {
           this.graph.moveElement(this.dragElementId, moveX, moveY);

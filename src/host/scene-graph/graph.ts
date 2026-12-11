@@ -20,10 +20,7 @@ import type {
   MutationKind,
   ReferenceImage,
 } from '../../shared/model.js';
-import {
-  createElement,
-  generateElementId,
-} from '../../shared/elements.js';
+import { createElement, generateElementId } from '../../shared/elements.js';
 import {
   DEFAULT_CANVAS_HEIGHT,
   DEFAULT_CANVAS_WIDTH,
@@ -68,7 +65,10 @@ import {
  * `updateReferenceImage` does not accept a `src` patch (the only API that
  * can change it), and adding a ref changes the array length.
  */
-function referenceImagesChanged(a: readonly ReferenceImage[], b: readonly ReferenceImage[]): boolean {
+function referenceImagesChanged(
+  a: readonly ReferenceImage[],
+  b: readonly ReferenceImage[],
+): boolean {
   if (a.length !== b.length) return true;
   for (let i = 0; i < a.length; i++) {
     const ra = a[i];
@@ -538,10 +538,7 @@ export class DocumentGraph extends EventTarget {
   }
 
   /** Set geometry (d or points) of a path or polygon element. Validates the value. */
-  setElementGeometry(
-    id: string,
-    geometry: { d?: string; points?: string },
-  ): boolean {
+  setElementGeometry(id: string, geometry: { d?: string; points?: string }): boolean {
     const element = this.getElement(id);
     if (!element || element.locked) return false;
 
@@ -626,9 +623,10 @@ export class DocumentGraph extends EventTarget {
       width: bounds.width,
       height: bounds.height,
     };
-    const topZ = this.getElementsSortedByZ().length > 0
-      ? this.getElementsSortedByZ()[this.getElementsSortedByZ().length - 1].zIndex + 1
-      : 1;
+    const topZ =
+      this.getElementsSortedByZ().length > 0
+        ? this.getElementsSortedByZ()[this.getElementsSortedByZ().length - 1].zIndex + 1
+        : 1;
     group.zIndex = topZ;
 
     this.snapshotAndApply('group-elements', (doc) => {
@@ -712,7 +710,10 @@ export class DocumentGraph extends EventTarget {
   }
 
   /** Align elements to a common edge/center. */
-  alignElements(ids: readonly string[], alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'): boolean {
+  alignElements(
+    ids: readonly string[],
+    alignment: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom',
+  ): boolean {
     const elements = ids.map((id) => this.getElement(id)).filter((e): e is Element => !!e);
     if (elements.length < 2) return false;
 
@@ -1156,11 +1157,7 @@ export class DocumentGraph extends EventTarget {
    * no effective change returns the existing animation WITHOUT a history
    * entry; an effective change pushes ONE history entry.
    */
-  updateAnimation(
-    elementId: string,
-    animationId: string,
-    patch: AnimationPatch,
-  ): Animation | null {
+  updateAnimation(elementId: string, animationId: string, patch: AnimationPatch): Animation | null {
     const element = this.getElement(elementId);
     if (!element || element.locked) return null;
     const existing = element.animations?.find((a) => a.id === animationId);
@@ -1174,9 +1171,7 @@ export class DocumentGraph extends EventTarget {
 
     this.snapshotAndApply('update-animation', (doc) => {
       const target = doc.elements.find((e) => e.id === elementId)!;
-      target.animations = (target.animations ?? []).map((a) =>
-        a.id === animationId ? merged : a,
-      );
+      target.animations = (target.animations ?? []).map((a) => (a.id === animationId ? merged : a));
     });
     return this.getAnimations(elementId).find((a) => a.id === animationId) ?? null;
   }
@@ -1241,7 +1236,12 @@ export class DocumentGraph extends EventTarget {
     return this.insertElements(doc.elements);
   }
 
-  private computeGroupBounds(elements: Element[]): { left: number; top: number; width: number; height: number } {
+  private computeGroupBounds(elements: Element[]): {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } {
     let minLeft = Infinity;
     let minTop = Infinity;
     let maxRight = -Infinity;
@@ -1633,9 +1633,7 @@ function applyTransformToProps(type: ElementType, props: ElementProperties, m: M
       } else if (isDiagonalMatrix(m) && near(m.e, 0) && near(m.f, 0)) {
         props.points = serializePoints(scalePoints(parsed.points, m.a, m.d, 0, 0));
       } else {
-        props.points = serializePoints(
-          parsed.points.map((p) => applyMatrixToPoint(m, p)),
-        );
+        props.points = serializePoints(parsed.points.map((p) => applyMatrixToPoint(m, p)));
       }
       return;
     }

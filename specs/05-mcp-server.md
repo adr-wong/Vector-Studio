@@ -16,47 +16,47 @@ Expose the application's SVG creation, editing, animation, and library capabilit
 
 ### Document tools
 
-| Function | Expected outcome |
-|----------|------------------|
-| Create document | Returns a new document handle/identifier with the requested canvas size. |
-| Get document | Returns the current document content (structure + properties) in a machine-readable form. |
-| Export document (SVG) | Returns the final SVG source, valid and self-contained, including animation definitions. |
+| Function                        | Expected outcome                                                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create document                 | Returns a new document handle/identifier with the requested canvas size.                                                                          |
+| Get document                    | Returns the current document content (structure + properties) in a machine-readable form.                                                         |
+| Export document (SVG)           | Returns the final SVG source, valid and self-contained, including animation definitions.                                                          |
 | Export document (other formats) | Returns PNG/WebP/JPEG/vector-PDF output for the document at the requested size/quality settings, per [09 — Export Formats](09-export-formats.md). |
 
 ### Editing tools
 
-| Function | Expected outcome |
-|----------|------------------|
-| Add element | Creates the requested shape/text with the given properties; returns its identifier. |
-| Update element | Applies property/geometry changes to the identified element. |
-| Move / transform element | Updates position/rotation/scale as specified. |
-| Group / ungroup / duplicate / delete | Behaves exactly as the corresponding UI function. |
-| List elements | Returns identifiers and summaries of the document's elements. |
-| Add reference image | Places an image as a background reference (transformable, lockable, excluded from exports by default); never converts it to paths. |
-| Update / remove reference image | Applies transform/opacity/lock/hide changes or removes the reference. |
+| Function                             | Expected outcome                                                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Add element                          | Creates the requested shape/text with the given properties; returns its identifier.                                                |
+| Update element                       | Applies property/geometry changes to the identified element.                                                                       |
+| Move / transform element             | Updates position/rotation/scale as specified.                                                                                      |
+| Group / ungroup / duplicate / delete | Behaves exactly as the corresponding UI function.                                                                                  |
+| List elements                        | Returns identifiers and summaries of the document's elements.                                                                      |
+| Add reference image                  | Places an image as a background reference (transformable, lockable, excluded from exports by default); never converts it to paths. |
+| Update / remove reference image      | Applies transform/opacity/lock/hide changes or removes the reference.                                                              |
 
 ### Animation tools
 
-| Function | Expected outcome |
-|----------|------------------|
-| Add animation | Attaches a typed animation with timing parameters to an element. |
-| Update animation | Modifies an existing animation's type, values, or timing. |
-| Remove animation | Detaches the animation; element reverts to static state. |
-| List animations | Returns all animations with their targets and parameters. |
+| Function         | Expected outcome                                                 |
+| ---------------- | ---------------------------------------------------------------- |
+| Add animation    | Attaches a typed animation with timing parameters to an element. |
+| Update animation | Modifies an existing animation's type, values, or timing.        |
+| Remove animation | Detaches the animation; element reverts to static state.         |
+| List animations  | Returns all animations with their targets and parameters.        |
 
 ### Library tools
 
-| Function | Expected outcome |
-|----------|------------------|
-| Save to library | Stores the current document (or a named snapshot) as a library entry. |
-| List library | Returns entries with names and metadata. |
-| Get library item | Returns the full content of an entry. |
-| Search library | Returns entries matching a query. |
-| Delete library item | Removes the entry. |
-| List shape presets | Returns the built-in shape preset catalog. |
-| Save selection as shape | Stores the provided elements as a reusable shape entry. |
-| Export library / items | Returns shareable export file content for selected entries or the whole library. |
-| Import library file | Merges or restores entries from an exported file, reporting name conflicts. |
+| Function                | Expected outcome                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| Save to library         | Stores the current document (or a named snapshot) as a library entry.            |
+| List library            | Returns entries with names and metadata.                                         |
+| Get library item        | Returns the full content of an entry.                                            |
+| Search library          | Returns entries matching a query.                                                |
+| Delete library item     | Removes the entry.                                                               |
+| List shape presets      | Returns the built-in shape preset catalog.                                       |
+| Save selection as shape | Stores the provided elements as a reusable shape entry.                          |
+| Export library / items  | Returns shareable export file content for selected entries or the whole library. |
+| Import library file     | Merges or restores entries from an exported file, reporting name conflicts.      |
 
 ## Error-handling expectations
 

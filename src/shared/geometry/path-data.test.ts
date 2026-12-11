@@ -82,7 +82,10 @@ describe('parsePathData', () => {
 });
 
 describe('pathBounds', () => {
-  function expectBBox(bbox: PathBBox | null, expected: { left: number; top: number; right: number; bottom: number }): void {
+  function expectBBox(
+    bbox: PathBBox | null,
+    expected: { left: number; top: number; right: number; bottom: number },
+  ): void {
     expect(bbox).not.toBeNull();
     if (!bbox) throw new Error('bbox is null');
     expect(bbox.left).toBeCloseTo(expected.left, 4);
@@ -116,8 +119,8 @@ describe('pathBounds', () => {
   });
 
   it('handles relative commands', () => {
-      const b = pathBounds('M 10 10 l 50 30');
-      expectBBox(b, { left: 10, top: 10, right: 60, bottom: 40 });
+    const b = pathBounds('M 10 10 l 50 30');
+    expectBBox(b, { left: 10, top: 10, right: 60, bottom: 40 });
   });
 
   it('handles cubic bezier with interior extremes', () => {
@@ -235,7 +238,11 @@ describe('translatePathData', () => {
     const moved = translatePathData(d, 100, 200);
     const back = translatePathData(moved, -100, -200);
     // Serialization may differ slightly in formatting, but values should match.
-    const parse = (s: string) => s.split(/[MLHVCSQTAZmlhvcsqtaz\s]+/).filter(Boolean).map(Number);
+    const parse = (s: string) =>
+      s
+        .split(/[MLHVCSQTAZmlhvcsqtaz\s]+/)
+        .filter(Boolean)
+        .map(Number);
     expect(parse(back)).toEqual(parse(d));
   });
 });
@@ -260,7 +267,11 @@ describe('scalePathData', () => {
     const d = 'M 10 20 C 30 40 50 60 70 80 L 90 100';
     const scaled = scalePathData(d, 2, 3, 0, 0);
     const back = scalePathData(scaled, 0.5, 1 / 3, 0, 0);
-    const parse = (s: string) => s.split(/[MLHVCSQTAZmlhvcsqtaz\s]+/).filter(Boolean).map(Number);
+    const parse = (s: string) =>
+      s
+        .split(/[MLHVCSQTAZmlhvcsqtaz\s]+/)
+        .filter(Boolean)
+        .map(Number);
     expect(parse(back)).toEqual(parse(d));
   });
 

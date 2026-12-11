@@ -10,7 +10,6 @@ import { createElement } from '../../shared/elements.js';
 import { pathBounds } from '../../shared/geometry/path-data.js';
 import { SvgExporter } from '../ui/export.js';
 
-
 describe('DocumentGraph — document lifecycle (create document)', () => {
   it('createDocument yields a blank editable document of defined canvas size', () => {
     const g = new DocumentGraph();
@@ -390,11 +389,7 @@ describe('DocumentGraph — align / distribute', () => {
   beforeEach(() => {
     g = new DocumentGraph();
     g.createDocument();
-    ids = [
-      g.addElement('rect').id,
-      g.addElement('rect').id,
-      g.addElement('rect').id,
-    ];
+    ids = [g.addElement('rect').id, g.addElement('rect').id, g.addElement('rect').id];
     // Space them out so alignment/distribution is meaningful.
     g.setElementPosition(ids[0], 0, 0);
     g.setElementPosition(ids[1], 100, 50);
@@ -446,10 +441,7 @@ describe('DocumentGraph — group / ungroup', () => {
   beforeEach(() => {
     g = new DocumentGraph();
     g.createDocument();
-    ids = [
-      g.addElement('rect').id,
-      g.addElement('rect').id,
-    ];
+    ids = [g.addElement('rect').id, g.addElement('rect').id];
     g.setElementPosition(ids[0], 0, 0);
     g.setElementPosition(ids[1], 60, 40);
   });
@@ -741,7 +733,9 @@ describe('DocumentGraph — import SVG (valid / invalid)', () => {
     g.createDocument();
     g.addElement('rect');
     expect(g.getDocument().elements.length).toBe(1);
-    g.importSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect id="a" x="1" y="1" width="2" height="2"/></svg>');
+    g.importSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect id="a" x="1" y="1" width="2" height="2"/></svg>',
+    );
     expect(g.getDocument().elements.length).toBe(1);
     expect(g.getElement('a')).toBeDefined();
   });
@@ -1014,10 +1008,7 @@ describe('insertElements / insertSvg (Phase 4)', () => {
     const beforeIds = g.getDocument().elements.map((e) => e.id);
     const beforeDepth = g.getHistory().undo;
 
-    const ids = g.insertElements([
-      createElement('path', 'p1'),
-      createElement('ellipse', 'e1'),
-    ]);
+    const ids = g.insertElements([createElement('path', 'p1'), createElement('ellipse', 'e1')]);
 
     expect(g.getHistory().undo).toBe(beforeDepth + 1);
     expect(g.getDocument().elements.length).toBe(beforeIds.length + 2);

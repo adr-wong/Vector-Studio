@@ -378,7 +378,8 @@ describe('Preview — SMIL translate / rotate / scale / color animations (spec 0
 
     const nodes = smilChildren(rect.id);
     expect(nodes).toHaveLength(3);
-    const timing = 'dur="900ms" begin="0ms" repeatCount="1" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,1,1"';
+    const timing =
+      'dur="900ms" begin="0ms" repeatCount="1" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,1,1"';
     expect(nodes.map((n) => n.outerHTML)).toEqual([
       `<animateTransform attributeName="transform" type="translate" from="100 80" to="100 80" additive="sum" ${timing}></animateTransform>`,
       `<animateTransform attributeName="transform" type="scale" from="1 1" to="2 2" additive="sum" ${timing}></animateTransform>`,
@@ -593,7 +594,12 @@ describe('Preview — combination rule: multiple animations on one element (spec
         to: { x: 100, y: 0 },
         timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
       },
-      { type: 'rotate', from: 0, to: 90, timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' } },
+      {
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
+      },
     ]);
 
     // Exact markup of each node, in child-node (list) order.
@@ -604,7 +610,12 @@ describe('Preview — combination rule: multiple animations on one element (spec
   it('[rotate, translate] FLIPS the emitted order — rotate first (product R·T → spiral)', () => {
     const rect = graph.addElement('rect');
     addAnimations(rect.id, [
-      { type: 'rotate', from: 0, to: 90, timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' } },
+      {
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
+      },
       {
         type: 'translate',
         from: { x: 0, y: 0 },
@@ -621,7 +632,12 @@ describe('Preview — combination rule: multiple animations on one element (spec
   it('[opacity, translate] emits both — independent attributes, no interference', () => {
     const rect = graph.addElement('rect');
     addAnimations(rect.id, [
-      { type: 'opacity', from: 0, to: 1, timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' } },
+      {
+        type: 'opacity',
+        from: 0,
+        to: 1,
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
+      },
       {
         type: 'translate',
         from: { x: 0, y: 0 },
