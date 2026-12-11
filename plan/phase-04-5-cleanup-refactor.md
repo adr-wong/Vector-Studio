@@ -66,7 +66,7 @@ Git state verified with `git check-ignore` 2026-12-11: every item below is IGNOR
 | `.playwright-mcp/` | Playwright MCP session artifacts | ignored | [x] keep + ignore |
 | `reportes/` | local reports directory | ignored | [x] keep + ignore |
 | `knowledge/` | human's notes (GENERAL.md points at it) | ignored | [x] keep + ignore |
-| `pendiente-pruebas/` | **acceptance evidence** (checklists 01–05, incl. `05-fase4-libreria.md`) | ignored | [ ] track / [ ] keep ignored — **still open (human decision)**, it holds acceptance evidence |
+| `pendiente-pruebas/` | **acceptance evidence** (checklists 01–05, incl. `05-fase4-libreria.md`) | ignored | [x] **keep ignored** (human decision 2026-12-11: "no se trackea, es interna") |
 | `dist/` | build output | ignored | [x] keep + ignore |
 | `scripts/__pycache__/`, `tickets/__pycache__/` | Python bytecode | ignored (`__pycache__/`) | [x] keep + ignore |
 | `orchestrator_output.txt` (~70 KB) | local session log — **master reviewed by another agent** | ignored | [x] **keep** (human override of the "delete" recommendation) |
@@ -165,7 +165,7 @@ Order A → B → C → D → E, agents `general`, **each task ends with `tsc` +
 - [x] Download/slug helpers consolidated; dead-code audit report produced (commits `4102cc9`, `771e4ce`)
 - [x] Ticket 023 fixed + regression test + human re-verified (checklist cases 1–2) — **done `cd84f5f`; human re-verified 2026-12-11: "Ahora en Documentos sí aparece la miniatura" → ticket closed**
 - [x] Ticket 024 fixed + tests + all 16 presets visually validated — **done `dc3b0a6`, Chromium 16/16 = 0 discrepancies; human re-verified 2026-12-11: "las 16 formas se insertan bien" → ticket closed**
-- [x] Artifact dispositions recorded (human checkboxes, B1–B3) — `pendiente-pruebas/` track-vs-ignore still open for the human
+- [x] Artifact dispositions recorded (human checkboxes, B1–B3) — including `pendiente-pruebas/` = keep ignored (human decision 2026-12-11)
 - [x] Root README exists; folder-layout marked as-built; `plan/README.md` has the 4.5 row (E2 was already done at planning time)
 - [x] Prettier: config added, churn measured (53 files), format run approved by human and executed as isolated commit `ec738ed` — all green after
 - [x] 573 tests green (baseline 556 + 17 new), `tsc` 0, zero new console errors, network 100% localhost
