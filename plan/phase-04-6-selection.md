@@ -1,7 +1,7 @@
 # Phase 4.6 — Multi-Selection & Align/Distribute UI (intermediate)
 
 **Maps to:** spec 02 ([02-svg-editor.md](../specs/02-svg-editor.md)) — function rows *"Align / distribute / reorder"* and multi-element selection; closes **ticket 026** (Phase-4 acceptance finding A8)
-**Status:** planned (2026-12-11) — human approved as its own short phase ("fase propia corta"); not started
+**Status:** implemented (2026-12-11) — all work items done, gates + Chromium smoke green (Playwright evidence provisionally trusted while the human is away, see [pendiente-humano.md](pendiente-humano.md)); **acceptance pending human** (case A8 re-run, ticket 026, exit criteria → `done`)
 **Requested:** 2026-12-11 by the human owner
 
 ## Goal
