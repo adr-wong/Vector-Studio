@@ -46,7 +46,7 @@ The user exports the current document as SVG (with animations), PNG, WebP, JPEG,
 - [ ] Human acceptance recorded; M5 tracking row updated — pending (checklist `pendiente-pruebas/07-fase5-export.md`).
 - [x] **No new npm dependencies** (`package.json` unchanged).
 - [x] **Existing SVG export output byte-identical** (existing `export.test.ts` expectations untouched and green).
-- [x] `npx tsc --noEmit` = 0; `npx vitest run` ≥ 556 baseline and green — actual: 695 tests / 25 files (phase-entry baseline 602 / 22).
+- [x] `npx tsc --noEmit` = 0; `npx vitest run` ≥ 556 baseline and green — actual: 718 tests / 26 files (phase-entry baseline 602 / 22).
 - [x] Verification evidence recorded per [companion §5](phase-05-verification.md) — see section below.
 
 ## Verification evidence
@@ -54,7 +54,7 @@ The user exports the current document as SVG (with animations), PNG, WebP, JPEG,
 **Date:** 2026-12-11 · **Evidence:** `/tmp/opencode/fase5/` (`report.md` + 21 artifacts).
 
 - Tasks: T1 serializer options (`3b1d3f4`) · T2 raster module (`9c068b3`) · T3 PDF writer (`4b3caff`) · T4+T5 export dialog + error paths (`52e4a43`) · T6 browser validation suite (`b4c75e5`) · T7 documentation closure (this change).
-- Gates, all green: `npx tsc --noEmit` = 0 errors · `npx tsc -p scripts` = 0 errors · `npm run lint` = 0 errors / 0 warnings · `npx vitest run` = **695 tests / 25 files** (phase-entry baseline 602 / 22) · `package.json` unchanged (zero new dependencies).
+- Gates, all green: `npx tsc --noEmit` = 0 errors · `npx tsc -p scripts` = 0 errors · `npm run lint` = 0 errors / 0 warnings · `npx vitest run` = **718 tests / 26 files** (phase-entry baseline 602 / 22) · `package.json` unchanged (zero new dependencies).
 - Byte identity: default `serializeDocumentToSvg` output byte-identical (before/after `cmp` identical, 9635 bytes); `src/host/ui/export.test.ts` untouched and green.
 - Browser validation: `npx vite-node scripts/phase5-export-validation.ts` → **9/9 recipes PASS**, executed twice (T6 agent + independent orchestrator re-run):
   - PNG IHDR exact: 1280×960 (2x), 2560×1920 (4x), 800×600 explicit; corner alpha 0.
@@ -70,4 +70,5 @@ The user exports the current document as SVG (with animations), PNG, WebP, JPEG,
   2. Dialog quick-path: the direct `Export SVG` button is kept **and** `Export…` added (the plan's RECOMMENDED option).
   3. The "empty JPEG background" row is not inducible from Chromium's `input[type=color]` (it sanitizes `''`) → the browser suite switches the input to `type="text"` for that case; the empty value stays covered by unit tests.
   4. PDF without font embedding → standard-14 Helvetica (limitation already anticipated in the plan).
+- Skills-based quality review (2026-12-11, skills `typescript-advanced-types` + `vitest`): zero behavior change — default SVG output remains byte-identical and no pre-existing expectation was edited. Types: `never` exhaustiveness guard in `elementToSvgString`, `as const satisfies` literal-preserving maps, `readonly` on all option surfaces, and a new `src/host/ui/export-types.test.ts` with 9 `expectTypeOf` contract tests (RasterScale, RasterExportErrorCode, ExportFormat, exporter signatures) incl. a negative control; note `tsconfig.json` excludes `*.test.ts` from `tsc --noEmit`, so that file is verified with an explicit `tsc` invocation (exit 0). Tests: +16 tests (718 total) — exact error-message assertions replacing substring checks, error matrix collapsed into one `it.each` table, previously uncovered branches added (aspect-lock OFF, raster-only `refreshValidity`, PDF degenerate arcs rx/ry=0 and identical endpoint, Q/T/S control points, `CompressionStream` fallback, no-SMask fallback, unreadable JPEG SOF → decoder, invisible ref omitted).
 - Human acceptance: PENDING — checklist issued at `pendiente-pruebas/07-fase5-export.md`; T8 ticks the PDF-print marker, this file's human exit criterion, and the M5 row → `done`.
