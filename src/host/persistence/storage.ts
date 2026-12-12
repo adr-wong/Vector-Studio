@@ -13,13 +13,32 @@ import type { Document } from '../../shared/model.js';
 const DOCUMENT_KEY = 'vector-studio:document';
 const SETTINGS_KEY = 'vector-studio:settings';
 
+/** Active tab of the main area (canvas vs. preview) — UI redesign T1. */
+export type MainTab = 'canvas' | 'preview';
+
+/** Active tab of the right dock — UI redesign T1. */
+export type DockTab = 'attributes' | 'references' | 'library';
+
 export interface Settings {
   zoom: number;
   panX: number;
   panY: number;
+  /** Additive (redesign): absent in pre-redesign saves → default 'canvas'. */
+  mainTab?: MainTab;
+  /** Additive (redesign): absent in pre-redesign saves → default 'attributes'. */
+  dockTab?: DockTab;
+  /** Additive (redesign): absent in pre-redesign saves → default true. */
+  dockExpanded?: boolean;
 }
 
-const DEFAULT_SETTINGS: Settings = { zoom: 1, panX: 0, panY: 0 };
+const DEFAULT_SETTINGS: Settings = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  mainTab: 'canvas',
+  dockTab: 'attributes',
+  dockExpanded: true,
+};
 
 /** Test whether LocalStorage is available in this environment. */
 export function isLocalStorageAvailable(): boolean {

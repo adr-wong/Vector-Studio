@@ -21,6 +21,63 @@ export interface ToolPanelOptions {
   container: HTMLElement;
 }
 
+const STRIP_STYLE_ID = 'vs-tool-panel-strip-style';
+
+/**
+ * Horizontal-strip orientation styles (UI redesign T3, Option A): while the
+ * panel is mounted in the shell's `#vs-toolbar` strip above the canvas, lay
+ * its sections out as a wrapping horizontal toolbar. The "Organizar" group
+ * gets its own full-width row so the 6 align + 2 distribute controls stay
+ * clearly reachable (hard requirement of the Phase 4.6 closure), and the
+ * empty section dividers render as vertical hairlines (as plain flex items
+ * they would collapse to 0 width).
+ *
+ * Scoped to `#vs-toolbar` so the panel keeps its default vertical layout
+ * anywhere else (unit tests, other hosts) — the class API is untouched,
+ * these are styles only. `!important` is required because the panel sets
+ * its layout inline.
+ */
+const STRIP_CSS = `
+  #vs-toolbar > div {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 8px 12px !important;
+  }
+  #vs-toolbar > div > div {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+  #vs-toolbar > div > div > div {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+  #vs-toolbar .vs-tool-arrange {
+    flex-basis: 100% !important;
+  }
+  #vs-toolbar > div > div:empty {
+    border-top: none !important;
+    width: 1px !important;
+    align-self: stretch !important;
+    background: #cbd5e1 !important;
+  }
+`;
+
+/** Inject the strip stylesheet once (idempotent). */
+function ensureStripStyles(): void {
+  if (document.getElementById(STRIP_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STRIP_STYLE_ID;
+  style.textContent = STRIP_CSS;
+  document.head.appendChild(style);
+}
+
 export class ToolPanel {
   private readonly container: HTMLElement;
   private readonly root: HTMLElement;
@@ -32,6 +89,8 @@ export class ToolPanel {
     this.container = options.container;
     this.graph = graph;
     this.selection = selection;
+
+    ensureStripStyles();
 
     this.root = document.createElement('div');
     this.root.style.cssText = `
@@ -198,12 +257,15 @@ export class ToolPanel {
     );
 
     // Arrange section — align / distribute (Phase 4.6 B1 + B2).
-    // TEMPORARY location: the UI redesign will relocate these controls.
+    // Re-homed by the UI redesign (plan/ui-redesign.md Option A): it now
+    // lives in the horizontal `#vs-toolbar` strip above the canvas, on its
+    // own full-width row (see STRIP_CSS).
     const arrangeDivider = document.createElement('div');
     arrangeDivider.style.cssText = 'border-top: 1px solid #cbd5e1; margin: 8px 0;';
     this.root.appendChild(arrangeDivider);
 
     const arrangeSection = document.createElement('div');
+    arrangeSection.classList.add('vs-tool-arrange');
     arrangeSection.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
     const arrangeLabel = document.createElement('div');
     arrangeLabel.textContent = 'Organizar';

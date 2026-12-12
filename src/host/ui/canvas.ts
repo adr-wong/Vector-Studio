@@ -224,6 +224,17 @@ export class CanvasRenderer {
     return this.wrapper;
   }
 
+  /**
+   * Re-run the existing render path (UI redesign T3): called when the Canvas
+   * pane becomes visible again after a tab switch, so the content, `viewBox`
+   * and selection indicators are rebuilt against the now-measured area. No
+   * geometry/CTM math runs here — `getScreenCTM()` is only read by the
+   * pointer handlers, which fire while the pane is visible.
+   */
+  refresh(): void {
+    this.render();
+  }
+
   /* ------------------------------------------------------------------ */
   /* Rendering                                                          */
   /* ------------------------------------------------------------------ */

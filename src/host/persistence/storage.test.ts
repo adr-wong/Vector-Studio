@@ -10,6 +10,7 @@ import {
   loadSettings,
   isLocalStorageAvailable,
 } from './storage.js';
+import type { Settings } from './storage.js';
 
 describe('storage (LocalStorage)', () => {
   beforeEach(() => {
@@ -101,5 +102,39 @@ describe('storage (LocalStorage)', () => {
     expect(s.zoom).toBe(1);
     expect(s.panX).toBe(0);
     expect(s.panY).toBe(0);
+  });
+
+  it('loadSettings fills defaults for the new UI fields when an old save lacks them', () => {
+    // A pre-redesign save only carries zoom/panX/panY.
+    const legacySettings: Settings = { zoom: 2, panX: 5, panY: 7 };
+    expect(saveSettings(legacySettings)).toBe(true);
+    const s = loadSettings();
+    // Old values keep loading unchanged…
+    expect(s.zoom).toBe(2);
+    expect(s.panX).toBe(5);
+    expect(s.panY).toBe(7);
+    // …and the new fields fall back to their defaults.
+    expect(s.mainTab).toBe('canvas');
+    expect(s.dockTab).toBe('attributes');
+    expect(s.dockExpanded).toBe(true);
+  });
+
+  it('roundtrips the new tab/dock fields (save → load preserves them)', () => {
+    const settings: Settings = {
+      zoom: 1.5,
+      panX: 10,
+      panY: 20,
+      mainTab: 'preview',
+      dockTab: 'library',
+      dockExpanded: false,
+    };
+    expect(saveSettings(settings)).toBe(true);
+    const s = loadSettings();
+    expect(s.mainTab).toBe('preview');
+    expect(s.dockTab).toBe('library');
+    expect(s.dockExpanded).toBe(false);
+    expect(s.zoom).toBe(1.5);
+    expect(s.panX).toBe(10);
+    expect(s.panY).toBe(20);
   });
 });

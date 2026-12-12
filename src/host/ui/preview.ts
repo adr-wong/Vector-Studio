@@ -187,6 +187,20 @@ export class Preview {
     this.svg.setAttribute('height', String(height));
   }
 
+  /**
+   * Re-fit the preview after its pane becomes visible (UI redesign T3).
+   * While the pane is hidden (`display:none`) the `<svg>` lays out at 0×0;
+   * re-asserting the percentage sizing makes it re-lay out against the
+   * container's measured box, and a re-render refreshes the document
+   * `viewBox`/content onto that area. Percentage sizing is kept (not
+   * `setSize`'s explicit pixels) so later resizes keep fitting on their own.
+   */
+  fit(): void {
+    this.svg.setAttribute('width', '100%');
+    this.svg.setAttribute('height', '100%');
+    this.render();
+  }
+
   private render(): void {
     const doc = this.graph.getDocument();
     while (this.viewport.firstChild) {

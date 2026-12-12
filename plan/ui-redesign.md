@@ -1,7 +1,7 @@
 # UI Redesign — Tabbed Panels & Workspace Tabs
 
 **Maps to:** ticket 001 (reopen) · tickets 022 (future tab) · spec 02 (layout unspecified)
-**Status:** proposed (awaiting human approval)
+**Status:** done (pending human acceptance) — T1–T6 implemented 2026-12-12
 **Requested:** 2026-12-09 by the human owner (informal)
 **Verdict:** VALID change, with conditions — see [Scope validity](#scope-validity).
 
@@ -192,10 +192,30 @@ Atomic tasks, each with agent + verification. **T1–T5 are code tasks and are N
 
 - [x] Human approves this plan (and picks **Option A** or **Option B** for Tools) . A IS SELECTED
 - [x] Phase 4 human acceptance completed first (checklist `pendiente-pruebas/05-fase4-libreria.md`) — completed 2026-12-11 (16/18, M4 done).
-- [ ] (post-build) All existing DOM ids preserved; 556+ tests green; `npx tsc --noEmit` = 0
-- [ ] (post-build) Browser validation at 1366×768 + 1280×720 with screenshots
-- [ ] (post-build) Preview full-area tab verified with animation controls (▶ ■ ↺)
-- [ ] (post-build) Ticket 001 resolved with this work; ticket 022 noted as future dock tab
+- [x] (post-build) All existing DOM ids preserved; 556+ tests green; `npx tsc --noEmit` = 0 — **PASS 2026-12-12**: 0 ids removed (102 HEAD → 117 WT, additive only), 720/720 tests (26 files), `tsc` 0, lint 0/0, Prettier OK
+- [x] (post-build) Browser validation at 1366×768 + 1280×720 with screenshots — **PASS 2026-12-12** (Chromium, screenshots in `/tmp/opencode/t5-smoke/`)
+- [x] (post-build) Preview full-area tab verified with animation controls (▶ ■ ↺) — **PASS 2026-12-12** (SMIL pause / play / restart)
+- [ ] (post-build) Ticket 001 resolved with this work — **OPEN**: redesign implemented, pending human acceptance (ticket 001 stays `abierto`; see `pendiente-pruebas/06-rediseño-ui.md`)
+- [x] (post-build) Ticket 022 noted as future dock tab — **DONE 2026-12-12** (note added to `tickets/022` `notas`: fourth tab `Attributes | References | Library | Layers`)
+
+## Verification evidence (2026-12-12)
+
+T1–T5 executed and verified; T6 = this documentation. Summary:
+
+- **Gates:** `tsc --noEmit` 0 · ESLint 0 errors / 0 warnings · Prettier OK · **720/720 tests** (26 files) vs the ≥556 baseline.
+- **Ids:** 0 removed — 102 in HEAD → 117 in the working tree (15+ new, additive only).
+- **Browser exit criteria (Chromium/Playwright) — all PASS:**
+  - 1366×768 and 1280×720 layouts with screenshots (`/tmp/opencode/t5-smoke/`).
+  - Preview at full area with ▶ ■ ↺ working (SMIL pause / play / restart).
+  - Drawing after switching tabs OK — preview reflects the exact coordinates.
+  - Dock: 3 tabs, one panel at a time; collapse 320px ↔ 28px.
+  - Toolbar strip "Organizar" functional (align / distribute with undo).
+  - Undo/redo via buttons and shortcuts.
+  - 0 console errors; network 100% localhost.
+  - Tab/dock state persisted across reload.
+- **Phase 4 checklist spot-check by id** (`pendiente-pruebas/05-fase4-libreria.md`): PASS on the automatable cases (A1, A2, A5, A6, A7, A11, B12–B16); presence OK on A3, A4, A8, A9, A10; not executed A10, B17, B18 (prior evidence or Firefox).
+- **Findings:** 0 redesign bugs; 2 pre-existing/info (HMR ERR_CONNECTION_REFUSED before the server was up; `selection.selectAll()` requires an iterable); 1 cosmetic (`#vs-status` zero size with empty text).
+- **Human checklist issued:** `pendiente-pruebas/06-rediseño-ui.md` — ticket 001 stays `abierto` until that acceptance passes.
 
 ## Relationship to phases
 

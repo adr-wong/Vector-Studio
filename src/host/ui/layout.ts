@@ -1,23 +1,91 @@
 /**
- * layout.ts — the editor's layout shell (header + 3-column body).
- * Pure DOM construction: builds the exact structure app.ts used to build
- * inline. No wiring and no behavior — callers append their buttons and
- * panels to the returned refs afterwards. Ids/structure/order are part of
- * the contract with the UI redesign (must not change here).
+ * layout.ts — the editor's layout shell (header + workspace tabs + main area
+ * + right dock).
+ *
+ * Pure DOM construction: builds the structure app.ts wires afterwards. No
+ * wiring and no behavior — callers append their buttons, tab bars and panels
+ * to the returned refs. Existing ids (`vs-status`) are part of the contract
+ * with the UI redesign (must not change here).
  */
 
 export interface LayoutShell {
   shell: HTMLDivElement;
   header: HTMLElement;
   status: HTMLDivElement;
+  /** Host for the `Canvas | Preview` bar (app.ts mounts it). */
+  mainTabsHost: HTMLDivElement;
+  /** Main area — canvas pane (toolbar strip + canvas) or full-area preview. */
+  canvasPane: HTMLDivElement;
+  /** Horizontal strip above the canvas; ToolPanel mounts here (Option A). */
+  toolbarContainer: HTMLDivElement;
   canvasContainer: HTMLDivElement;
+  previewPane: HTMLDivElement;
   previewContainer: HTMLDivElement;
-  toolsContainer: HTMLDivElement;
-  propsContainer: HTMLDivElement;
+  /** Right dock (~320px): header (tabs + collapse toggle) + one visible pane. */
+  dock: HTMLDivElement;
+  dockHeader: HTMLDivElement;
+  /** Host for the `Attributes | References | Library` bar (app.ts mounts it). */
+  dockTabsHost: HTMLDivElement;
+  dockBody: HTMLDivElement;
+  attributesPane: HTMLDivElement;
+  referencesPane: HTMLDivElement;
+  libraryPane: HTMLDivElement;
+}
+
+/**
+ * T4 responsive rules (plan/ui-redesign.md → "Responsive rules").
+ *
+ * The dock's width/position are owned by CSS (JS only flips the
+ * `vs-dock-collapsed` class), so media queries can override them. Under 960px
+ * the dock is taken OUT of the flex flow (absolute drawer) — collapsed and
+ * expanded alike — so toggling it never changes the workspace width.
+ */
+const RESPONSIVE_CSS = `
+  #vs-dock { width: 320px; } /* >=1280 */
+  /* Narrow band. The plan table says 960–1279; the edge is +1px so a
+     1280-wide window (T4 smoke) also gets the ~300px dock — with classic
+     scrollbars a 1280 window lays out at 1265 anyway. */
+  @media (max-width: 1280px) { #vs-dock { width: 300px; } }
+  #vs-dock.vs-dock-collapsed { width: auto; } /* only the toggle strip */
+  @media (max-width: 959px) {
+    #vs-dock {
+      position: absolute; top: 0; right: 0; z-index: 30;
+      background: #ffffff; border-left: 1px solid #e2e8f0;
+      box-shadow: -6px 0 18px rgba(15, 23, 42, 0.25);
+    }
+    /* Collapsed: floating ▶ toggle only — no full-height hit area over the canvas. */
+    #vs-dock.vs-dock-collapsed {
+      bottom: auto; background: transparent; border-left: none; box-shadow: none;
+    }
+    /* Expanded: full-height overlay drawer on top of the main area. */
+    #vs-dock:not(.vs-dock-collapsed) { bottom: 0; }
+  }
+`;
+
+/** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */
+function injectResponsiveStyles(): void {
+  if (document.getElementById('vs-responsive-css')) return;
+  const style = document.createElement('style');
+  style.id = 'vs-responsive-css';
+  style.textContent = RESPONSIVE_CSS;
+  document.head.appendChild(style);
+}
+
+/** One dock pane (a panel host filling the dock body). */
+function createDockPane(id: string): HTMLDivElement {
+  const pane = document.createElement('div');
+  pane.id = id;
+  pane.style.cssText = `
+    flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px;
+    min-height: 0; overflow-y: auto;
+  `;
+  return pane;
 }
 
 /** Construct the layout shell (does NOT attach it to the document). */
 export function createLayoutShell(): LayoutShell {
+  injectResponsiveStyles();
+
   const shell = document.createElement('div');
   shell.style.cssText = `
     display: flex;
@@ -42,49 +110,114 @@ export function createLayoutShell(): LayoutShell {
   header.appendChild(status);
   shell.appendChild(header);
 
+  // Workspace tabs (Canvas | Preview) — app.ts mounts the bar here.
+  const mainTabsHost = document.createElement('div');
+  mainTabsHost.id = 'vs-main-tabs';
+  mainTabsHost.style.cssText = 'display: flex; gap: 6px; padding: 10px 12px 0 12px;';
+  shell.appendChild(mainTabsHost);
+
+  // `position: relative` makes this the containing block for the <960px
+  // absolute drawer (#vs-dock) — the drawer overlays this row only.
   const body = document.createElement('div');
   body.style.cssText = `
-    display: flex; flex: 1; overflow: hidden; gap: 12px; padding: 12px;
+    position: relative; display: flex; flex: 1; overflow: hidden;
+    gap: 12px; padding: 12px;
   `;
 
-  // Left: canvas.
-  const left = document.createElement('div');
-  left.style.cssText = `flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-width: 300px; min-height: 0;`;
-  const canvasLabel = document.createElement('div');
-  canvasLabel.textContent = 'Canvas';
-  canvasLabel.style.cssText =
-    'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+  // Main area: exactly one of canvas/preview pane is visible (app.ts toggles).
+  const mainArea = document.createElement('div');
+  mainArea.style.cssText = `
+    flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  `;
+
+  // Canvas pane: horizontal toolbar strip + the SVG canvas.
+  const canvasPane = document.createElement('div');
+  canvasPane.id = 'vs-canvas-pane';
+  canvasPane.style.cssText = `
+    flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-height: 0;
+  `;
+  const toolbarContainer = document.createElement('div');
+  toolbarContainer.id = 'vs-toolbar';
+  toolbarContainer.style.cssText = `
+    display: flex; gap: 8px; align-items: flex-start; flex-shrink: 0;
+    min-width: 0; overflow-x: auto;
+  `;
   const canvasContainer = document.createElement('div');
-  canvasContainer.style.cssText = 'flex: 1 1 0; height: 100%;';
-  left.appendChild(canvasLabel);
-  left.appendChild(canvasContainer);
+  canvasContainer.style.cssText = 'flex: 1 1 0; min-height: 0; min-width: 0;';
+  canvasPane.appendChild(toolbarContainer);
+  canvasPane.appendChild(canvasContainer);
 
-  // Center: preview.
-  const center = document.createElement('div');
-  center.style.cssText = `flex: 1 1 0; display: flex; flex-direction: column; gap: 10px; min-width: 300px; min-height: 0;`;
-  const previewLabel = document.createElement('div');
-  previewLabel.textContent = 'Preview';
-  previewLabel.style.cssText =
-    'font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em;';
+  // Preview pane: full-area SVG preview (Preview keeps its own controls).
+  const previewPane = document.createElement('div');
+  previewPane.id = 'vs-preview-pane';
+  previewPane.style.cssText = `
+    flex: 1 1 0; display: flex; flex-direction: column; min-height: 0;
+  `;
   const previewContainer = document.createElement('div');
-  previewContainer.style.cssText = 'flex: 1 1 0; height: 100%;';
-  center.appendChild(previewLabel);
-  center.appendChild(previewContainer);
+  previewContainer.style.cssText = 'flex: 1 1 0; min-height: 0; min-width: 0;';
+  previewPane.appendChild(previewContainer);
 
-  // Right: panels.
-  const right = document.createElement('div');
-  right.style.cssText = `display: flex; flex-direction: column; gap: 10px; width: 300px; flex-shrink: 0; min-height: 0; overflow: hidden;`;
-  const toolsContainer = document.createElement('div');
-  toolsContainer.style.cssText = `display: flex; flex-direction: column; gap: 8px; max-height: 60%; overflow-y: auto; min-height: 0;`;
-  const propsContainer = document.createElement('div');
-  propsContainer.style.cssText = `flex: 1 1 auto; overflow-y: auto; min-height: 0;`;
-  right.appendChild(toolsContainer);
-  right.appendChild(propsContainer);
+  mainArea.appendChild(canvasPane);
+  mainArea.appendChild(previewPane);
 
-  body.appendChild(left);
-  body.appendChild(center);
-  body.appendChild(right);
+  // Right dock: ONE panel at a time, full height, collapsible (no 60/40 split).
+  // Width/position come from the responsive stylesheet (T4) — no inline width,
+  // otherwise the media queries could never override it.
+  const dock = document.createElement('div');
+  dock.id = 'vs-dock';
+  dock.style.cssText = `
+    display: flex; flex-direction: column; flex-shrink: 0;
+    min-height: 0; overflow: hidden;
+  `;
+
+  const dockHeader = document.createElement('div');
+  dockHeader.id = 'vs-dock-header';
+  dockHeader.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-shrink: 0;';
+
+  const dockTabsHost = document.createElement('div');
+  dockTabsHost.id = 'vs-dock-tabs';
+  dockTabsHost.style.cssText = `
+    display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto;
+  `;
+  dockHeader.appendChild(dockTabsHost);
+  // app.ts appends the collapse toggle button after the tabs.
+
+  const dockBody = document.createElement('div');
+  dockBody.id = 'vs-dock-body';
+  dockBody.style.cssText = `
+    flex: 1 1 auto; display: flex; flex-direction: column;
+    min-height: 0; overflow: hidden;
+  `;
+  const attributesPane = createDockPane('vs-dock-attributes');
+  const referencesPane = createDockPane('vs-dock-references');
+  const libraryPane = createDockPane('vs-dock-library');
+  dockBody.appendChild(attributesPane);
+  dockBody.appendChild(referencesPane);
+  dockBody.appendChild(libraryPane);
+
+  dock.appendChild(dockHeader);
+  dock.appendChild(dockBody);
+
+  body.appendChild(mainArea);
+  body.appendChild(dock);
   shell.appendChild(body);
 
-  return { shell, header, status, canvasContainer, previewContainer, toolsContainer, propsContainer };
+  return {
+    shell,
+    header,
+    status,
+    mainTabsHost,
+    canvasPane,
+    toolbarContainer,
+    canvasContainer,
+    previewPane,
+    previewContainer,
+    dock,
+    dockHeader,
+    dockTabsHost,
+    dockBody,
+    attributesPane,
+    referencesPane,
+    libraryPane,
+  };
 }

@@ -18,6 +18,8 @@ import { LibraryStore } from './src/host/persistence/library-store.js';
 import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
 import { LibraryService } from './src/host/library/library-service.js';
 import { createLayoutShell } from './src/host/ui/layout.js';
+import { createTabBar } from './src/host/ui/tabs.js';
+import type { DockTab, MainTab } from './src/host/persistence/storage.js';
 import { errorMessage } from './src/shared/errors.js';
 
 /** Mount the full editor into #app. */
@@ -27,15 +29,27 @@ export function initApp(): void {
     throw new Error('No #app element found in index.html');
   }
 
-  // Layout shell (structure built by src/host/ui/layout.ts — identical DOM).
+  // Layout shell (structure built by src/host/ui/layout.ts).
+  // Redesigned shell: workspace tabs (Canvas|Preview) over the main area, and
+  // a right dock with one visible panel at a time (Attributes/References/
+  // Library). All existing ids are unchanged — only containers moved.
   const {
     shell,
     header,
     status,
+    mainTabsHost,
+    canvasPane,
+    toolbarContainer,
     canvasContainer,
+    previewPane,
     previewContainer,
-    toolsContainer,
-    propsContainer,
+    dock,
+    dockHeader,
+    dockTabsHost,
+    dockBody,
+    attributesPane,
+    referencesPane,
+    libraryPane,
   } = createLayoutShell();
   appRoot.appendChild(shell);
 
@@ -61,8 +75,8 @@ export function initApp(): void {
     graph.createDocument();
   }
 
-  // Restore settings.
-  const settings = persistence.loadSettings();
+  // Restore settings (mutated directly when tabs/dock toggle → saved at once).
+  let settings = persistence.loadSettings();
 
   // UI.
   const canvas = new CanvasRenderer(
@@ -79,14 +93,17 @@ export function initApp(): void {
 
   const preview = new Preview({ container: previewContainer }, graph);
 
-  new ToolPanel({ container: toolsContainer }, graph, selection);
-  new ReferencePanel({ container: toolsContainer }, graph, selection);
-  new PropertyInspector({ container: propsContainer }, graph, selection);
+  // Panels: ToolPanel in the horizontal toolbar strip above the canvas
+  // (Option A home; its orientation styles live in tool-panel.ts, scoped to
+  // #vs-toolbar), the rest one per dock tab.
+  new ToolPanel({ container: toolbarContainer }, graph, selection);
+  new ReferencePanel({ container: referencesPane }, graph, selection);
+  new PropertyInspector({ container: attributesPane }, graph, selection);
 
   // Library (spec 04): store → service → panel; refresh once async init lands.
   const libraryStore = new LibraryStore(createDefaultLibraryBackend());
   const libraryService = new LibraryService(libraryStore, graph, selection);
-  const libraryPanel = new LibraryPanel({ container: toolsContainer }, libraryService);
+  const libraryPanel = new LibraryPanel({ container: libraryPane }, libraryService);
   void libraryStore
     .init()
     .then(() => libraryPanel.refresh())
@@ -94,6 +111,130 @@ export function initApp(): void {
       // The panel stays empty, but the failure must not be silent.
       status.textContent = `Library failed to load: ${errorMessage(err)}`;
     });
+
+  // ── UI redesign T2: workspace tabs + right dock ────────────────────────────
+  // Tab/dock switches save Settings immediately (the graph `change` listener
+  // below must not be the only save path — plan/ui-redesign.md, persistence).
+  const persistSettings = (): void => {
+    persistence.saveSettings({
+      ...settings,
+      zoom: canvas.getZoom(),
+      panX: canvas.getPanX(),
+      panY: canvas.getPanY(),
+    });
+  };
+
+  // Runtime guards: storage is typed, but the JSON on disk may be legacy/corrupt.
+  const activeMainTab: MainTab = settings.mainTab === 'preview' ? 'preview' : 'canvas';
+  const activeDockTab: DockTab =
+    settings.dockTab === 'references' || settings.dockTab === 'library'
+      ? settings.dockTab
+      : 'attributes';
+  // T4 default semantics: `dockExpanded` defaults to `true`, so a stored
+  // `true`/absent value means "no decision saved" (an explicit `true` is
+  // indistinguishable from the default) → under 960px the dock starts
+  // collapsed IN MEMORY ONLY. An explicit saved `false` is honored at every
+  // width. Only a real toggle writes Settings, so a wide-viewport preference
+  // is never overwritten by a narrow visit.
+  const activeDockExpanded = settings.dockExpanded === false ? false : window.innerWidth >= 960;
+
+  // Live visual state — can differ from the persisted value right after the
+  // narrow-viewport override above, so the toggle reads THIS (otherwise its
+  // first click would be a no-op).
+  let dockExpandedNow = activeDockExpanded;
+
+  const showMainTab = (tab: MainTab): void => {
+    canvasPane.style.display = tab === 'canvas' ? 'flex' : 'none';
+    previewPane.style.display = tab === 'preview' ? 'flex' : 'none';
+  };
+
+  // T3 activation hooks: a hidden pane (display:none) lays out at 0×0, so
+  // re-fit/re-render right after showing it — Preview's fit() re-maps the
+  // SVG onto the measured area, Canvas's refresh() re-runs its existing
+  // render path (hit-testing then reads a valid getScreenCTM()).
+  const activateMainTab = (tab: MainTab): void => {
+    showMainTab(tab);
+    if (tab === 'preview') {
+      preview.fit();
+    } else {
+      canvas.refresh();
+    }
+  };
+
+  const showDockTab = (tab: DockTab): void => {
+    attributesPane.style.display = tab === 'attributes' ? 'flex' : 'none';
+    referencesPane.style.display = tab === 'references' ? 'flex' : 'none';
+    libraryPane.style.display = tab === 'library' ? 'flex' : 'none';
+  };
+
+  const applyDockExpanded = (expanded: boolean): void => {
+    dockBody.style.display = expanded ? 'flex' : 'none';
+    dockTabsHost.style.display = expanded ? 'flex' : 'none';
+    // No inline width here: CSS (layout.ts media queries) owns the dock's
+    // width/position — JS only flips the class so the ≤1280px / <960px
+    // rules (incl. the overlay drawer) can apply.
+    dock.classList.toggle('vs-dock-collapsed', !expanded);
+  };
+
+  const mainTabBar = createTabBar<MainTab>({
+    tabs: [
+      { id: 'canvas', label: 'Canvas' },
+      { id: 'preview', label: 'Preview' },
+    ],
+    active: activeMainTab,
+    label: 'Workspace',
+    onChange: (tab) => {
+      activateMainTab(tab);
+      settings = { ...settings, mainTab: tab };
+      persistSettings();
+    },
+  });
+  mainTabsHost.appendChild(mainTabBar);
+
+  const dockTabBar = createTabBar<DockTab>({
+    tabs: [
+      { id: 'attributes', label: 'Attributes' },
+      { id: 'references', label: 'References' },
+      { id: 'library', label: 'Library' },
+    ],
+    active: activeDockTab,
+    label: 'Dock',
+    onChange: (tab) => {
+      showDockTab(tab);
+      settings = { ...settings, dockTab: tab };
+      persistSettings();
+    },
+  });
+  dockTabsHost.appendChild(dockTabBar);
+
+  // Dock collapse toggle (in the dock header, persisted).
+  const dockToggle = document.createElement('button');
+  dockToggle.type = 'button';
+  dockToggle.id = 'vs-dock-toggle';
+  dockToggle.style.cssText = `
+    padding: 4px 8px; font-size: 13px; border: 1px solid #cbd5e1;
+    border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer;
+    flex-shrink: 0;
+  `;
+  const renderDockToggle = (expanded: boolean): void => {
+    dockToggle.textContent = expanded ? '◀' : '▶';
+    dockToggle.title = expanded ? 'Collapse dock' : 'Expand dock';
+    dockToggle.setAttribute('aria-expanded', String(expanded));
+  };
+  dockToggle.addEventListener('click', () => {
+    dockExpandedNow = !dockExpandedNow;
+    settings = { ...settings, dockExpanded: dockExpandedNow };
+    applyDockExpanded(dockExpandedNow);
+    renderDockToggle(dockExpandedNow);
+    persistSettings();
+  });
+  dockHeader.appendChild(dockToggle);
+
+  // Apply the persisted state once at startup (same activation hooks).
+  activateMainTab(activeMainTab);
+  showDockTab(activeDockTab);
+  applyDockExpanded(activeDockExpanded);
+  renderDockToggle(activeDockExpanded);
 
   const exporter = new SvgExporter(graph);
 
@@ -115,11 +256,9 @@ export function initApp(): void {
   // Wire change -> autosave + preview + status.
   graph.addEventListener('change', () => {
     const saved = persistence.saveDocument(graph.getDocument());
-    persistence.saveSettings({
-      zoom: canvas.getZoom(),
-      panX: canvas.getPanX(),
-      panY: canvas.getPanY(),
-    });
+    // Settings now also carry the tab/dock state → persist the whole snapshot
+    // (zoom/pan refreshed from the canvas) so a reload restores every field.
+    persistSettings();
     const doc = graph.getDocument();
     const hist = graph.getHistory();
     // A failed save (e.g. QuotaExceededError from a full localStorage) must
