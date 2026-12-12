@@ -125,9 +125,9 @@ export class CanvasRenderer {
       height: 100%;
       box-sizing: border-box;
       overflow: hidden;
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
+      background: var(--vs-canvas-bg);
+      border: none;
+      border-radius: 0;
       touch-action: none;
     `;
 
@@ -168,6 +168,27 @@ export class CanvasRenderer {
   setPan(x: number, y: number): void {
     this.panX = x;
     this.panY = y;
+    this.updateViewportTransform();
+  }
+
+  /**
+   * Fit the whole page into the visible area with a margin (UI visual T-V5).
+   * The viewBox already maps the document with preserveAspectRatio="meet"
+   * (scale `cover`), so the needed zoom is `fit / cover` and the pan centers
+   * the page: pageCenter → viewBoxCenter → screen center.
+   */
+  fitToPage(margin = 24): void {
+    const doc = this.graph.getDocument();
+    const rect = this.svg.getBoundingClientRect();
+    const cw = rect.width;
+    const ch = rect.height;
+    if (cw <= 0 || ch <= 0) return; // pane oculto (mainTab preview) → no-op
+    const fit = Math.min((cw - 2 * margin) / doc.width, (ch - 2 * margin) / doc.height);
+    const cover = Math.min(cw / doc.width, ch / doc.height);
+    if (fit <= 0 || cover <= 0) return;
+    this.zoom = Math.min(5, Math.max(0.1, fit / cover)); // mismos límites que zoomBy
+    this.panX = (doc.width / 2) * (1 - this.zoom);
+    this.panY = (doc.height / 2) * (1 - this.zoom);
     this.updateViewportTransform();
   }
 
@@ -285,6 +306,8 @@ export class CanvasRenderer {
     bg.setAttribute('height', String(doc.height));
     bg.setAttribute('fill', '#ffffff');
     bg.setAttribute('pointer-events', 'none');
+    bg.classList.add('vs-page');
+    bg.setAttribute('vector-effect', 'non-scaling-stroke');
     this.viewport.appendChild(bg);
 
     // Render elements and reference images interleaved in z-order (back to front).

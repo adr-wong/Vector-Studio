@@ -88,8 +88,8 @@ export function initApp(): void {
     graph,
     selection,
   );
-  canvas.setZoom(settings.zoom);
-  canvas.setPan(settings.panX, settings.panY);
+  // T-V5: el fit de página completa con margen se ejecuta AL FINAL del arranque
+  // (ver abajo) — aquí el pane aún no tiene su tamaño final.
 
   const preview = new Preview({ container: previewContainer }, graph);
 
@@ -357,6 +357,16 @@ export function initApp(): void {
       }
     }
   });
+
+  // T-V5 (Paso 4): al abrir, fit de la página completa con margen de 24px.
+  // Se invoca AQUÍ, tras `activateMainTab`/`applyDockExpanded` y tras montar la
+  // toolbar y los botones del header: antes de esto el pane aún estaba a media
+  // altura (preview en el mismo flujo flex y toolbar vacía) y el rect del svg
+  // medía 1022×343 en vez de 1022×616 → el zoom se calculaba contra un layout
+  // inestable (margen real 43px en vez de 24). El zoom/pan persistido ya no se
+  // restaura; Settings.zoom/panX/panY siguen guardándose — contrato de
+  // storage.ts intacto. (Sin fit en resize ni cambios de tab: solo "al abrir".)
+  canvas.fitToPage(24);
 
   // Expose for debugging / console.
   const vsDebug = {

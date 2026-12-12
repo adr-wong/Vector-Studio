@@ -90,6 +90,8 @@ const RESPONSIVE_CSS = `
   .vs-align-wrap { position: relative; display: flex; }
   .vs-popover { position: absolute; top: 100%; left: 0; margin-top: 4px; z-index: 40; min-width: 208px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--vs-surface); border: 1px solid var(--vs-border-strong); border-radius: var(--vs-radius); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18); }
   .vs-popover[hidden] { display: none; }
+  /* T-V5 (ticket 034): la hoja = página blanca con borde y sombra suave (DECISIÓN #5 = S1). */
+  .vs-page { stroke: var(--vs-border-strong); stroke-width: 1; filter: drop-shadow(0 1px 2px rgba(15,23,42,.10)); }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */
@@ -151,7 +153,7 @@ export function createLayoutShell(): LayoutShell {
   const body = document.createElement('div');
   body.style.cssText = `
     position: relative; display: flex; flex: 1; overflow: hidden;
-    gap: 12px; padding: 12px;
+    padding: 12px;
   `;
 
   // Main area: exactly one of canvas/preview pane is visible (app.ts toggles).
@@ -164,7 +166,7 @@ export function createLayoutShell(): LayoutShell {
   const canvasPane = document.createElement('div');
   canvasPane.id = 'vs-canvas-pane';
   canvasPane.style.cssText = `
-    flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; min-height: 0;
+    flex: 1 1 0; display: flex; flex-direction: column; min-height: 0;
   `;
   const toolbarContainer = document.createElement('div');
   toolbarContainer.id = 'vs-toolbar';
