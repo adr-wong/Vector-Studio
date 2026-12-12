@@ -104,3 +104,26 @@ orchestrator_output.txt  # log master que revisa otro agente — NO BORRAR
    localhost.
 3. `window.__vs` expone `{ graph, selection, canvas, preview, exporter,
    persistence, library, libraryStore, libraryPanel }` para depurar en consola.
+
+## 7. SKILLS INSTALADOS (solo este proyecto)
+
+Viven en `.agents/skills/` (nivel proyecto, no global; lock en
+`skills-lock.json`). **Cárgalos con la herramienta `skill` cuando la tarea
+coincida** — no los reinventes:
+
+| Skill | Cuándo usarlo |
+|---|---|
+| `mcp-builder` | Fase 6 (`src/mcp/`): diseño de tools/servidor MCP (Python FastMCP o Node/TS) |
+| `vitest` | Escribir/debujar tests `*.test.ts`: mocking, cobertura, filtros, fixtures |
+| `typescript-advanced-types` | Tipos complejos (generics, conditional/mapped types, utility types) — úsalo antes de recurrir a `any` o un cast |
+
+Gestión (sin `-g`: lo instalado aquí es del repo, no del usuario):
+
+```bash
+npx skills list       # skills del proyecto
+npx skills update     # actualizar a última versión
+npx skills remove <nombre>
+npx skills add <owner/repo@skill>   # añadir uno nuevo (proyecto)
+```
+
+Para buscar skills nuevas: `npx skills find <query>` (ver skill `find-skills`).
