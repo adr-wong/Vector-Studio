@@ -957,3 +957,118 @@ describe('serializeDocumentToSvg (Phase 4)', () => {
     expect(new SvgExporter(g).serialize({ includeReferenceImages: true })).toBe(withRefs);
   });
 });
+
+/* ------------------------------------------------------------------ */
+/* Phase 5 T1 — serializer options: includeAnimations + background      */
+/* ------------------------------------------------------------------ */
+
+describe('serializeDocumentToSvg (Phase 5 T1 options)', () => {
+  /** One animated rect + one animated text: both SMIL host forms. */
+  function buildAnimatedGraph(): DocumentGraph {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 200, height: 150, title: 'T1 Doc' });
+    const rect = g.addElement('rect', 'anim-rect');
+    g.setElementPosition(rect.id, 10, 10);
+    expect(
+      g.addAnimation(
+        rect.id,
+        opacityDraft({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' }),
+      ),
+    ).not.toBeNull();
+    const text = g.addElement('text', 'anim-text');
+    g.restyleElement(text.id, { content: 'Hi' });
+    expect(
+      g.addAnimation(
+        text.id,
+        opacityDraft({ durationMs: 500, delayMs: 100, repeat: 2, easing: 'ease' }),
+      ),
+    ).not.toBeNull();
+    return g;
+  }
+
+  it('includeAnimations: false omits every SMIL child (static base state)', () => {
+    const g = buildAnimatedGraph();
+    const svg = serializeDocumentToSvg(g.getDocument(), { includeAnimations: false });
+
+    expect(svg).not.toContain('<animate');
+    expect(svg).not.toContain('<animateTransform');
+    // Hosts revert to their animation-free byte form: self-closing rect with
+    // its base-state attributes and a single-closer text.
+    expect(elementLine(svg, 'anim-rect')).toMatch(/\/>$/);
+    expect(elementLine(svg, 'anim-rect')).toContain('opacity="1"');
+    const textLine = elementLine(svg, 'anim-text');
+    expect(textLine.endsWith('</text>')).toBe(true);
+    expect(svg.match(/<\/text>/g) ?? []).toHaveLength(1);
+    // Still well-formed XML.
+    expect(
+      new DOMParser().parseFromString(svg, 'image/svg+xml').getElementsByTagName('parsererror')
+        .length,
+    ).toBe(0);
+  });
+
+  it('includeAnimations: true (or omitted) keeps the SMIL children', () => {
+    const g = buildAnimatedGraph();
+    const doc = g.getDocument();
+    const omitted = serializeDocumentToSvg(doc);
+    const explicit = serializeDocumentToSvg(doc, { includeAnimations: true });
+
+    for (const svg of [omitted, explicit]) {
+      expect(svg).toContain('<animate attributeName="opacity"');
+      expect(svg).toContain('</rect>'); // animated host is non-self-closing
+      expect((svg.match(/<animate/g) ?? []).length).toBe(2); // rect + text fade
+    }
+    expect(explicit).toBe(omitted);
+  });
+
+  it("background: 'none' omits the background rect (alpha survives)", () => {
+    const g = buildAnimatedGraph();
+    const svg = serializeDocumentToSvg(g.getDocument(), { background: 'none' });
+
+    expect(svg).not.toContain('fill="#ffffff"');
+    expect(svg).not.toContain('<rect x="0" y="0"');
+    // Only the document's own rect element remains — no exporter background.
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(parsed.getElementsByTagName('parsererror').length).toBe(0);
+    expect(parsed.getElementsByTagName('rect').length).toBe(1);
+    // Document content is otherwise unchanged.
+    expect(svg).toContain('<title>T1 Doc</title>');
+    expect(svg).toContain('</svg>');
+  });
+
+  it("background: '#ff0000' paints the background rect with that fill", () => {
+    const g = buildAnimatedGraph();
+    const svg = serializeDocumentToSvg(g.getDocument(), { background: '#ff0000' });
+
+    expect(svg).toContain('<rect x="0" y="0" width="200" height="150" fill="#ff0000"/>');
+    expect(svg).not.toContain('fill="#ffffff"');
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(parsed.getElementsByTagName('parsererror').length).toBe(0);
+    expect(parsed.getElementsByTagName('rect').length).toBe(2); // background + element
+  });
+
+  it('raster static input {includeAnimations:false, background:none} is static and alpha-safe', () => {
+    const g = buildAnimatedGraph();
+    const svg = serializeDocumentToSvg(g.getDocument(), {
+      includeAnimations: false,
+      background: 'none',
+    });
+
+    expect(svg).not.toContain('<animate');
+    expect(svg).not.toContain('fill="#ffffff"');
+    expect(svg).not.toContain('<rect x="0" y="0"');
+    expect(svg).toContain('</svg>');
+  });
+
+  it('defaults are no-ops: explicit default options equal the no-options output byte-for-byte', () => {
+    const g = buildAnimatedGraph();
+    const baseline = serializeDocumentToSvg(g.getDocument());
+
+    expect(serializeDocumentToSvg(g.getDocument(), {})).toBe(baseline);
+    expect(
+      serializeDocumentToSvg(g.getDocument(), { includeAnimations: true, background: '#ffffff' }),
+    ).toBe(baseline);
+    expect(new SvgExporter(g).serialize()).toBe(baseline);
+    // The historical white background line stays part of the byte-locked default.
+    expect(baseline).toContain('<rect x="0" y="0" width="200" height="150" fill="#ffffff"/>');
+  });
+});

@@ -46,16 +46,27 @@ export interface ExportOptions {
  *
  * @param doc - Document to serialize (read-only; never mutated).
  * @param options - `includeReferenceImages` (default `false`: reference
- *   images are workspace tracing aids, excluded by default per spec) and
+ *   images are workspace tracing aids, excluded by default per spec),
  *   `viewBox` (default `0 0 ${doc.width} ${doc.height}`; `width`/`height`
- *   always stay `doc.width`/`doc.height`).
+ *   always stay `doc.width`/`doc.height`), plus the Phase 5 T1 options
+ *   `includeAnimations` and `background` below. Defaults reproduce the
+ *   historical output byte-for-byte.
  */
 export function serializeDocumentToSvg(
   doc: Document,
-  options: { includeReferenceImages?: boolean; viewBox?: string } = {},
+  options: {
+    includeReferenceImages?: boolean;
+    viewBox?: string;
+    /** Emit SMIL `<animate…>` children; `false` = static base state (default `true`). */
+    includeAnimations?: boolean;
+    /** Background rect fill; `'none'` omits the rect so alpha survives (default `'#ffffff'`). */
+    background?: string | 'none';
+  } = {},
 ): string {
   const includeRefs = options.includeReferenceImages ?? false;
   const viewBox = options.viewBox ?? `0 0 ${doc.width} ${doc.height}`;
+  const includeAnimations = options.includeAnimations ?? true;
+  const background = options.background ?? '#ffffff';
 
   const lines: string[] = [];
   lines.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -65,15 +76,20 @@ export function serializeDocumentToSvg(
   lines.push(`  <title>${escapeXml(doc.metadata.title ?? 'Untitled')}</title>`);
   lines.push(`  <desc>Exported by Vector Studio</desc>`);
 
-  // Background.
-  lines.push(`  <rect x="0" y="0" width="${doc.width}" height="${doc.height}" fill="#ffffff"/>`);
+  // Background. `'none'` omits the rect entirely (alpha-preserving raster
+  // exports); any other value becomes the rect's fill.
+  if (background !== 'none') {
+    lines.push(
+      `  <rect x="0" y="0" width="${doc.width}" height="${doc.height}" fill="${escapeAttr(background)}"/>`,
+    );
+  }
 
   // Elements in z-order (copy sorted ascending — same comparator semantics
   // as DocumentGraph.getElementsSortedByZ, which the pure function cannot reach).
   const sorted = [...doc.elements].sort((a, b) => a.zIndex - b.zIndex);
   for (const element of sorted) {
     if (!element.visible) continue;
-    lines.push(`    ${elementToSvgString(element)}`);
+    lines.push(`    ${elementToSvgString(element, includeAnimations)}`);
   }
 
   // Reference images (excluded by default per spec).
@@ -106,15 +122,19 @@ export class SvgExporter {
   download(options: ExportOptions = {}): string {
     const svg = this.serialize(options);
     const filename =
-      options.filename ||
-      `${slugify(this.graph.getDocument().metadata.title, 'document')}.svg`;
+      options.filename || `${slugify(this.graph.getDocument().metadata.title, 'document')}.svg`;
     downloadBlob(svg, filename, 'image/svg+xml');
     return svg;
   }
 }
 
-/** Convert one internal Element to an SVG markup string. */
-function elementToSvgString(element: Element): string {
+/**
+ * Convert one internal Element to an SVG markup string.
+ *
+ * @param includeAnimations - `false` skips the SMIL children, leaving the
+ *   element in its static base (animation-free) form.
+ */
+function elementToSvgString(element: Element, includeAnimations: boolean): string {
   const p = element.properties;
   // `line` is always fill-less (preview/canvas force fill:none too), and its
   // geometry branch already emits `fill="none"` — emitting it here as well
@@ -178,14 +198,17 @@ function elementToSvgString(element: Element): string {
       break;
   }
 
-  // SMIL animation children. Empty when nothing is emitted, so animation-free
-  // elements keep their original self-closing form byte-for-byte.
+  // SMIL animation children. Empty when nothing is emitted — or when
+  // `includeAnimations` is false — so those elements keep their original
+  // self-closing form byte-for-byte.
   // COMBINATION RULE (plan/phase-03-animations.md § "Combination rule"): the
   // map runs in `element.animations` list order, so transform animations
   // compose as base · A₁ · … · Aₙ (last entry applied first) — as in preview.
-  const animateChildren = (element.animations ?? [])
-    .map((animation) => animationToSvgString(animation, element))
-    .join('');
+  const animateChildren = includeAnimations
+    ? (element.animations ?? [])
+        .map((animation) => animationToSvgString(animation, element))
+        .join('')
+    : '';
 
   if (element.type === 'text') {
     if (animateChildren === '') {
