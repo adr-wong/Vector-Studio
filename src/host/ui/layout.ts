@@ -92,6 +92,18 @@ const RESPONSIVE_CSS = `
   .vs-popover[hidden] { display: none; }
   /* T-V5 (ticket 034): la hoja = página blanca con borde y sombra suave (DECISIÓN #5 = S1). */
   .vs-page { stroke: var(--vs-border-strong); stroke-width: 1; filter: drop-shadow(0 1px 2px rgba(15,23,42,.10)); }
+  /* T-V6 (ticket 035): el dock es el panel; pestañas texto+subrayado en AMBAS
+     barras (DECISIÓN #6 = A) y cabeceras de sección 11px mayúsculas. */
+  #vs-dock { background: var(--vs-surface); border-left: 1px solid var(--vs-border); }
+  .vs-tablist { display: flex; gap: 8px; align-items: center; }
+  .vs-tab { display: inline-flex; align-items: center; height: 28px; padding: 0 8px; border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--vs-muted); font: 500 13px system-ui, sans-serif; cursor: pointer; }
+  .vs-tab:hover { color: var(--vs-text); }
+  .vs-tab[aria-selected='true'] { color: var(--vs-text); font-weight: 600; border-bottom-color: var(--vs-accent); }
+  .vs-tab:focus-visible { outline: 2px solid var(--vs-accent); outline-offset: 1px; }
+  .vs-subtab { padding: 4px 8px; border: none; background: transparent; color: var(--vs-muted); font: 500 11px system-ui, sans-serif; cursor: pointer; }
+  .vs-subtab[aria-selected='true'] { color: var(--vs-accent); }
+  .vs-subtab:focus-visible { outline: 2px solid var(--vs-accent); outline-offset: 1px; }
+  .vs-section-title { margin: 0; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: var(--vs-muted); }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */

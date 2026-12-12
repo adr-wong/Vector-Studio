@@ -142,9 +142,6 @@ export class ReferencePanel {
       flex-direction: column;
       gap: 8px;
       padding: 12px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
       min-width: 200px;
     `;
 

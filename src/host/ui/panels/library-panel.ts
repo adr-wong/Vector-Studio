@@ -116,31 +116,22 @@ export class LibraryPanel {
       flex-direction: column;
       gap: 8px;
       padding: 12px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
       min-width: 200px;
     `;
-
-    const title = document.createElement('h3');
-    title.textContent = 'Library';
-    title.style.cssText = 'margin: 0 0 4px 0; font-size: 16px; color: #0f172a;';
-    this.root.appendChild(title);
 
     // Tab bar.
     const tabs = document.createElement('div');
     tabs.id = 'vs-lib-tabs';
     tabs.style.cssText = 'display: flex; gap: 6px;';
+    tabs.setAttribute('role', 'tablist');
     (Object.keys(TAB_KIND) as LibraryTab[]).forEach((tab) => {
       const button = document.createElement('button');
       button.type = 'button';
+      button.className = 'vs-subtab';
+      button.setAttribute('role', 'tab');
       button.dataset.tab = tab;
       button.textContent =
         tab === 'documents' ? 'Documents' : tab === 'shapes' ? 'Shapes' : 'Presets';
-      button.style.cssText =
-        'padding: 6px 10px; font-size: 12px; font-weight: 600; ' +
-        'border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; ' +
-        'color: #0f172a; cursor: pointer;';
       button.addEventListener('click', (event) => {
         event.preventDefault();
         this.activeTab = tab;
@@ -182,7 +173,7 @@ export class LibraryPanel {
       'display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #cbd5e1; padding-top: 8px;';
     const presetsHeading = document.createElement('h4');
     presetsHeading.textContent = 'Built-in presets';
-    presetsHeading.style.cssText = 'margin: 0; font-size: 13px; color: #0f172a;';
+    presetsHeading.className = 'vs-section-title';
     this.presetsSection.appendChild(presetsHeading);
     this.presetsGrid = document.createElement('div');
     this.presetsGrid.id = 'vs-lib-presets-grid';
@@ -260,10 +251,7 @@ export class LibraryPanel {
   /** Rebuild the dynamic sections (tab state and search value are kept). */
   private render(): void {
     for (const button of this.tabButtons) {
-      const active = button.dataset.tab === this.activeTab;
-      button.style.background = active ? '#2563eb' : '#ffffff';
-      button.style.color = active ? '#ffffff' : '#0f172a';
-      button.style.borderColor = active ? '#2563eb' : '#cbd5e1';
+      button.setAttribute('aria-selected', String(button.dataset.tab === this.activeTab));
     }
 
     this.actionRow.replaceChildren();

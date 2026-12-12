@@ -28,19 +28,14 @@ export interface TabBarOptions<T extends string> {
   label?: string;
 }
 
-const BUTTON_CSS = `
-  padding: 6px 12px; font-size: 13px; font-weight: 600;
-  border: 1px solid #cbd5e1; border-radius: 6px;
-  background: #ffffff; color: #0f172a; cursor: pointer;
-`;
-
 /**
  * Build a horizontal tab bar. The caller appends the returned element to its
  * container; clicking a tab highlights it and fires `onChange`.
  */
 export function createTabBar<T extends string>(options: TabBarOptions<T>): HTMLDivElement {
   const element = document.createElement('div');
-  element.style.cssText = 'display: flex; gap: 6px; align-items: center;';
+  element.className = 'vs-tablist';
+  element.setAttribute('role', 'tablist');
   if (options.label) {
     element.setAttribute('aria-label', options.label);
   }
@@ -52,17 +47,17 @@ export function createTabBar<T extends string>(options: TabBarOptions<T>): HTMLD
     current = id;
     for (const entry of entries) {
       const active = entry.id === id;
-      entry.button.style.background = active ? '#2563eb' : '#ffffff';
-      entry.button.style.color = active ? '#ffffff' : '#0f172a';
+      entry.button.setAttribute('aria-selected', String(active));
     }
   };
 
   for (const tab of options.tabs) {
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = 'vs-tab';
+    button.setAttribute('role', 'tab');
     button.dataset.tab = tab.id;
     button.textContent = tab.label;
-    button.style.cssText = BUTTON_CSS;
     button.addEventListener('click', () => {
       if (current === tab.id) return;
       applyActive(tab.id);

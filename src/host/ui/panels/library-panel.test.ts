@@ -120,9 +120,10 @@ describe('LibraryPanel', () => {
   /* 1. Initial render                                                  */
   /* ------------------------------------------------------------------ */
 
-  it('renders the shell: title, 3 tabs, search, save-doc action, empty state', () => {
+  it('renders the shell: 3 tabs, search, save-doc action, empty state', () => {
     expect(container.querySelector('#vs-lib-panel')).not.toBeNull();
-    expect(q('#vs-lib-panel h3').textContent).toBe('Library');
+    // T-V6: el dock es el panel; ya no se repite el título de la pestaña.
+    expect(container.querySelector('#vs-lib-panel h3')).toBeNull();
 
     const tabs = container.querySelectorAll('#vs-lib-tabs button');
     expect(tabs.length).toBe(3);

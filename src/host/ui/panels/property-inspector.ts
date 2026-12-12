@@ -62,9 +62,6 @@ export class PropertyInspector {
       flex-direction: column;
       gap: 10px;
       padding: 12px;
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
       min-width: 240px;
     `;
 
@@ -92,11 +89,6 @@ export class PropertyInspector {
   }
 
   private build(): void {
-    const title = document.createElement('h3');
-    title.textContent = 'Properties';
-    title.style.cssText = 'margin: 0 0 10px 0; font-size: 16px; color: #0f172a;';
-    this.root.appendChild(title);
-
     const empty = document.createElement('div');
     empty.textContent = 'Select an element to edit properties.';
     empty.id = 'vs-prop-empty';

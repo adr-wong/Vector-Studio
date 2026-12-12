@@ -134,7 +134,7 @@ export class AnimationEditor {
 
     const title = document.createElement('h4');
     title.textContent = 'Animaciones';
-    title.style.cssText = 'margin: 4px 0 0 0; font-size: 13px; color: #0f172a;';
+    title.className = 'vs-section-title';
     this.root.appendChild(title);
 
     this.list = document.createElement('div');
