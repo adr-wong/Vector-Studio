@@ -141,6 +141,42 @@ function svgFromDataUrl(dataUrl: string): string {
   return decodeURIComponent(dataUrl.slice(prefix.length));
 }
 
+/**
+ * Set a form-control value even when its `type` would sanitize non-conforming
+ * text away (`type=number` collapses 'Infinity'/'not-a-number' to ''), then
+ * fire `input` — the dialog mirrors/validates width and height on that event.
+ */
+function setRawValue(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  if (input.value !== value) {
+    Object.defineProperty(input, 'value', { configurable: true, get: () => value });
+  }
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Mock the whole raster pipeline (2D context, `toBlob`, `Image`): returns the
+ * fake ctx, the recorded draw order and the `toBlob` calls. Pass `null` as
+ * `toBlobResult` to simulate the browser answering with an empty blob.
+ */
+function mockRasterPipeline(
+  toBlobResult: Blob | null = new Blob(['raster'], { type: 'image/png' }),
+): {
+  ctx: CanvasRenderingContext2D;
+  order: string[];
+  toBlobCalls: Array<{ type?: string; quality?: number }>;
+} {
+  const { ctx, order } = makeFakeCtx();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+  const toBlobCalls: Array<{ type?: string; quality?: number }> = [];
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb, type, quality) => {
+    toBlobCalls.push({ type, quality });
+    cb(toBlobResult);
+  });
+  vi.stubGlobal('Image', FakeImage);
+  return { ctx, order, toBlobCalls };
+}
+
 describe('ExportDialog', () => {
   let graph: DocumentGraph;
   let container: HTMLDivElement;
@@ -264,8 +300,9 @@ describe('ExportDialog', () => {
       selectFormat('pdf');
       expect(pdfPanel.style.display).not.toBe('none');
       expect(rasterPanel.style.display).toBe('none');
-      expect(q('#vs-export-pdf-note').textContent).toContain('800');
-      expect(q('#vs-export-pdf-note').textContent).toContain('pt');
+      expect(q('#vs-export-pdf-note').textContent).toBe(
+        'Tamaño del documento: 800 × 600 pt (1 px = 1 pt). PDF vectorial, sin tamaño de papel fijo.',
+      );
     });
 
     it('defaults: escala 1x, aspecto ON, referencias OFF, fondo JPEG #ffffff, formato SVG', () => {
@@ -295,17 +332,37 @@ describe('ExportDialog', () => {
       expect(width.value).toBe('200');
     });
 
+    it('con la relación de aspecto OFF, escribir en un eje no toca el otro', () => {
+      graph.addElement('rect'); // documento 800×600
+      dialog.open(opener);
+
+      q<HTMLInputElement>('#vs-export-aspect-lock').click(); // OFF
+      const width = q<HTMLInputElement>('#vs-export-width');
+      const height = q<HTMLInputElement>('#vs-export-height');
+
+      width.value = '400';
+      width.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(height.value).toBe('');
+
+      height.value = '150';
+      height.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(width.value).toBe('400'); // sigue con el valor escrito a mano
+    });
+
     it('elegir escala limpia los tamaños explícitos y actualiza aria-pressed', () => {
       graph.addElement('rect');
       dialog.open(opener);
 
       const width = q<HTMLInputElement>('#vs-export-width');
+      const height = q<HTMLInputElement>('#vs-export-height');
       width.value = '400';
+      height.value = '150';
 
       q<HTMLButtonElement>('#vs-export-scale-3').click();
       expect(q('#vs-export-scale-3').getAttribute('aria-pressed')).toBe('true');
       expect(q('#vs-export-scale-1').getAttribute('aria-pressed')).toBe('false');
       expect(width.value).toBe('');
+      expect(height.value).toBe('');
     });
   });
 
@@ -340,7 +397,9 @@ describe('ExportDialog', () => {
 
       const confirm = q<HTMLButtonElement>('#vs-export-confirm');
       expect(confirm.disabled).toBe(true);
-      expect(q('#vs-export-error').textContent).toContain('vacío');
+      expect(q('#vs-export-error').textContent).toBe(
+        'El documento está vacío: no hay elementos que exportar.',
+      );
 
       confirm.click();
       expect(downloads).toHaveLength(0);
@@ -358,107 +417,115 @@ describe('ExportDialog', () => {
   });
 
   describe('matriz de errores (sin descargas)', () => {
-    it('WebP no soportado: mensaje y ninguna descarga', async () => {
-      graph.addElement('rect');
-      mountDialog(() => false); // sonda inyectable: navegador sin WebP
-      dialog.open(opener);
-      selectFormat('webp');
+    /** One row of the spec-09 error matrix that can run under jsdom. */
+    interface ErrorCase {
+      name: string;
+      format: TestFormat;
+      /** Exact Spanish message the dialog must show in `vs-export-error`. */
+      message: string;
+      /** Re-mount the dialog with an injected WebP probe (before `open`). */
+      webpProbe?: () => boolean;
+      /** Extra mocks before `open` (canvas 2D / toBlob / Image). */
+      prepare?: () => void;
+      /** Input tweaks after `open` + format selection. */
+      configure?: () => void;
+      /** The confirm button must already be disabled before clicking it. */
+      confirmDisabled?: boolean;
+    }
 
-      const message = await confirmExpectingError();
-      expect(message).toContain('WebP');
-    });
+    const errorCases: ErrorCase[] = [
+      {
+        name: 'WebP no soportado',
+        format: 'webp',
+        webpProbe: () => false, // sonda inyectable: navegador sin WebP
+        message: 'Este navegador no soporta el formato WebP; elige PNG o JPEG.',
+      },
+      {
+        name: 'dimensiones ≥ 16384',
+        format: 'png',
+        configure: () => setRawValue(q<HTMLInputElement>('#vs-export-width'), '20000'),
+        // aspecto ON → el alto espejo es 20000 · 600/800 = 15000.
+        message:
+          'Las dimensiones de salida 20000×15000 superan el límite del lienzo del navegador ' +
+          '(máx. 16383 px por lado).',
+      },
+      ...(['0', '-5', 'Infinity', 'not-a-number'] as const).map((value) => ({
+        name: `dimensiones explícitas inválidas (${value})`,
+        format: 'png' as const,
+        confirmDisabled: true, // la validación es en tiempo real
+        configure: () => setRawValue(q<HTMLInputElement>('#vs-export-width'), value),
+        message: 'Dimensiones de exportación inválidas: deben ser números finitos mayores que 0.',
+      })),
+      ...(
+        [
+          ['', 'El color de fondo de JPEG no puede estar vacío.'],
+          [
+            'not-a-color',
+            'El color de fondo de JPEG "not-a-color" no es válido: usa un valor como #ffffff.',
+          ],
+        ] as const
+      ).map(([value, message]) => ({
+        name: `fondo JPEG ${value === '' ? 'vacío' : 'mal formado'}`,
+        format: 'jpeg' as const,
+        configure: () => setRawValue(q<HTMLInputElement>('#vs-export-jpeg-bg'), value),
+        message,
+      })),
+      {
+        name: 'fallo al decodificar el SVG',
+        format: 'png',
+        // jsdom's Image has no decode() → RasterExportError('decode-failed').
+        prepare: () => {
+          vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeFakeCtx().ctx);
+        },
+        message: 'No se pudo decodificar el SVG para convertirlo en imagen.',
+      },
+      {
+        name: 'blob nulo del navegador',
+        format: 'png',
+        prepare: () => {
+          mockRasterPipeline(null);
+        },
+        message: 'No se pudo generar el archivo: el navegador devolvió un blob vacío.',
+      },
+    ];
 
-    it('dimensiones ≥ 16384: mensaje y ninguna descarga', async () => {
-      graph.addElement('rect');
-      dialog.open(opener);
-      selectFormat('png');
-      q<HTMLInputElement>('#vs-export-width').value = '20000'; // aspecto ON → 15000 de alto
-
-      const message = await confirmExpectingError();
-      expect(message).toContain('superan el límite');
-    });
-
-    it.each(['0', '-5'])(
-      'dimensiones explícitas inválidas (%s): mensaje, confirm deshabilitado y ninguna descarga',
-      async (value) => {
+    it.each(errorCases)(
+      '$name: mensaje exacto, confirm según la matriz y ninguna descarga',
+      async (row) => {
         graph.addElement('rect');
+        if (row.webpProbe) mountDialog(row.webpProbe);
+        row.prepare?.();
         dialog.open(opener);
-        selectFormat('png');
-        const width = q<HTMLInputElement>('#vs-export-width');
-        width.value = value;
-        width.dispatchEvent(new Event('input', { bubbles: true }));
+        selectFormat(row.format);
+        row.configure?.();
 
-        // La validación es en tiempo real: el confirm queda deshabilitado.
-        expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(true);
+        if (row.confirmDisabled) {
+          expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(true);
+        }
 
         const message = await confirmExpectingError();
-        expect(message).toContain('Dimensiones de exportación inválidas');
+        expect(message).toBe(row.message);
       },
     );
 
-    it.each(['Infinity', 'not-a-number'])(
-      'dimensiones no finitas (%s): mensaje, confirm deshabilitado y ninguna descarga',
-      async (value) => {
-        graph.addElement('rect');
-        dialog.open(opener);
-        selectFormat('png');
-        const width = q<HTMLInputElement>('#vs-export-width');
-        // `type=number` sanitiza el texto a '' → se lee el valor crudo a mano.
-        Object.defineProperty(width, 'value', { configurable: true, get: () => value });
-        width.dispatchEvent(new Event('input', { bubbles: true }));
-
-        expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(true);
-
-        const message = await confirmExpectingError();
-        expect(message).toContain('Dimensiones de exportación inválidas');
-      },
-    );
-
-    it('fondo JPEG vacío: mensaje y ninguna descarga', async () => {
+    it('las dimensiones inválidas solo bloquean raster: SVG/PDF siguen habilitados', () => {
       graph.addElement('rect');
       dialog.open(opener);
-      selectFormat('jpeg');
-      const bg = q<HTMLInputElement>('#vs-export-jpeg-bg');
-      Object.defineProperty(bg, 'value', { configurable: true, get: () => '' });
 
-      const message = await confirmExpectingError();
-      expect(message).toContain('fondo de JPEG');
-    });
+      setRawValue(q<HTMLInputElement>('#vs-export-width'), '0');
+      // SVG seleccionado: los inputs de tamaño están ocultos y no bloquean.
+      expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(false);
+      expect(q('#vs-export-error').style.display).toBe('none');
 
-    it('fondo JPEG mal formado: mensaje y ninguna descarga', async () => {
-      graph.addElement('rect');
-      dialog.open(opener);
-      selectFormat('jpeg');
-      const bg = q<HTMLInputElement>('#vs-export-jpeg-bg');
-      Object.defineProperty(bg, 'value', { configurable: true, get: () => 'not-a-color' });
+      selectFormat('png'); // raster: ahora sí lo invalida
+      expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(true);
+      expect(q('#vs-export-error').textContent).toBe(
+        'Dimensiones de exportación inválidas: deben ser números finitos mayores que 0.',
+      );
 
-      const message = await confirmExpectingError();
-      expect(message).toContain('no es válido');
-    });
-
-    it('fallo al decodificar el SVG: mensaje y ninguna descarga', async () => {
-      graph.addElement('rect');
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeFakeCtx().ctx);
-      dialog.open(opener);
-      selectFormat('png');
-
-      // jsdom's Image has no decode() → RasterExportError('decode-failed').
-      const message = await confirmExpectingError();
-      expect(message).toContain('decodificar');
-    });
-
-    it('blob nulo del navegador: mensaje y ninguna descarga', async () => {
-      graph.addElement('rect');
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(makeFakeCtx().ctx);
-      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
-        cb(null);
-      });
-      vi.stubGlobal('Image', FakeImage);
-      dialog.open(opener);
-      selectFormat('png');
-
-      const message = await confirmExpectingError();
-      expect(message).toContain('blob vacío');
+      selectFormat('pdf'); // vuelve a habilitarse y el mensaje se limpia
+      expect(q<HTMLButtonElement>('#vs-export-confirm').disabled).toBe(false);
+      expect(q('#vs-export-error').style.display).toBe('none');
     });
   });
 
@@ -484,7 +551,9 @@ describe('ExportDialog', () => {
       const confirm = q<HTMLButtonElement>('#vs-export-confirm');
       const refs = q<HTMLInputElement>('#vs-export-refs');
       expect(confirm.disabled).toBe(true); // OFF por defecto → sin nada exportable
-      expect(q('#vs-export-error').textContent).toContain('vacío');
+      expect(q('#vs-export-error').textContent).toBe(
+        'El documento está vacío: no hay elementos que exportar.',
+      );
 
       refs.click(); // ON → la referencia cuenta como exportable
       expect(confirm.disabled).toBe(false);
@@ -495,7 +564,9 @@ describe('ExportDialog', () => {
 
       refs.click(); // OFF otra vez → el documento vuelve a estar vacío
       expect(confirm.disabled).toBe(true);
-      expect(q('#vs-export-error').textContent).toContain('vacío');
+      expect(q('#vs-export-error').textContent).toBe(
+        'El documento está vacío: no hay elementos que exportar.',
+      );
     });
 
     it('SVG: la casilla incluye o excluye <image> en el archivo descargado', async () => {
@@ -523,12 +594,7 @@ describe('ExportDialog', () => {
     it('raster: la casilla llega al SVG estático (includeReferenceImages)', async () => {
       graph.addElement('rect');
       graph.addReferenceImage({ src: jpegDataUrl(16, 16), width: 80, height: 60 });
-      const { ctx } = makeFakeCtx();
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
-      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb, type) => {
-        cb(new Blob(['png'], { type: type ?? 'image/png' }));
-      });
-      vi.stubGlobal('Image', FakeImage);
+      mockRasterPipeline();
 
       dialog.open(opener);
       selectFormat('png');
@@ -591,14 +657,7 @@ describe('ExportDialog', () => {
 
     it('PNG: recorre el pipeline raster y descarga .png con la calidad del slider', async () => {
       graph.addElement('rect');
-      const { ctx, order } = makeFakeCtx();
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
-      const toBlobCalls: Array<{ type?: string; quality?: number }> = [];
-      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb, type, quality) => {
-        toBlobCalls.push({ type, quality });
-        cb(new Blob(['png'], { type: type ?? 'image/png' }));
-      });
-      vi.stubGlobal('Image', FakeImage);
+      const { order, toBlobCalls } = mockRasterPipeline();
 
       dialog.open(opener);
       selectFormat('png');
@@ -614,12 +673,8 @@ describe('ExportDialog', () => {
 
     it('JPEG: aplana el lienzo con el color configurado antes de dibujar', async () => {
       graph.addElement('rect');
-      const { ctx, order } = makeFakeCtx();
-      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
-      vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb, type) => {
-        cb(new Blob(['jpg'], { type: type ?? 'image/jpeg' }));
-      });
-      vi.stubGlobal('Image', FakeImage);
+      const { ctx, order, toBlobCalls } = mockRasterPipeline();
+      q<HTMLInputElement>('#vs-export-jpeg-bg').value = '#102030'; // color distinto del default
 
       dialog.open(opener);
       selectFormat('jpeg');
@@ -629,8 +684,9 @@ describe('ExportDialog', () => {
         expect(downloads).toHaveLength(1);
       });
       expect(downloads[0]).toBe('untitled.jpg');
-      expect(ctx.fillStyle).toBe('#ffffff');
+      expect(ctx.fillStyle).toBe('#102030');
       expect(order).toEqual(['fillRect', 'drawImage']);
+      expect(toBlobCalls).toEqual([{ type: 'image/jpeg', quality: 0.9 }]);
     });
 
     it('PDF: descarga .pdf con el serializador vectorial', async () => {

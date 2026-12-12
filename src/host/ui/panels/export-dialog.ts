@@ -66,27 +66,27 @@ export type ExportFormat = 'svg' | 'png' | 'webp' | 'jpeg' | 'pdf';
 const FORMATS: readonly ExportFormat[] = ['svg', 'png', 'webp', 'jpeg', 'pdf'];
 
 /** Selector labels: value = format key, text = UI label. */
-const FORMAT_LABELS: Readonly<Record<ExportFormat, string>> = {
+const FORMAT_LABELS = {
   svg: 'SVG',
   png: 'PNG',
   webp: 'WebP',
   jpeg: 'JPEG',
   pdf: 'PDF',
-};
+} as const satisfies Readonly<Record<ExportFormat, string>>;
 
 /** Raster MIME types per raster format key. */
-const RASTER_MIME: Readonly<Record<'png' | 'webp' | 'jpeg', string>> = {
+const RASTER_MIME = {
   png: 'image/png',
   webp: 'image/webp',
   jpeg: 'image/jpeg',
-};
+} as const satisfies Readonly<Record<'png' | 'webp' | 'jpeg', string>>;
 
 /** Download extensions per raster format key (JPEG ships as `.jpg`). */
-const RASTER_EXTENSION: Readonly<Record<'png' | 'webp' | 'jpeg', string>> = {
+const RASTER_EXTENSION = {
   png: 'png',
   webp: 'webp',
   jpeg: 'jpg',
-};
+} as const satisfies Readonly<Record<'png' | 'webp' | 'jpeg', string>>;
 
 /** Discrete scale factors offered by the dialog (spec 09: 1x–4x). */
 const SCALE_FACTORS: readonly RasterScale[] = [1, 2, 3, 4];
@@ -157,11 +157,11 @@ function downloadBinary(blob: Blob, filename: string): void {
 
 export interface ExportDialogOptions {
   /** Document source; read at export time, never mutated by the dialog. */
-  graph: DocumentGraph;
+  readonly graph: DocumentGraph;
   /** Mount point for the modal (default `document.body`). */
-  container?: HTMLElement;
+  readonly container?: HTMLElement;
   /** Injectable WebP feature probe so tests can simulate either browser. */
-  webpProbe?: WebPProbe;
+  readonly webpProbe?: WebPProbe;
 }
 
 const OVERLAY_STYLE = `

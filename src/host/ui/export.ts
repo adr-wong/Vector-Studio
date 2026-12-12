@@ -35,8 +35,10 @@ const EASING_KEY_SPLINES: Readonly<Record<AnimationEasing, string>> = {
 };
 
 export interface ExportOptions {
-  filename?: string;
-  includeReferenceImages?: boolean;
+  /** Read at export time, never mutated by the exporter. */
+  readonly filename?: string;
+  /** Read at export time, never mutated by the exporter. */
+  readonly includeReferenceImages?: boolean;
 }
 
 /**
@@ -55,12 +57,12 @@ export interface ExportOptions {
 export function serializeDocumentToSvg(
   doc: Document,
   options: {
-    includeReferenceImages?: boolean;
-    viewBox?: string;
+    readonly includeReferenceImages?: boolean;
+    readonly viewBox?: string;
     /** Emit SMIL `<animate…>` children; `false` = static base state (default `true`). */
-    includeAnimations?: boolean;
+    readonly includeAnimations?: boolean;
     /** Background rect fill; `'none'` omits the rect so alpha survives (default `'#ffffff'`). */
-    background?: string | 'none';
+    readonly background?: string | 'none';
   } = {},
 ): string {
   const includeRefs = options.includeReferenceImages ?? false;
@@ -196,6 +198,15 @@ function elementToSvgString(element: Element, includeAnimations: boolean): strin
       tag = 'g';
       geom = `transform="translate(${p.x ?? 0},${p.y ?? 0})"`;
       break;
+    default: {
+      // Exhaustiveness guard: `element.type` narrows to `never` only when
+      // every ElementType is handled above, so a new member fails to compile
+      // here instead of falling through to a geometry-less tag (`geom`/`tag`
+      // are pre-initialised, so the switch would otherwise fall through
+      // quietly). Unreachable today — defense in depth.
+      const exhaustive: never = element.type;
+      throw new Error(`elementToSvgString: unsupported element type "${String(exhaustive)}"`);
+    }
   }
 
   // SMIL animation children. Empty when nothing is emitted — or when

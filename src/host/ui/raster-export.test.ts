@@ -25,15 +25,23 @@ import type {
   RasterExportErrorCode,
 } from './raster-export.js';
 
-/** Assert `run` throws a RasterExportError with `code` and a non-empty message. */
-function expectRasterError(run: () => unknown, code: RasterExportErrorCode): RasterExportError {
+/** Assert `run` throws a RasterExportError with `code`; pin `message` exactly when given. */
+function expectRasterError(
+  run: () => unknown,
+  code: RasterExportErrorCode,
+  message?: string,
+): RasterExportError {
   try {
     run();
   } catch (err) {
     expect(err).toBeInstanceOf(RasterExportError);
     const error = err as RasterExportError;
     expect(error.code).toBe(code);
-    expect(error.message).not.toBe('');
+    if (message === undefined) {
+      expect(error.message).not.toBe('');
+    } else {
+      expect(error.message).toBe(message);
+    }
     return error;
   }
   throw new Error(`esperaba RasterExportError(${code}) pero no se lanzó nada`);
@@ -43,6 +51,7 @@ function expectRasterError(run: () => unknown, code: RasterExportErrorCode): Ras
 async function expectRasterErrorAsync(
   run: () => Promise<unknown>,
   code: RasterExportErrorCode,
+  message?: string,
 ): Promise<RasterExportError> {
   try {
     await run();
@@ -50,7 +59,11 @@ async function expectRasterErrorAsync(
     expect(err).toBeInstanceOf(RasterExportError);
     const error = err as RasterExportError;
     expect(error.code).toBe(code);
-    expect(error.message).not.toBe('');
+    if (message === undefined) {
+      expect(error.message).not.toBe('');
+    } else {
+      expect(error.message).toBe(message);
+    }
     return error;
   }
   throw new Error(`esperaba RasterExportError(${code}) pero no se rechazó nada`);
@@ -108,24 +121,34 @@ describe('resolveRasterDimensions', () => {
     expect(size).toEqual({ width: 400, height: 300, source: 'scale' });
   });
 
-  const invalidCases: Array<[string, Partial<RasterDimensionInput>]> = [
-    ['ancho 0', { width: 0 }],
-    ['alto 0', { height: 0 }],
-    ['ancho negativo', { width: -100 }],
-    ['alto negativo', { height: -50 }],
-    ['ancho NaN', { width: Number.NaN }],
-    ['alto Infinity', { height: Number.POSITIVE_INFINITY }],
-    ['ancho -Infinity', { width: Number.NEGATIVE_INFINITY }],
+  /** [label, input patch, expected width, expected height] of the invalid result. */
+  const invalidCases: Array<[string, Partial<RasterDimensionInput>, number, number]> = [
+    ['ancho 0', { width: 0 }, 0, 150],
+    ['alto 0', { height: 0 }, 200, 0],
+    ['ancho negativo', { width: -100 }, -100, 150],
+    ['alto negativo', { height: -50 }, 200, -50],
+    ['ancho NaN', { width: Number.NaN }, Number.NaN, 150],
+    ['alto Infinity', { height: Number.POSITIVE_INFINITY }, 200, Number.POSITIVE_INFINITY],
+    ['ancho -Infinity', { width: Number.NEGATIVE_INFINITY }, Number.NEGATIVE_INFINITY, 150],
   ];
 
-  it.each(invalidCases)('rechaza %s con invalid-dimension', (_label, partial) => {
-    expectRasterError(() => resolveRasterDimensions({ ...doc, ...partial }), 'invalid-dimension');
-  });
+  it.each(invalidCases)(
+    'rechaza %s con invalid-dimension y el mensaje exacto con sus dimensiones',
+    (_label, partial, width, height) => {
+      expectRasterError(
+        () => resolveRasterDimensions({ ...doc, ...partial }),
+        'invalid-dimension',
+        `Dimensiones de exportación inválidas: ${width}×${height}. ` +
+          'Deben ser números finitos mayores que 0.',
+      );
+    },
+  );
 
   it('rechaza dimensiones derivadas de un documento inválido', () => {
     expectRasterError(
       () => resolveRasterDimensions({ docWidth: 0, docHeight: 100 }),
       'invalid-dimension',
+      'Dimensiones de exportación inválidas: 0×100. Deben ser números finitos mayores que 0.',
     );
   });
 
@@ -135,20 +158,31 @@ describe('resolveRasterDimensions', () => {
     expect(size.height).toBe(16383);
   });
 
-  const tooLargeCases: Array<[string, Partial<RasterDimensionInput>]> = [
-    ['ancho 16384', { width: 16384 }],
-    ['alto 16384', { height: 16384 }],
-    ['20000×20000', { width: 20000, height: 20000 }],
+  /** [label, input patch, expected width, expected height] of the too-large result. */
+  const tooLargeCases: Array<[string, Partial<RasterDimensionInput>, number, number]> = [
+    ['ancho 16384', { width: 16384 }, 16384, 150],
+    ['alto 16384', { height: 16384 }, 200, 16384],
+    ['20000×20000', { width: 20000, height: 20000 }, 20000, 20000],
   ];
 
-  it.each(tooLargeCases)('rechaza %s con canvas-too-large', (_label, partial) => {
-    expectRasterError(() => resolveRasterDimensions({ ...doc, ...partial }), 'canvas-too-large');
-  });
+  it.each(tooLargeCases)(
+    'rechaza %s con canvas-too-large y el mensaje exacto con sus dimensiones',
+    (_label, partial, width, height) => {
+      expectRasterError(
+        () => resolveRasterDimensions({ ...doc, ...partial }),
+        'canvas-too-large',
+        `Las dimensiones de salida ${width}×${height} superan el límite del lienzo del navegador ` +
+          '(máx. 16383 px por lado).',
+      );
+    },
+  );
 
   it('aplica el guard también en el camino por escala', () => {
     expectRasterError(
       () => resolveRasterDimensions({ docWidth: 8192, docHeight: 8192, scale: 2 }),
       'canvas-too-large',
+      'Las dimensiones de salida 16384×16384 superan el límite del lienzo del navegador ' +
+        '(máx. 16383 px por lado).',
     );
   });
 });
@@ -161,10 +195,13 @@ describe('assertCanvasSize', () => {
     expectRasterError(() => assertCanvasSize(10, CANVAS_MAX_DIMENSION), 'canvas-too-large');
   });
 
-  it('el mensaje tipado menciona el límite', () => {
-    const error = expectRasterError(() => assertCanvasSize(16384, 10), 'canvas-too-large');
-    expect(error.message).toContain('16383');
-    expect(error.message).toContain('16384×10');
+  it('el mensaje tipado es exacto: dimensiones pedidas + límite 16383', () => {
+    expectRasterError(
+      () => assertCanvasSize(16384, 10),
+      'canvas-too-large',
+      'Las dimensiones de salida 16384×10 superan el límite del lienzo del navegador ' +
+        '(máx. 16383 px por lado).',
+    );
   });
 });
 
@@ -228,8 +265,28 @@ describe('supportsWebP / assertWebP', () => {
   });
 
   it('assertWebP lanza webp-unsupported cuando no hay soporte', () => {
-    const error = expectRasterError(() => assertWebP(() => false), 'webp-unsupported');
-    expect(error.message).toContain('WebP');
+    expectRasterError(
+      () => assertWebP(() => false),
+      'webp-unsupported',
+      'Este navegador no soporta el formato WebP; elige PNG o JPEG.',
+    );
+  });
+
+  it('assertWebP sin sonda usa la por defecto: si toDataURL lanza → webp-unsupported', () => {
+    expectRasterError(
+      () =>
+        withCanvasToDataURL(
+          () => {
+            throw new Error('not implemented');
+          },
+          () => {
+            assertWebP();
+            return true;
+          },
+        ),
+      'webp-unsupported',
+      'Este navegador no soporta el formato WebP; elige PNG o JPEG.',
+    );
   });
 });
 
@@ -240,18 +297,18 @@ describe('validateJpegBackground', () => {
     expect(validateJpegBackground('red')).toBe('red');
   });
 
-  it('rechaza vacío o solo espacios con invalid-jpeg-background', () => {
-    const empty = expectRasterError(() => validateJpegBackground(''), 'invalid-jpeg-background');
-    expect(empty.message).toContain('vacío');
-    expectRasterError(() => validateJpegBackground('   '), 'invalid-jpeg-background');
+  it('rechaza vacío o solo espacios con invalid-jpeg-background y mensaje exacto', () => {
+    const message = 'El color de fondo de JPEG no puede estar vacío.';
+    expectRasterError(() => validateJpegBackground(''), 'invalid-jpeg-background', message);
+    expectRasterError(() => validateJpegBackground('   '), 'invalid-jpeg-background', message);
   });
 });
 
 describe('buildSvgDataUrl', () => {
   const prefix = 'data:image/svg+xml;charset=utf-8,';
 
-  it('usa el prefijo data:image/svg+xml;charset=utf-8,', () => {
-    expect(buildSvgDataUrl('<svg/>').startsWith(prefix)).toBe(true);
+  it('usa exactamente el prefijo data:image/svg+xml;charset=utf-8, + el SVG codificado', () => {
+    expect(buildSvgDataUrl('<svg/>')).toBe(`${prefix}%3Csvg%2F%3E`);
   });
 
   it('codifica el SVG con encodeURIComponent (roundtrip sin crudos)', () => {
@@ -309,13 +366,13 @@ describe('canvasToBlob', () => {
     }
   });
 
-  it('rechaza blob-unavailable cuando el navegador devuelve null', async () => {
+  it('rechaza blob-unavailable cuando el navegador devuelve null (mensaje exacto)', async () => {
     const { canvas } = fakeCanvas(null);
-    const error = await expectRasterErrorAsync(
+    await expectRasterErrorAsync(
       () => canvasToBlob(canvas, 'image/png', 1),
       'blob-unavailable',
+      'No se pudo generar el archivo: el navegador devolvió un blob vacío.',
     );
-    expect(error.message).toContain('blob');
   });
 });
 
@@ -355,7 +412,7 @@ describe('renderSvgToCanvas', () => {
     expect(dh).toBe(300);
   });
 
-  it('rechaza decode-failed cuando decode() falla', async () => {
+  it('rechaza decode-failed cuando decode() falla (mensaje exacto)', async () => {
     class FailingImage {
       src = '';
       decode(): Promise<void> {
@@ -367,10 +424,11 @@ describe('renderSvgToCanvas', () => {
     await expectRasterErrorAsync(
       () => renderSvgToCanvas('data:image/svg+xml,x', 10, 10, noopCtx()),
       'decode-failed',
+      'No se pudo decodificar el SVG para convertirlo en imagen.',
     );
   });
 
-  it('rechaza decode-failed cuando decode() no existe', async () => {
+  it('rechaza decode-failed cuando decode() no existe (mismo mensaje exacto)', async () => {
     class NoDecodeImage {
       src = '';
     }
@@ -379,6 +437,7 @@ describe('renderSvgToCanvas', () => {
     await expectRasterErrorAsync(
       () => renderSvgToCanvas('data:image/svg+xml,x', 10, 10, noopCtx()),
       'decode-failed',
+      'No se pudo decodificar el SVG para convertirlo en imagen.',
     );
   });
 });

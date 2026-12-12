@@ -10,8 +10,9 @@
  * non-JPEG decode path runs through an injected decoder).
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serializeDocumentToPdf } from './pdf-export.js';
+import type { DecodedImage } from './pdf-export.js';
 import { arcToCenter } from '../../shared/geometry/path-data.js';
 import type {
   Document,
@@ -19,6 +20,10 @@ import type {
   ElementType,
   ReferenceImage,
 } from '../../shared/model.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /* ------------------------------------------------------------------ */
 /* Fixtures & helpers                                                  */
@@ -144,7 +149,7 @@ function parseXref(s: string): { start: number; entries: XrefEntry[] } {
 describe('serializeDocumentToPdf — file structure', () => {
   it('starts with %PDF- and carries trailer, startxref and %%EOF', async () => {
     const s = toLatin1(await serializeDocumentToPdf(makeDoc([])));
-    expect(s.startsWith('%PDF-')).toBe(true);
+    expect(s.startsWith('%PDF-1.4')).toBe(true);
     expect(s).toContain('trailer');
     expect(s).toContain('startxref');
     expect(s.trimEnd().endsWith('%%EOF')).toBe(true);
@@ -158,8 +163,9 @@ describe('serializeDocumentToPdf — file structure', () => {
     const s = toLatin1(await serializeDocumentToPdf(doc));
     const { start, entries } = parseXref(s);
     expect(s.slice(start, start + 4)).toBe('xref');
-    expect(entries[0].free).toBe(true);
-    expect(entries.length).toBeGreaterThanOrEqual(6);
+    // 5 objetos (Catalog/Pages/Page/Contents/Font) + la entrada libre 0 → 6.
+    expect(entries).toHaveLength(6);
+    expect(entries[0]).toEqual({ offset: 0, free: true });
     for (let i = 1; i < entries.length; i += 1) {
       const resolved = s.slice(entries[i].offset).startsWith(`${i} 0 obj`);
       expect(resolved).toBe(true);
@@ -246,6 +252,54 @@ describe('serializeDocumentToPdf — content stream', () => {
     expect(stream).toMatch(/(^|\s)h(\s|$)/m);
   });
 
+  it('un arco con rx=0 degrada a una línea recta hasta el endpoint (sin Béziers)', async () => {
+    const doc = makeDoc([['path', { d: 'M 50 50 A 0 20 0 0 1 130 50 Z', fill: '#4f46e5' }]]);
+    const stream = contentStream(toLatin1(await serializeDocumentToPdf(doc)));
+    expect(stream).toContain('130 50 l');
+    expect(stream).not.toMatch(/(^|\s)c(\s|$)/m);
+    expect(stream).toMatch(/(^|\s)h(\s|$)/m);
+  });
+
+  it('un arco con endpoint idéntico se omite: solo moveto + cierre (SVG F.6.5)', async () => {
+    const doc = makeDoc([['path', { d: 'M 50 50 A 40 20 0 0 1 50 50 Z', fill: '#4f46e5' }]]);
+    const stream = contentStream(toLatin1(await serializeDocumentToPdf(doc)));
+    expect(stream).toContain('50 50 m');
+    expect(stream).not.toMatch(/(^|\s)c(\s|$)/m); // sin Béziers
+    expect(stream).not.toMatch(/(^|\s)l(\s|$)/m); // sin línea degradada
+    expect(stream).toMatch(/(^|\s)h(\s|$)/m);
+  });
+
+  it('Q se emite como cúbica; T refleja el control cuadrático o cae al punto actual', async () => {
+    const doc = makeDoc([
+      [
+        'path',
+        { d: 'M 10 10 Q 20 0 30 10 T 50 10 L 60 20 T 80 20', fill: 'none', stroke: '#000000' },
+      ],
+    ]);
+    const stream = contentStream(toLatin1(await serializeDocumentToPdf(doc)));
+    expect(stream).toContain('16.6667 3.3333 23.3333 3.3333 30 10 c'); // Q → cúbica
+    expect(stream).toContain('36.6667 16.6667 43.3333 16.6667 50 10 c'); // T: 2·P − Q reflejado
+    expect(stream).toContain('60 20 66.6667 20 80 20 c'); // T sin previa: control = punto actual
+    expect(stream.match(/(^|\s)c(\s|$)/gm) ?? []).toHaveLength(3);
+  });
+
+  it('S refleja el último control cúbico o usa el punto actual sin cúbica previa', async () => {
+    const doc = makeDoc([
+      [
+        'path',
+        {
+          d: 'M 0 0 C 10 20 20 20 30 0 S 50 -20 60 0 L 70 10 S 80 10 90 10',
+          fill: 'none',
+          stroke: '#000000',
+        },
+      ],
+    ]);
+    const stream = contentStream(toLatin1(await serializeDocumentToPdf(doc)));
+    expect(stream).toContain('40 -20 50 -20 60 0 c'); // S: x1 = 2·P − C2 = (40, −20)
+    expect(stream).toContain('70 10 80 10 90 10 c'); // S sin cúbica: x1,y1 = punto actual
+    expect(stream.match(/(^|\s)c(\s|$)/gm) ?? []).toHaveLength(3); // C + 2×S
+  });
+
   it('emits ExtGState with /ca + /CA and uses gs for opacity < 1', async () => {
     const doc = makeDoc([
       ['rect', { x: 10, y: 10, width: 50, height: 50, fill: '#ff0000', opacity: 0.4 }],
@@ -283,6 +337,25 @@ describe('serializeDocumentToPdf — content stream', () => {
     );
     expect(withoutBg).not.toContain('0 0 400 300 re');
     expect(withoutBg).not.toContain('1 1 1 rg');
+  });
+
+  it('un elemento invisible no se emite en el content stream', async () => {
+    const doc = makeDoc([['rect', { x: 40, y: 50, width: 100, height: 60, fill: '#ff0000' }]]);
+    doc.elements[0].visible = false;
+    const stream = contentStream(toLatin1(await serializeDocumentToPdf(doc)));
+    expect(stream).not.toContain('40 50 100 60 re');
+    expect(stream).not.toContain('1 0 0 rg'); // ni su color de relleno
+    expect(stream).toContain('1 1 1 rg'); // el fondo de la página sigue
+  });
+
+  it('los elementos image no se emiten: solo las referencias generan /Subtype /Image', async () => {
+    const doc = makeDoc([
+      ['image', { x: 0, y: 0, width: 100, height: 100, src: 'data:image/png;base64,abc' }],
+      ['rect', { x: 1, y: 1, width: 5, height: 5, fill: '#000000' }],
+    ]);
+    const s = toLatin1(await serializeDocumentToPdf(doc, { includeReferenceImages: true }));
+    expect(s).not.toContain('/Subtype /Image'); // limitación documentada (checklist C)
+    expect(contentStream(s)).toContain('1 1 5 5 re'); // el rect sí se pinta
   });
 });
 
@@ -358,6 +431,90 @@ describe('serializeDocumentToPdf — reference images', () => {
     expect(s).toContain('/DeviceGray');
     expect(s).toContain('/Filter /FlateDecode');
   });
+
+  it('sin alfa transparente no hay SMask: una sola imagen XObject', async () => {
+    const doc = makeDoc([], [makeRef('data:image/png;base64,iVBORw0KGgo=')]);
+    const opaque: DecodedImage = {
+      width: 2,
+      height: 2,
+      rgb: new Uint8Array(12).fill(10),
+      alpha: new Uint8Array([255, 255, 255, 255]),
+    };
+    const withoutAlpha: DecodedImage = { width: 2, height: 2, rgb: new Uint8Array(12).fill(10) };
+    for (const image of [opaque, withoutAlpha]) {
+      const s = toLatin1(
+        await serializeDocumentToPdf(doc, {
+          includeReferenceImages: true,
+          imageDecoder: async () => image,
+        }),
+      );
+      expect(s.match(/\/Subtype \/Image/g) ?? []).toHaveLength(1);
+      expect(s).not.toContain('/SMask');
+      expect(s).toContain('/Filter /FlateDecode');
+    }
+  });
+
+  it('sin CompressionStream el píxel crudo va sin /Filter (fallback de compress)', async () => {
+    vi.stubGlobal('CompressionStream', undefined);
+    const doc = makeDoc([], [makeRef('data:image/png;base64,iVBORw0KGgo=')]);
+    const s = toLatin1(
+      await serializeDocumentToPdf(doc, {
+        includeReferenceImages: true,
+        imageDecoder: async () => ({
+          width: 2,
+          height: 2,
+          rgb: new Uint8Array(12).fill(10),
+          alpha: new Uint8Array([255, 128, 0, 255]),
+        }),
+      }),
+    );
+    expect(s.match(/\/Subtype \/Image/g) ?? []).toHaveLength(2); // color + SMask
+    expect(s).not.toContain('/Filter /FlateDecode'); // sin compresión: bytes crudos
+    expect(s).toContain('/DeviceRGB');
+    expect(s).toContain('/DeviceGray');
+    expect(s).toContain('/SMask');
+  });
+
+  it('una referencia invisible se omite y la numeración ImN continúa', async () => {
+    const doc = makeDoc(
+      [],
+      [
+        makeRef(jpegDataUrl(48, 32), { visible: false }),
+        makeRef(jpegDataUrl(24, 16), { id: 'ref-2' }),
+      ],
+    );
+    const s = toLatin1(await serializeDocumentToPdf(doc, { includeReferenceImages: true }));
+    expect(s.match(/\/Subtype \/Image/g) ?? []).toHaveLength(1);
+    expect(s).toContain('/Im1 Do'); // la visible ocupa la primera ranura
+    expect(s).toContain('/Width 24');
+    expect(s).not.toContain('/Width 48');
+  });
+
+  it('un JPEG sin marcador SOF legible cae al decoder inyectado (FlateDecode)', async () => {
+    const bare = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]); // SOI + EOI, sin SOF
+    let binary = '';
+    for (const byte of bare) binary += String.fromCharCode(byte);
+    const doc = makeDoc([], [makeRef(`data:image/jpeg;base64,${btoa(binary)}`)]);
+    const s = toLatin1(
+      await serializeDocumentToPdf(doc, {
+        includeReferenceImages: true,
+        imageDecoder: async () => ({ width: 1, height: 1, rgb: new Uint8Array([1, 2, 3]) }),
+      }),
+    );
+    expect(s).not.toContain('/Filter /DCTDecode');
+    expect(s).toContain('/Filter /FlateDecode');
+    expect(s).toContain('/Width 1');
+  });
+
+  it('un decoder que devuelve un raster vacío lanza un error (sin PDF a medias)', async () => {
+    const doc = makeDoc([], [makeRef('data:image/png;base64,iVBORw0KGgo=')]);
+    await expect(
+      serializeDocumentToPdf(doc, {
+        includeReferenceImages: true,
+        imageDecoder: async () => ({ width: 0, height: 0, rgb: new Uint8Array(0) }),
+      }),
+    ).rejects.toThrow('pdf-export: reference image "ref-1" decoded to an empty raster');
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -370,6 +527,8 @@ describe('arcToCenter — additive export from path-data', () => {
     expect(center).not.toBeNull();
     expect(center?.cx).toBeCloseTo(1, 6);
     expect(center?.cy).toBeCloseTo(0, 6);
+    expect(center?.startAngle).toBeCloseTo(Math.PI, 6);
+    expect(center?.endAngle).toBeCloseTo(2 * Math.PI, 6);
     expect(center?.sweep).toBeCloseTo(Math.PI, 6);
   });
 });

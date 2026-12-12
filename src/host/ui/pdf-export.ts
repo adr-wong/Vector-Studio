@@ -63,11 +63,11 @@ export type PdfImageDecoder = (dataUrl: string) => Promise<DecodedImage>;
 
 export interface PdfExportOptions {
   /** Embed visible reference images as XObjects (default `false`). */
-  includeReferenceImages?: boolean;
+  readonly includeReferenceImages?: boolean;
   /** Page background fill; `'none'` omits it (default `'#ffffff'`, as in the SVG serializer). */
-  background?: string | 'none';
+  readonly background?: string | 'none';
   /** Injectable decoder for non-JPEG references (browser canvas decode by default). */
-  imageDecoder?: PdfImageDecoder;
+  readonly imageDecoder?: PdfImageDecoder;
 }
 
 /* ------------------------------------------------------------------ */

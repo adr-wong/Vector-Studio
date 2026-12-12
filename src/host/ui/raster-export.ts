@@ -49,21 +49,21 @@ export const CANVAS_MAX_DIMENSION = 16384;
 
 export interface RasterDimensionInput {
   /** Document width in px (the serializer's coordinate space). */
-  docWidth: number;
+  readonly docWidth: number;
   /** Document height in px. */
-  docHeight: number;
+  readonly docHeight: number;
   /** Scale factor when no explicit size is given (default `1`). */
-  scale?: RasterScale;
+  readonly scale?: RasterScale;
   /** Explicit output width; overrides the scaled width. */
-  width?: number | null;
+  readonly width?: number | null;
   /** Explicit output height; overrides the scaled height. */
-  height?: number | null;
+  readonly height?: number | null;
   /**
    * Aspect lock: the edited axis drives the other one from the document's
    * aspect ratio (`height = width · docH/docW`, and vice versa). When both
    * are explicit, the width wins.
    */
-  aspectLock?: boolean;
+  readonly aspectLock?: boolean;
 }
 
 export interface RasterDimensions {
