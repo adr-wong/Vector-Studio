@@ -69,6 +69,19 @@ const RESPONSIVE_CSS = `
     /* Expanded: full-height overlay drawer on top of the main area. */
     #vs-dock:not(.vs-dock-collapsed) { bottom: 0; }
   }
+  /* T-V3 (ticket 032): variantes .vs-btn — verbatim del brief (plan/ui-visual-layer). */
+  .vs-btn { height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--vs-radius); background: transparent; color: var(--vs-text); font: 500 13px system-ui, sans-serif; cursor: pointer; }
+  .vs-btn:hover:not(:disabled) { background: #f1f5f9; }
+  .vs-btn:focus-visible { outline: 2px solid var(--vs-accent); outline-offset: 1px; }
+  .vs-btn:disabled { color: #94a3b8; cursor: not-allowed; }
+  .vs-btn--outline { border-color: var(--vs-border-strong); background: #fff; }
+  .vs-btn--primary { background: var(--vs-accent); color: #fff; }
+  .vs-btn--primary:hover:not(:disabled) { background: #1d4ed8; }
+  .vs-btn--danger:hover:not(:disabled) { background: #fef2f2; color: var(--vs-danger); }
+  header .vs-btn--outline { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); color: #fff; }
+  /* DECISIÓN #2 = Opción A (header coherente): danger legible sobre cabecera oscura. */
+  header .vs-btn--danger { color: rgba(255,255,255,.85); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }
+  header .vs-btn--danger:hover:not(:disabled) { background: rgba(220,38,38,.20); color: #fca5a5; }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */

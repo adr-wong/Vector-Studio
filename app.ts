@@ -12,7 +12,7 @@ import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
 import { LibraryPanel } from './src/host/ui/panels/library-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
-import { ExportDialog, EMPTY_DOCUMENT_MESSAGE } from './src/host/ui/panels/export-dialog.js';
+import { ExportDialog } from './src/host/ui/panels/export-dialog.js';
 import { LocalStorageAdapter } from './src/host/persistence/adapter.js';
 import { LibraryStore } from './src/host/persistence/library-store.js';
 import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
@@ -270,58 +270,25 @@ export function initApp(): void {
       : '⚠ Could not autosave (storage full) — export your work';
   });
 
-  // Export button in header.
-  const exportBtn = document.createElement('button');
-  exportBtn.type = 'button';
-  exportBtn.textContent = 'Export SVG';
-  exportBtn.style.cssText = `
-    padding: 6px 12px; font-size: 13px; border: 1px solid #334155;
-    border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer; margin-left: 10px;
-  `;
-  exportBtn.addEventListener('click', () => {
-    // Empty document → clear message and NO download (spec 09: "empty document
-    // → clear message instead of a corrupt file"). This direct button used to
-    // download a blank SVG unconditionally — the `Export…` dialog had the
-    // guard, the quick path did not (bug B2, Phase 5). Same rule as the
-    // dialog: visible elements count; reference images never export here, so
-    // they don't count either.
-    const currentDoc = graph.getDocument();
-    if (!currentDoc.elements.some((element) => element.visible)) {
-      status.textContent = EMPTY_DOCUMENT_MESSAGE;
-      return;
-    }
-    exporter.download({ filename: `${currentDoc.metadata.title}.svg` });
-    status.textContent = 'Exported SVG';
-    setTimeout(() => {
-      const doc = graph.getDocument();
-      const hist = graph.getHistory();
-      status.textContent = `Document: ${doc.metadata.title} · undo:${hist.undo} redo:${hist.redo}`;
-    }, 1500);
-  });
-
   // Export dialog button in header (Phase 5 T4): opens the multi-format export
-  // dialog. The direct `Export SVG` button above is kept as-is — quick-path
-  // decision recorded in src/host/ui/panels/export-dialog.ts (plan/phase-05).
+  // dialog. T-V3 (ticket 032) collapsed the header to a single `Export…`
+  // button — the former direct `Export SVG` quick-path button was removed
+  // (decision #1 = Rama A; empty-doc guard and default SVG format live in the
+  // dialog, see src/host/ui/panels/export-dialog.ts).
   const exportDialog = new ExportDialog({ graph });
   const exportDialogBtn = document.createElement('button');
   exportDialogBtn.type = 'button';
   exportDialogBtn.id = 'vs-export-dialog-btn';
   exportDialogBtn.textContent = 'Export…';
-  exportDialogBtn.style.cssText = `
-    padding: 6px 12px; font-size: 13px; border: 1px solid #334155;
-    border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer; margin-left: 10px;
-  `;
+  exportDialogBtn.className = 'vs-btn vs-btn--primary';
   exportDialogBtn.addEventListener('click', () => exportDialog.open(exportDialogBtn));
 
-  // Save to library button in header (before Export SVG).
+  // Save to library button in header (before Export…).
   const saveToLibraryBtn = document.createElement('button');
   saveToLibraryBtn.type = 'button';
   saveToLibraryBtn.id = 'vs-save-to-library';
   saveToLibraryBtn.textContent = 'Save to library';
-  saveToLibraryBtn.style.cssText = `
-    padding: 6px 12px; font-size: 13px; border: 1px solid #2563eb;
-    border-radius: 6px; background: #eff6ff; color: #0f172a; cursor: pointer; margin-left: 10px;
-  `;
+  saveToLibraryBtn.className = 'vs-btn vs-btn--outline';
   saveToLibraryBtn.addEventListener('click', () => {
     const name = window.prompt('Save to library as:', libraryService.defaultDocumentName());
     if (name === null) return;
@@ -335,17 +302,13 @@ export function initApp(): void {
       });
   });
   header.appendChild(saveToLibraryBtn);
-  header.appendChild(exportBtn);
   header.appendChild(exportDialogBtn);
 
   // Clear canvas button in header (destructive action).
   const clearBtn = document.createElement('button');
   clearBtn.type = 'button';
   clearBtn.textContent = 'Borrar todo';
-  clearBtn.style.cssText = `
-    padding: 6px 12px; font-size: 13px; border: 1px solid #ef4444;
-    border-radius: 6px; background: #fef2f2; color: #991b1b; cursor: pointer; margin-left: 10px;
-  `;
+  clearBtn.className = 'vs-btn vs-btn--danger';
   clearBtn.addEventListener('click', () => {
     const confirmed = window.confirm(
       '¿Borrar todos los elementos del canvas? Esta acción no se puede deshacer...',

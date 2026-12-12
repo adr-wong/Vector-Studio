@@ -466,10 +466,24 @@ async function buildTestDocument(
     g.restyleElement(txt.id, { x: 40, y: 300, content: 'Vector Studio F5', fill: '#0f172a' });
 
     const line = g.addElement('line', 'line-deco');
-    g.restyleElement(line.id, { x1: 440, y1: 60, x2: 600, y2: 130, stroke: '#0f172a', 'stroke-width': 3 });
+    g.restyleElement(line.id, {
+      x1: 440,
+      y1: 60,
+      x2: 600,
+      y2: 130,
+      stroke: '#0f172a',
+      'stroke-width': 3,
+    });
 
     const anim = g.addElement('rect', 'rect-anim');
-    g.restyleElement(anim.id, { x: 40, y: 360, width: 80, height: 60, fill: '#f59e0b', stroke: 'none' });
+    g.restyleElement(anim.id, {
+      x: 40,
+      y: 360,
+      width: 80,
+      height: 60,
+      fill: '#f59e0b',
+      stroke: 'none',
+    });
     g.addAnimation(anim.id, {
       type: 'translate',
       from: { x: 0, y: 0 },
@@ -682,14 +696,19 @@ async function recipePdf(page: Page, details: string[]): Promise<void> {
   const facts = analyzePdf(cap.bytes);
 
   expectTrue(facts.headerOk, 'PDF: no empieza por %PDF-');
-  expectTrue(facts.resolved === facts.totalObjects - 1,
+  expectTrue(
+    facts.resolved === facts.totalObjects - 1,
     `PDF: solo ${facts.resolved}/${facts.totalObjects - 1} offsets resuelven ` +
-      `(malos: ${facts.badOffsets.join(',') || 'n/d'})`);
+      `(malos: ${facts.badOffsets.join(',') || 'n/d'})`,
+  );
 
   const missing = REQUIRED_PDF_OPS.filter((op) => !facts.operators.has(op));
   expectTrue(missing.length === 0, `PDF: faltan operadores [${missing.join(', ')}]`);
 
-  expectTrue(facts.imageSubtypes === 0, `PDF: ${facts.imageSubtypes} × /Subtype /Image con refs OFF`);
+  expectTrue(
+    facts.imageSubtypes === 0,
+    `PDF: ${facts.imageSubtypes} × /Subtype /Image con refs OFF`,
+  );
   expectTrue(facts.hasHelvetica, 'PDF: falta /BaseFont /Helvetica');
   expectTrue(!facts.hasFontFile, 'PDF: contiene /FontFile (embedding no esperado)');
   expectTrue(
@@ -752,10 +771,10 @@ async function recipeAnimatedSvg(page: Page, details: string[]): Promise<void> {
     const delta = Math.abs(x2 - x1);
     expectTrue(delta > 5, `SVG: rect-anim no se movió en 450 ms (x ${x1} → ${x2})`);
 
+    details.push(`parsererror: null ✓ · raíz <svg> ✓ · ${animateNodes} nodos <animate…> ✓`);
     details.push(
-      `parsererror: null ✓ · raíz <svg> ✓ · ${animateNodes} nodos <animate…> ✓`,
+      `rect-anim x: ${x1} → ${x2} (${delta.toFixed(1)} px en 450 ms) ✓ (${cap.filename})`,
     );
-    details.push(`rect-anim x: ${x1} → ${x2} (${delta.toFixed(1)} px en 450 ms) ✓ (${cap.filename})`);
   } finally {
     await svgPage.close();
   }
@@ -854,9 +873,7 @@ async function recipeErrors(page: Page, details: string[]): Promise<void> {
   expectTrue(dlHuge === 0, `20000×20000: se emitieron ${dlHuge} eventos download`);
   const msgHuge = await waitForError(page, 'superan el límite');
   await shot(page, 'error-3-huge.png');
-  details.push(
-    `20000×20000 → "${msgHuge.slice(0, 55)}…" + 0 downloads ✓ (captura error-3)`,
-  );
+  details.push(`20000×20000 → "${msgHuge.slice(0, 55)}…" + 0 downloads ✓ (captura error-3)`);
 
   // (d) Fondo JPEG inválido → mensaje + cero descargas.
   // Nota: input[type=color] en Chromium sanea valores inválidos ('' →
@@ -881,23 +898,24 @@ async function recipeErrors(page: Page, details: string[]): Promise<void> {
 async function recipeRegression(page: Page, details: string[]): Promise<void> {
   await closeDialog(page);
 
-  // Guard del botón directo "Export SVG" con documento VACÍO (bug B2): mensaje
-  // claro en el status + cero descargas. El documento con contenido de abajo
-  // debe seguir descargando exactamente igual.
+  // Guard del diálogo con documento VACÍO (bug B2; T-V3 decisión #1 = Rama A):
+  // el header ya no tiene "Export SVG", solo "Export…" que abre el diálogo,
+  // donde el guard vive → mensaje claro en #vs-export-error + cero descargas.
+  // El documento con contenido de abajo debe seguir descargando exactamente igual.
   await page.evaluate(() => {
     (window as unknown as { __vs: VsDebug }).__vs.graph.clearDocument();
   });
-  const dlEmptyHeader = await countDownloadsDuring(page, () =>
-    page.getByRole('button', { name: 'Export SVG', exact: true }).click(),
-  );
+  const dlEmptyHeader = await countDownloadsDuring(page, async () => {
+    await page.click('#vs-export-dialog-btn');
+    await page.waitForSelector('#vs-export-dialog', { state: 'visible', timeout: 10000 });
+  });
   expectTrue(dlEmptyHeader === 0, `header vacío: se emitieron ${dlEmptyHeader} eventos download`);
-  const statusEmpty = ((await page.textContent('#vs-status')) ?? '').trim();
-  expectTrue(
-    statusEmpty.includes('documento está vacío'),
-    `header vacío: status "${statusEmpty}" sin el mensaje de documento vacío`,
-  );
+  const errEmpty = await waitForError(page, 'documento está vacío');
   await shot(page, 'error-5-header-empty.png');
-  details.push('header "Export SVG" vacío → mensaje "documento está vacío" + 0 downloads ✓');
+  details.push(
+    `header "Export…" (diálogo) vacío → "${errEmpty.slice(0, 55)}…" en #vs-export-error + 0 downloads ✓`,
+  );
+  await closeDialog(page);
 
   const built = await buildTestDocument(page);
   expectTrue(
@@ -909,24 +927,30 @@ async function recipeRegression(page: Page, details: string[]): Promise<void> {
   );
   details.push(`documento reconstruido: ${built.width}×${built.height}, ${built.elements}+1 ref ✓`);
 
+  await openDialog(page);
   const [dl] = await Promise.all([
     page.waitForEvent('download', { timeout: 20000 }),
-    page.getByRole('button', { name: 'Export SVG', exact: true }).click(),
+    page.click('#vs-export-confirm'),
   ]);
   const tmpPath = await dl.path();
   const bytes = readFileSync(tmpPath);
   writeFileSync(join(OUT_DIR, 'header-export.svg'), bytes);
   const text = bytes.toString('utf8');
-  expectTrue(dl.suggestedFilename().endsWith('.svg'), `header: filename "${dl.suggestedFilename()}"`);
+  expectTrue(
+    dl.suggestedFilename().endsWith('.svg'),
+    `header: filename "${dl.suggestedFilename()}"`,
+  );
   expectTrue(text.includes('<svg'), 'header: el archivo no contiene <svg');
-  details.push(`botón header "Export SVG" → ${dl.suggestedFilename()} (${bytes.length} B) ✓`);
+  details.push(`header "Export…" (diálogo) → ${dl.suggestedFilename()} (${bytes.length} B) ✓`);
 
   const missing = await page.evaluate(
     (ids) => ids.filter((id) => document.getElementById(id) === null),
     [...PREEXISTING_IDS],
   );
   expectTrue(missing.length === 0, `ids vs-* ausentes: ${missing.join(', ')}`);
-  details.push(`${PREEXISTING_IDS.length}/${PREEXISTING_IDS.length} ids vs-* preexistentes presentes ✓`);
+  details.push(
+    `${PREEXISTING_IDS.length}/${PREEXISTING_IDS.length} ids vs-* preexistentes presentes ✓`,
+  );
 }
 
 async function recipeAudits(_page: Page, details: string[]): Promise<void> {
@@ -1035,9 +1059,7 @@ async function main(): Promise<void> {
     await runRecipe('JPEG — aplanao con fondo', (d) => recipeJpeg(page, d));
     await runRecipe('WebP — magic bytes y calidad', (d) => recipeWebp(page, d));
     await runRecipe('PDF — estructura vectorial', (d) => recipePdf(page, d));
-    await runRecipe('SVG animado — well-formed y reproducción', (d) =>
-      recipeAnimatedSvg(page, d),
-    );
+    await runRecipe('SVG animado — well-formed y reproducción', (d) => recipeAnimatedSvg(page, d));
     await runRecipe('Referencias — OFF/ON', (d) => recipeReferences(page, d));
     await runRecipe('Errores — mensaje sin descarga', (d) => recipeErrors(page, d));
     await runRecipe('Regresión — botón header e ids', (d) => recipeRegression(page, d));
@@ -1078,6 +1100,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  console.error('ERROR FATAL:', err instanceof Error ? err.stack ?? err.message : err);
+  console.error('ERROR FATAL:', err instanceof Error ? (err.stack ?? err.message) : err);
   process.exitCode = 1;
 });

@@ -3,12 +3,13 @@
  * all five formats (SVG / PNG / WebP / JPEG / PDF) with per-format settings.
  *
  * **Quick-path decision** (plan/phase-05-work-breakdown.md § "Export dialog",
- * recorded here at T4): RECOMMENDED option — the existing direct
- * `Export SVG` button in app.ts stays exactly as it is (one-click SVG
- * download, zero behavior change) and a NEW `Export…` button opens this
- * dialog. Nothing existing is removed or re-labelled. The fallback (a single
- * button opening the dialog) remains available if the UI redesign collapses
- * the header to one `Export` (plan/ui-redesign.md:96).
+ * recorded here at T4; superseded by T-V3 / ticket 032, decision #1 = Rama A,
+ * 2026-12-12): the header now has a SINGLE `Export…` button that opens this
+ * dialog — the former direct `Export SVG` button was removed when the header
+ * was collapsed. The fallback (one button opening the dialog) is no longer
+ * pending: it is the current UI. The dialog carries the empty-document guard
+ * (`refreshValidity` → confirm disabled + message in `vs-export-error`) and
+ * SVG is the default format (`vs-export-format-svg` comes `checked`).
  *
  * Rules honored here:
  *
@@ -96,8 +97,10 @@ const DEFAULT_QUALITY = '0.9';
 
 /**
  * Message shown (with the confirm button disabled) for an empty document.
- * Exported because the direct header `Export SVG` button (app.ts) shows the
- * same text when its own empty-document guard trips — one source of truth.
+ * The header (app.ts) no longer has a direct `Export SVG` button — it has a
+ * single `Export…` button that opens this dialog — so the message is shown
+ * here, in `#vs-export-error`, whenever the dialog's empty-document guard
+ * trips.
  */
 export const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío: no hay elementos que exportar.';
 
