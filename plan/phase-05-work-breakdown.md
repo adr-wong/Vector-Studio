@@ -1,7 +1,7 @@
 # Phase 5 — Export Formats: Work Breakdown
 
 **Maps to:** Phase 5 work items · spec 09
-**Status:** ready for execution (blocked: Phase 4 human acceptance + [if approved] UI redesign T1–T6)
+**Status:** executed (2026-12-11) — T1–T7 done, T8 (human acceptance) pending
 **Prepared:** 2026-12-09
 
 Companion: [phase-05-verification.md](phase-05-verification.md) (verification recipes, function matrix, evidence recording). Scope/exit contract: [phase-05-export-formats.md](phase-05-export-formats.md). Spec: [09 — Export Formats](../specs/09-export-formats.md).

@@ -1,7 +1,7 @@
 # Phase 5 — Export Formats: Verification Plan
 
 **Maps to:** Phase 5 · spec 09 · companion of [phase-05-work-breakdown.md](phase-05-work-breakdown.md)
-**Status:** ready for execution (blocked: Phase 4 human acceptance + [if approved] UI redesign T1–T6)
+**Status:** executed (2026-12-11) — T1–T7 done, T8 (human acceptance) pending
 **Prepared:** 2026-12-09
 
 Scope/tasks: [phase-05-work-breakdown.md](phase-05-work-breakdown.md). Contract: [spec 09](../specs/09-export-formats.md).

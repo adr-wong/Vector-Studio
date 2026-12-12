@@ -33,9 +33,9 @@ Let the user export the current document as SVG (with animations), as raster ima
 
 ## Progress markers
 
-- [ ] SVG export includes animations and plays in an external browser.
-- [ ] PNG, WebP, JPEG exports match the preview at requested dimensions.
-- [ ] JPEG transparency flattening behaves as specified.
-- [ ] Vector PDF exports print without pixelation (paths verified as vectors).
-- [ ] Reference images excluded by default across all formats.
-- [ ] Empty/invalid export states show clear errors.
+- [x] SVG export includes animations and plays in an external browser.
+- [x] PNG, WebP, JPEG exports match the preview at requested dimensions.
+- [x] JPEG transparency flattening behaves as specified.
+- [ ] Vector PDF exports print without pixelation (paths verified as vectors) — structural verification done automatically (6/6 xref offsets resolve, vector stroke operators, zero images with refs OFF); the print judgment is human (T8, checklist `pendiente-pruebas/07-fase5-export.md`, case A5).
+- [x] Reference images excluded by default across all formats.
+- [x] Empty/invalid export states show clear errors.

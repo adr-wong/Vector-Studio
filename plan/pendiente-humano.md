@@ -4,7 +4,7 @@
 El orquestador lee `plan/*.md` al inicio de cada sesión → este archivo se revisa
 automáticamente. **No marcar nada de aquí sin el humano presente.**
 
-**Última actualización:** 2026-12-11 (sesión Fase 4.6)
+**Última actualización:** 2026-12-11 (sesión Fase 5)
 
 **Acuerdo operativo 2026-12-11:** el humano está ausente; las pruebas de
 Playwright (smoke Chromium) ejecutadas por el orquestador se dan por
@@ -59,3 +59,25 @@ Pruebas/acciones que el humano debe ejecutar al volver, en este orden:
 - **Fase 5 no está bloqueada** por la Fase 4.6 (su propio plan lo dice:
   "does NOT block Phase 5"); su entry criteria es "Phase 4 accepted",
   que ya se cumplió.
+
+## 4. Fase 5 (implementada, gates verdes — falta aceptación)
+
+**Fecha:** 2026-12-11 — T1–T7 completos (commits `3b1d3f4`, `9c068b3`,
+`4b3caff`, `52e4a43`, `b4c75e5`), gates en verde (695 tests / 25 archivos,
+`tsc` 0, lint 0/0, `package.json` intacto) y validación Chromium **9/9
+recetas PASS**. Queda SOLO la aceptación humana:
+
+- [ ] Ejecutar el checklist `pendiente-pruebas/07-fase5-export.md`
+      (casos A1–A6 y B1–B2), **empezando por A5** (impresión del PDF =
+      marker humano de spec 09).
+- [ ] Si A5 pasa: tick del marker
+      `Vector PDF exports print without pixelation (paths verified as vectors)`
+      en `specs/09-export-formats.md`.
+- [ ] Si todo pasa: exit criterion humano `[x]` en
+      `plan/phase-05-export-formats.md` y fila **M5 → `done`** en
+      `specs/07-milestones.md`.
+
+Evidencia automática revisable: sección `## Verification evidence` de
+[phase-05-export-formats.md](phase-05-export-formats.md) + `/tmp/opencode/fase5/`
+(`report.md` + 21 archivos). Las secciones 1–3 de arriba siguen pendientes
+tal cual.
