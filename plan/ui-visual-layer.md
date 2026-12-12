@@ -1,6 +1,6 @@
 # UI Visual Layer — tokens, jerarquía y chrome
 
-· Maps to: ticket 001 (expansión) · Status: planned · Date: 2026-12-12 · Fuente: revisión
+· Maps to: ticket 001 (expansión) · Status: done (pending human acceptance) — T-V1..T-V8 implemented 2026-12-12 · Date: 2026-12-12 · Fuente: revisión
 externa de modelo independiente sobre dump + screenshots.
 
 ## Diagnóstico
@@ -178,3 +178,56 @@ color y exporta el resultado"** → encuentra el botón de exportar sin dudar y 
 | 035 | T-V6 | Dock como panel propio: pestañas texto con subrayado y sin tarjeta tintada |
 | 036 | T-V7 | Tarjetas de librería: una acción visible y el resto en menú ⋯ |
 | 037 | T-V8 | Disciplina de color: acento reservado a activo/selección |
+
+## Verification evidence (2026-12-12)
+
+### Commits (`git log --oneline 0adfbaa^..57e803b`)
+
+```
+57e803b feat(ui): paleta de formas y seleccion unificadas al acento (037)
+264d71e feat(ui): tarjetas de libreria con menu de puntos (036)
+47a6a51 feat(ui): dock como panel con pestanas underline (035)
+aa02d15 feat(ui): hoja con sombra, canvas a sangre y fit de pagina (034)
+b50f778 feat(ui): toolbar de una fila con iconos y popover Align (033)
+f0a2f9c feat(ui): variantes de boton y jerarquia del header (032)
+4070688 feat(ui): tokens vs-* y tipografia base de botones (031)
+0adfbaa fix(ui): body margin 0 - header a sangre sin scroll vertical (030)
+```
+
+### Gates finales
+
+`tsc --noEmit` 0 · ESLint 0 errores / 0 avisos · vitest 720/720 · Prettier OK · working tree limpio.
+
+### Checks por tarea
+
+- **T-V1 / 030** (`0adfbaa`): `body{margin:0}` — header a sangre, sin scroll vertical.
+- **T-V2 / 031** (`4070688`): 13 tokens `:root` `--vs-*` + botones peso 500 13px.
+- **T-V3 / 032** (`f0a2f9c`): variantes `.vs-btn` — header con 1 primario (Export… → diálogo),
+  outline, danger hover rojo; botón directo "Export SVG" eliminado (consolidado en "Export…");
+  `recipeRegression` adaptado; **21/21 checks**.
+- **T-V4 / 033** (`b50f778`): toolbar 1 fila (37px) con iconos Lucide + `sr-only` + `title`,
+  divisores verticales, `Align ▾` como popover flotante (fix overflow-x); **20+ checks**.
+- **T-V5 / 034** (`aa02d15`): hoja con fondo `canvas-bg`, `.vs-page` sombra S1, radio 0,
+  `fitToPage(24)` al final del arranque → margen 24.00 exacto en 1366 y 1280.
+- **T-V6 / 035** (`47a6a51`): dock panel puro; tabs `role=tab` + `aria-selected` subrayado 2px
+  en ambas barras, sin títulos repetidos, section titles 11px; **46/46 checks**.
+- **T-V7 / 036** (`264d71e`): tarjetas con Insert + menú ⋯ (Delete último en rojo), footer
+  ghost, 1 línea de acciones a 1280; **25/25 checks**; incluye la remediación CSS `.vs-menu*`
+  que T-V3 omitió (nota en el ticket, ver abajo).
+- **T-V8 / 037** (`57e803b`): formas/presets/selección → `#2563eb`/`#60a5fa`,
+  **RATIFICADA por humano (8B)**; **13/13 checks**.
+
+### Dependencia T-V3 → T-V7 (resuelta)
+
+Nota verbatim de ticket 036 (`notas`):
+
+> Dependencia incumplida: el CSS .vs-menu* (spec T-V3 Paso 3.3) no se
+> anadio en f0a2f9c por quedar bajo la rama no elegida; se aplico como
+> remediacion verbatim durante T-V7, autorizada por el orquestador.
+
+### Ratificación
+
+**8B** — el humano ratificó el cambio de color de formas/presets/selección a
+`#2563eb`/`#60a5fa` (T-V8 / ticket 037).
+
+Pendiente: aceptación humana vía checklist `pendiente-pruebas/08-capa-visual.md`.
