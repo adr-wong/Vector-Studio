@@ -48,6 +48,13 @@ y ahorre tooling. Es regenerable; los `*_dump.txt` viejos se borran sin miedo.
 commit por cambio lógico (los refactors de comportamiento preservado, uno por
 commit).
 
+**Procesos / entorno limpio:** si encuentras un dev server (`vite`) u otro
+proceso tuyo-orfanado de una sesión anterior —p. ej. en 5173 o 5174— tienes
+**permiso para cerrarlo** (`pkill -f "vite --port <puerto>"` o
+`pkill -f vite`). Si tú levantas un proceso para pruebas, **ciérralo al
+terminar**: nunca dejes servidores colgados; el entorno se entrega limpio y
+ordenado.
+
 ## 4. ESTRUCTURA
 
 ```
