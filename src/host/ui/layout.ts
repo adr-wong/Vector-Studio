@@ -104,6 +104,17 @@ const RESPONSIVE_CSS = `
   .vs-subtab[aria-selected='true'] { color: var(--vs-accent); }
   .vs-subtab:focus-visible { outline: 2px solid var(--vs-accent); outline-offset: 1px; }
   .vs-section-title { margin: 0; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: var(--vs-muted); }
+  /* T-V3 Paso 3.3 (ticket 032): CSS del menú ⋯ — verbatim de la spec
+     (plan/ui-visual-tasks-spec.md, L194–199). Olvido de ejecución de T-V3,
+     remediado junto a T-V7. */
+  .vs-menu { position: absolute; z-index: 40; min-width: 160px; padding: 4px; display: flex; flex-direction: column; background: var(--vs-surface); border: 1px solid var(--vs-border-strong); border-radius: var(--vs-radius); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18); }
+  .vs-menu[hidden] { display: none; }
+  .vs-menu-item { padding: 6px 8px; border: none; background: transparent; color: var(--vs-text); font: 500 13px system-ui, sans-serif; text-align: left; cursor: pointer; border-radius: var(--vs-radius); }
+  .vs-menu-item:hover { background: #f1f5f9; }
+  .vs-menu-item--danger { color: var(--vs-danger); }
+  .vs-menu-item--danger:hover { background: #fef2f2; }
+  /* T-V7 (ticket 036) Paso 4: trigger ⋯ cuadrado y centrado. */
+  .vs-menu-trigger { width: 28px; height: 28px; padding: 0; justify-content: center; }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */

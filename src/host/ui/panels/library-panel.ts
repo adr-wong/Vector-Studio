@@ -43,6 +43,13 @@ const ACTIONS: Readonly<Record<LibraryItemKind, readonly ItemAction[]>> = {
   'animation-preset': ['apply', 'rename', 'duplicate', 'export', 'delete'],
 };
 
+/** Acción visible en la tarjeta; el resto va al menú ⋯ (T-V7). */
+const VISIBLE_ACTION: Readonly<Record<LibraryItemKind, ItemAction>> = {
+  document: 'insert', // DECISIÓN #7 = A: 'insert'
+  shape: 'insert',
+  'animation-preset': 'apply',
+};
+
 const ACTION_LABELS: Readonly<Record<ItemAction, string>> = {
   open: 'Open',
   insert: 'Insert',
@@ -59,16 +66,6 @@ const EMPTY_TEXT: Readonly<Record<LibraryTab, string>> = {
   shapes: 'No saved shapes yet. Select elements and save them as a shape.',
   presets: 'No animation presets yet. Select an animated element and save a preset.',
 };
-
-/** Button chrome shared by every small panel button. */
-const SMALL_BTN =
-  'padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; ' +
-  'border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer;';
-
-/** Destructive button chrome (mirrors app.ts's "Borrar todo"). */
-const DANGER_BTN =
-  'padding: 4px 8px; font-size: 12px; border: 1px solid #fecaca; ' +
-  'border-radius: 6px; background: #fef2f2; color: #991b1b; cursor: pointer;';
 
 /** Read a file into text via FileReader (async in jsdom as in browsers). */
 function readFileAsText(file: File): Promise<string> {
@@ -195,18 +192,18 @@ export class LibraryPanel {
     importBtn.type = 'button';
     importBtn.id = 'vs-lib-import';
     importBtn.textContent = 'Import…';
-    importBtn.style.cssText = SMALL_BTN;
+    importBtn.className = 'vs-btn';
     const exportAllBtn = document.createElement('button');
     exportAllBtn.type = 'button';
     exportAllBtn.id = 'vs-lib-export-all';
     exportAllBtn.textContent = 'Export library';
-    exportAllBtn.style.cssText = SMALL_BTN;
+    exportAllBtn.className = 'vs-btn';
     const exportSelectedBtn = document.createElement('button');
     exportSelectedBtn.type = 'button';
     exportSelectedBtn.id = 'vs-lib-export-selected';
     exportSelectedBtn.textContent = 'Export selected (0)';
     exportSelectedBtn.disabled = true;
-    exportSelectedBtn.style.cssText = SMALL_BTN;
+    exportSelectedBtn.className = 'vs-btn';
     this.exportSelectedBtn = exportSelectedBtn;
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
@@ -328,7 +325,8 @@ export class LibraryPanel {
     row.setAttribute('data-lib-kind', item.kind);
     row.style.cssText =
       'display: flex; gap: 8px; padding: 8px; border: 1px solid #cbd5e1; ' +
-      'border-radius: 6px; background: #ffffff; align-items: flex-start;';
+      'border-radius: 6px; background: #ffffff; align-items: flex-start; ' +
+      'position: relative;';
 
     // Selection checkbox (multi-export). It is its own element — clicking it
     // never reaches the row's action buttons — and the set is the source of
@@ -373,18 +371,81 @@ export class LibraryPanel {
 
     const buttons = document.createElement('div');
     buttons.style.cssText = 'display: flex; flex-wrap: wrap; gap: 4px;';
-    for (const action of ACTIONS[item.kind]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('data-action', action);
-      b.textContent = ACTION_LABELS[action];
-      b.style.cssText = action === 'delete' ? DANGER_BTN : SMALL_BTN;
-      b.addEventListener('click', (event) => {
+
+    // 3a. Acción visible de la tarjeta (DECISIÓN #7 = A → 'insert' en documentos).
+    const visibleAction = VISIBLE_ACTION[item.kind];
+    const visible = document.createElement('button');
+    visible.type = 'button';
+    visible.className = 'vs-btn';
+    visible.setAttribute('data-action', visibleAction);
+    visible.textContent = ACTION_LABELS[visibleAction];
+    visible.addEventListener('click', (event) => {
+      event.preventDefault();
+      this.runGuarded(() => this.runAction(visibleAction, item), 'Action failed');
+    });
+
+    // 3b. Trigger ⋯ del menú.
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'vs-btn vs-menu-trigger';
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.title = 'More actions';
+    trigger.textContent = '⋯';
+
+    // 3c. Menú con el resto de acciones (DENTRO de la fila: contrato de tests).
+    const menu = document.createElement('div');
+    menu.className = 'vs-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    for (const action of ACTIONS[item.kind].filter((a) => a !== visibleAction)) {
+      const mi = document.createElement('button');
+      mi.type = 'button';
+      mi.className = action === 'delete' ? 'vs-menu-item vs-menu-item--danger' : 'vs-menu-item';
+      mi.setAttribute('role', 'menuitem');
+      mi.setAttribute('data-action', action);
+      mi.textContent = ACTION_LABELS[action];
+      mi.addEventListener('click', (event) => {
         event.preventDefault();
+        closeMenu();
         this.runGuarded(() => this.runAction(action, item), 'Action failed');
       });
-      buttons.appendChild(b);
+      menu.appendChild(mi);
     }
+
+    // 3d. Toggle y cierre (listeners documentales emparejados: sin fugas).
+    let menuOpen = false;
+    const closeMenu = (): void => {
+      if (!menuOpen) return;
+      menuOpen = false;
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', onDocPointer, true);
+      document.removeEventListener('keydown', onDocKey, true);
+    };
+    const onDocPointer = (e: Event): void => {
+      if (!menu.contains(e.target as Node) && e.target !== trigger) closeMenu();
+    };
+    const onDocKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') closeMenu();
+    };
+    trigger.addEventListener('click', (event) => {
+      event.preventDefault();
+      menuOpen = !menuOpen;
+      menu.hidden = !menuOpen;
+      trigger.setAttribute('aria-expanded', String(menuOpen));
+      if (menuOpen) {
+        document.addEventListener('pointerdown', onDocPointer, true);
+        document.addEventListener('keydown', onDocKey, true);
+      } else {
+        closeMenu();
+      }
+    });
+
+    // 3e. Orden: [visible, trigger, menu] dentro del div de acciones.
+    buttons.appendChild(visible);
+    buttons.appendChild(trigger);
+    buttons.appendChild(menu);
     body.appendChild(buttons);
 
     row.appendChild(select);
