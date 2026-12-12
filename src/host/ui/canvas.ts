@@ -60,9 +60,9 @@ const HANDLE_POSITIONS = [
 ];
 
 /** Outline color of the primary (last-selected) element / reference image. */
-const PRIMARY_SELECTION_COLOR = '#4f46e5';
+const PRIMARY_SELECTION_COLOR = '#2563eb';
 /** Outline color of secondary elements of a multi-selection (lighter, no handles). */
-const SECONDARY_SELECTION_COLOR = '#818cf8';
+const SECONDARY_SELECTION_COLOR = '#60a5fa';
 
 export interface CanvasRendererOptions {
   container: HTMLElement;

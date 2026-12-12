@@ -452,7 +452,7 @@ describe('Preview — SMIL translate / rotate / scale / color animations (spec 0
         'repeatCount="indefinite"></animate>',
     );
     // Base paint stays the document value (animation only drives the SMIL node).
-    expect(elementNode(rect.id)!.getAttribute('fill')).toBe('#4f46e5');
+    expect(elementNode(rect.id)!.getAttribute('fill')).toBe('#2563eb');
   });
 
   it('renders a color animation on stroke (easing → spline attrs)', () => {

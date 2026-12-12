@@ -27,7 +27,7 @@ describe('elements registry', () => {
     expect(el.properties.y).toBe(50);
     expect(el.properties.width).toBe(100);
     expect(el.properties.height).toBe(60);
-    expect(el.properties.fill).toBe('#4f46e5');
+    expect(el.properties.fill).toBe('#2563eb');
     expect(el.id).toMatch(/^el_/);
   });
 

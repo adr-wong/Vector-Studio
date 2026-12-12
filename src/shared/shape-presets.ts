@@ -4,7 +4,7 @@
  * Each preset is a complete, standalone `<svg>` markup string (120×120 with
  * `viewBox="0 0 120 120"`) drawn in a consistent icon style: dark slate
  * outline (`#0f172a`, width 5, round joins/caps) over a small harmonized fill
- * palette (indigo, amber, emerald, rose, white). Pure data — no DOM access.
+ * palette (accent blue, amber, emerald, rose, white). Pure data — no DOM access.
  *
  * Strict TypeScript. No `any`.
  */
@@ -47,7 +47,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Five-Point Star',
     category: 'stars',
     svg: wrap(
-      `<polygon points="60,14 71.2,44.6 103.8,45.8 78.1,65.9 87,97.2 60,79 33,97.2 41.9,65.9 16.3,45.8 48.8,44.6" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="60,14 71.2,44.6 103.8,45.8 78.1,65.9 87,97.2 60,79 33,97.2 41.9,65.9 16.3,45.8 48.8,44.6" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   {
@@ -72,7 +72,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Arrow Right',
     category: 'arrows',
     svg: wrap(
-      `<polygon points="14,46 66,46 66,26 106,60 66,94 66,74 14,74" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="14,46 66,46 66,26 106,60 66,94 66,74 14,74" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   {
@@ -80,7 +80,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Arrow Left',
     category: 'arrows',
     svg: wrap(
-      `<polygon points="106,46 54,46 54,26 14,60 54,94 54,74 106,74" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="106,46 54,46 54,26 14,60 54,94 54,74 106,74" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   {
@@ -88,7 +88,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Arrow Up',
     category: 'arrows',
     svg: wrap(
-      `<polygon points="46,106 46,54 26,54 60,14 94,54 74,54 74,106" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="46,106 46,54 26,54 60,14 94,54 74,54 74,106" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   {
@@ -96,7 +96,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Arrow Down',
     category: 'arrows',
     svg: wrap(
-      `<polygon points="46,14 46,66 26,66 60,106 94,66 74,66 74,14" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="46,14 46,66 26,66 60,106 94,66 74,66 74,14" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   /* ----------------------------------------------------------- callouts */
@@ -165,7 +165,7 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     name: 'Pentagon',
     category: 'badges',
     svg: wrap(
-      `<polygon points="60,14 103.7,45.8 87,97.2 33,97.2 16.3,45.8" fill="#4f46e5" ${OUTLINE}/>`,
+      `<polygon points="60,14 103.7,45.8 87,97.2 33,97.2 16.3,45.8" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
   {

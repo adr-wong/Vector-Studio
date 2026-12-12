@@ -564,7 +564,7 @@ describe('LibraryService — insertShapePreset', () => {
     expect(elements).toHaveLength(ids.length);
     // The first preset (Five-Point Star) serializes as a <polygon>.
     expect(elements.some((element) => element.type === 'polygon')).toBe(true);
-    expect(elements[0].properties.fill).toBe('#4f46e5');
+    expect(elements[0].properties.fill).toBe('#2563eb');
   });
 
   it('inserts a path-based preset as a path element and rejects unknown ids', async () => {

@@ -587,7 +587,7 @@ describe('DocumentGraph — undo / redo (every mutation)', () => {
     g.restyleElement(id, { fill: '#ff0000' });
     expect(g.getElement(id)!.properties.fill).toBe('#ff0000');
     g.undo();
-    expect(g.getElement(id)!.properties.fill).toBe('#4f46e5');
+    expect(g.getElement(id)!.properties.fill).toBe('#2563eb');
     g.redo();
     expect(g.getElement(id)!.properties.fill).toBe('#ff0000');
   });

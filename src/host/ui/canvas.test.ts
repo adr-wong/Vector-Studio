@@ -731,9 +731,9 @@ describe('CanvasRenderer — multi-selection modifiers + indicators (Phase 4.6 A
     expect(Array.from(outlines).map((o) => o.getAttribute('y'))).toEqual(['50', '50', '300']);
 
     // Secondary outlines (A, B) are the lighter color; the primary is distinct.
-    expect(outlines[0].getAttribute('stroke')).toBe('#818cf8');
-    expect(outlines[1].getAttribute('stroke')).toBe('#818cf8');
-    expect(outlines[2].getAttribute('stroke')).toBe('#4f46e5');
+    expect(outlines[0].getAttribute('stroke')).toBe('#60a5fa');
+    expect(outlines[1].getAttribute('stroke')).toBe('#60a5fa');
+    expect(outlines[2].getAttribute('stroke')).toBe('#2563eb');
     expect(outlines[2].getAttribute('stroke-dasharray')).toBe('6,4');
 
     // Handles belong to the primary alone (C: 50,300 100×60).
@@ -749,7 +749,7 @@ describe('CanvasRenderer — multi-selection modifiers + indicators (Phase 4.6 A
 
     const outlines = viewport.querySelectorAll('.vs-canvas-selection');
     expect(outlines).toHaveLength(1);
-    expect(outlines[0].getAttribute('stroke')).toBe('#4f46e5');
+    expect(outlines[0].getAttribute('stroke')).toBe('#2563eb');
     expect(outlines[0].getAttribute('x')).toBe('50');
     expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(8);
   });
