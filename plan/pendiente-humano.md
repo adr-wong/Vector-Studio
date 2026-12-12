@@ -34,26 +34,30 @@ Pruebas/acciones que el humano debe ejecutar al volver, en este orden:
          TODOS, un solo Ctrl+Z deshace la operación completa.
 - [ ] **Validar los 16 presets** (observación del caso 7 del checklist 05,
       2026-12-12) — ticket 028.
-- [ ] **Align / distribute manual** (spec 02, fila "Align / distribute"):
+- [x] **Align / distribute manual** (spec 02, fila "Align / distribute"):
       con ≥2 seleccionados → sección "Organizar" habilitada; probar los 6
       modos de alinear + 2 de distribuir; **un solo Ctrl+Z** por acción.
       (Los 8 botones están en una ubicación **temporal** del tool-panel —
       el rediseño de UI los reubicará.)
-- [ ] Revisar la evidencia: commits `d44a6bb`, `f842bff`, `0699ea3`,
+      NOTA 2026-12-12: **8/8 botones PASS** — "Los botones de alinear y
+      distribuir funcionan", cada acción con un solo Ctrl+Z.
+- [x] Revisar la evidencia: commits `d44a6bb`, `f842bff`, `0699ea3`,
       `bdfe732`, `bd4e19b` + sección Evidence de
       [phase-04-6-selection.md](phase-04-6-selection.md) + screenshot
       `/tmp/opencode/fase46-multiselect.png`.
-- [ ] **Cerrar el ticket 026** (`python3 scripts/tickets.py`) con
-      `resolucion` / `causa_raiz` / `verificacion`.
-- [ ] Marcar **exit criteria** de `phase-04-6-selection.md` y
-      `Status → done`.
+      NOTA 2026-12-12: aceptado junto con el cierre, a petición del humano.
+- [x] **Cerrar el ticket 026** (`python3 scripts/tickets.py`) con
+      `resolucion` / `causa_raiz` / `verificacion`. (2026-12-12)
+- [x] Marcar **exit criteria** de `phase-04-6-selection.md` y
+      `Status → done`. (2026-12-12)
+- [x] **Fase 4.6 CERRADA (2026-12-12)** — Status done, 7/7 exit criteria, ticket 026 cerrado; sugerencia → ticket 029.
 
 ## 2. Pendientes de sesiones anteriores
 
-- [ ] Aprobar **`plan/ui-redesign.md`** (status: `proposed`) y elegir opción
-      A/B — pendiente desde Fase 4.5.
-- [ ] Cuando el rediseño se apruebe: añadir nota en `ui-redesign.md` de que
-      debe **reubicar los controles "Organizar"** (exigido por la Fase 4.6).
+- [x] Aprobar **`plan/ui-redesign.md`** (status: `proposed`) y elegir opción
+      A/B — pendiente desde Fase 4.5. — APROBADO 2026-12-12, Opción A seleccionada (marcas del humano en el propio archivo).
+- [x] Cuando el rediseño se apruebe: añadir nota en `ui-redesign.md` de que
+      debe **reubicar los controles "Organizar"** (exigido por la Fase 4.6). — nota añadida 2026-12-12.
 - [ ] Ticket **025** (actualizar ítem guardado) — aparcado en backlog.
 
 ## 3. Estado de la Fase 4.6 para la sesión siguiente

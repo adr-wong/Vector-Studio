@@ -123,8 +123,15 @@ Panels in the right column:
 - Dock collapsible via a header toggle (persisted), full height — **removes the 60/40 split** (app.ts:82-85).
 - Dock width ~320px when expanded.
 
-### Tools relocation — DECISION REQUIRED
+### Tools relocation — DECISION REQUIRED  (A IS SELECTED)
 
+- **Relocate the "Organizar" controls (required by Phase 4.6):** the temporary
+  arrange section (6 align + 2 distribute buttons, `tool-panel.ts`) must be
+  re-homed by this redesign — it currently lives in the tool-panel only because
+  Phase 4.6 shipped before the redesign. Option A puts it with the other
+  canvas-scoped controls in the horizontal toolbar strip (or a clearly
+  reachable equivalent). Tracked as an explicit T-task acceptance point; the
+  human acceptance of 4.6 (2026-12-12) made this a hard requirement.
 - **Option A (RECOMMENDED):** ToolPanel becomes a horizontal toolbar strip at the top of the Canvas tab. Classic editor layout: tools act on the canvas; Add element and Actions stay one click away without consuming the dock, and the dock becomes purely data panels. The Preview tab shows only Preview's own controls. ToolPanel keeps its class API; only orientation styles change.
 - **Option B:** Tools becomes the first right-dock tab — the strictest reading of "all panels as tabs". Downside: adding an element hides Attributes and forces constant tab switching; mitigation would be auto-switching the dock to `Attributes` on add/select.
 - **The final choice is the human's** (first exit-criteria checkbox).
@@ -183,8 +190,8 @@ Atomic tasks, each with agent + verification. **T1–T5 are code tasks and are N
 
 ## Exit criteria
 
-- [ ] Human approves this plan (and picks **Option A** or **Option B** for Tools)
-- [ ] Phase 4 human acceptance completed first (checklist `pendiente-pruebas/05-fase4-libreria.md`)
+- [x] Human approves this plan (and picks **Option A** or **Option B** for Tools) . A IS SELECTED
+- [x] Phase 4 human acceptance completed first (checklist `pendiente-pruebas/05-fase4-libreria.md`) — completed 2026-12-11 (16/18, M4 done).
 - [ ] (post-build) All existing DOM ids preserved; 556+ tests green; `npx tsc --noEmit` = 0
 - [ ] (post-build) Browser validation at 1366×768 + 1280×720 with screenshots
 - [ ] (post-build) Preview full-area tab verified with animation controls (▶ ■ ↺)

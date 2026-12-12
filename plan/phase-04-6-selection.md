@@ -1,7 +1,7 @@
 # Phase 4.6 — Multi-Selection & Align/Distribute UI (intermediate)
 
 **Maps to:** spec 02 ([02-svg-editor.md](../specs/02-svg-editor.md)) — function rows *"Align / distribute / reorder"* and multi-element selection; closes **ticket 026** (Phase-4 acceptance finding A8)
-**Status:** implemented (2026-12-11) — all work items done, gates + Chromium smoke green (Playwright evidence provisionally trusted while the human is away, see [pendiente-humano.md](pendiente-humano.md)); **acceptance pending human** (case A8 re-run, ticket 026, exit criteria → `done`)
+**Status:** done (2026-12-12) — human acceptance recorded (case A8 re-run PASS + align/distribute manual test 8/8; ticket 026 closed)
 **Requested:** 2026-12-11 by the human owner
 
 ## Goal
@@ -116,13 +116,13 @@ item.
 
 ## Exit criteria
 
-- [ ] Shift/ctrl-click multi-select works; single-click behavior unchanged
-- [ ] All selected elements outlined; primary distinct; resize stays single-element
-- [ ] Align (6 modes) + distribute (2 axes) reachable from the UI, ≥2 enabled, 1 undo each
-- [ ] Save selection as shape with N elements verified (unit + checklist A8 re-run by human)
-- [ ] `alignElements`/`distributeElements` have UI callers (spec-02 row reachable)
-- [ ] lint 0/0, `tsc` 0, full suite green, Chromium smoke (0 console errors, localhost-only)
-- [ ] Ticket 026 closed with human re-verification; this file's Status → done
+- [x] Shift/ctrl-click multi-select works; single-click behavior unchanged (commits `d44a6bb` + `f842bff`; Chromium smoke)
+- [x] All selected elements outlined; primary distinct; resize stays single-element (`d44a6bb`)
+- [x] Align (6 modes) + distribute (2 axes) reachable from the UI, ≥2 enabled, 1 undo each (human manual test 2026-12-12: **8/8 buttons PASS**, 1 undo each)
+- [x] Save selection as shape with N elements verified (unit + checklist A8 re-run by human) (human re-run 2026-12-12 → PASS; checklist 05 = 17/18)
+- [x] `alignElements`/`distributeElements` have UI callers (spec-02 row reachable) (commit `bdfe732`)
+- [x] lint 0/0, `tsc` 0, full suite green, Chromium smoke (0 console errors, localhost-only) (lint 0/0 · tsc 0 · 602 tests · smoke OK)
+- [x] Ticket 026 closed with human re-verification; this file's Status → done (2026-12-12)
 
 ## Relationship to phases
 
@@ -193,3 +193,19 @@ Regression test added in `graph.test.ts` with rects of unequal sizes.
   the A8 re-verification, and flip this file's `Status → done` — both
   pending human acceptance (exit criteria above intentionally left
   unchecked).
+
+### Human acceptance (2026-12-12)
+
+- **Checklist case A8 re-run → PASS.** The human re-ran case A8 of
+  `pendiente-pruebas/05-fase4-libreria.md` (the case blocked by ticket 026)
+  and reported *"Ahora sí funciona"* → checklist 05 now at **17/18**.
+- **Align/distribute manual test → 8/8 buttons PASS.** Izq./Centro/Der.,
+  Arriba/Medio/Abajo + Distribuir horizontal/vertical, each action undone
+  with a **single** Ctrl+Z. Literal answer: *"Los botones de alinear y
+  distribuir funcionan"*.
+- **Human suggestion → ticket 029.** *"Distribuir podría tener una opción
+  para cambiar entre distribuir con el espacio de la selección y distribuir
+  en toda la página"* → filed as ticket 029 (distribute scope: selection vs
+  full page), open, priority `baja`.
+- **Ticket 026 closed** with `resolucion`/`causa_raiz`/`verificacion`
+  (2026-12-12) and this file's `Status → done`.
