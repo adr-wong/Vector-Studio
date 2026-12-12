@@ -4,7 +4,7 @@
 El orquestador lee `plan/*.md` al inicio de cada sesión → este archivo se revisa
 automáticamente. **No marcar nada de aquí sin el humano presente.**
 
-**Última actualización:** 2026-12-11 (sesión Fase 5)
+**Última actualización:** 2026-12-12 (sesión post-pruebas humanas 4.6/5)
 
 **Acuerdo operativo 2026-12-11:** el humano está ausente; las pruebas de
 Playwright (smoke Chromium) ejecutadas por el orquestador se dan por
@@ -17,8 +17,12 @@ sigue pendiente.
 
 Pruebas/acciones que el humano debe ejecutar al volver, en este orden:
 
-- [ ] **Caso A8 del checklist** (`pendiente-pruebas/05-fase4-libreria.md:177`)
-      — estaba bloqueado por el ticket 026; ya está desbloqueado:
+- [x] **Caso A8 del checklist** (`pendiente-pruebas/05-fase4-libreria.md:178`)
+      — VERIFICADO 2026-12-12 por el humano en el checklist 05
+      (caso 8, `pendiente-pruebas/05-fase4-libreria.md`): "NUEVO: Ahora
+      sí funciona como dicta la prueba" — selección múltiple operativa;
+      caso A8 SUPERADO. Estaba bloqueado por el ticket 026; ya está
+      desbloqueado:
       1. Seleccionar **2+ elementos** en el canvas (shift-click, ctrl-click
          o marquee arrastrando sobre espacio vacío).
       2. Verificar que **ambos** tienen contorno y que el primario (último
@@ -28,6 +32,8 @@ Pruebas/acciones que el humano debe ejecutar al volver, en este orden:
          correcta.
       4. Botón "Delete" / "Duplicate" con N seleccionados → operan sobre
          TODOS, un solo Ctrl+Z deshace la operación completa.
+- [ ] **Validar los 16 presets** (observación del caso 7 del checklist 05,
+      2026-12-12) — ticket 028.
 - [ ] **Align / distribute manual** (spec 02, fila "Align / distribute"):
       con ≥2 seleccionados → sección "Organizar" habilitada; probar los 6
       modos de alinear + 2 de distribuir; **un solo Ctrl+Z** por acción.
@@ -76,6 +82,14 @@ recetas PASS**. Queda SOLO la aceptación humana:
 - [ ] Si todo pasa: exit criterion humano `[x]` en
       `plan/phase-05-export-formats.md` y fila **M5 → `done`** en
       `specs/07-milestones.md`.
+- [ ] **Re-test del caso B2** del checklist 07 (2026-12-12): el humano reportó que la
+      exportación con documento vacío descargaba igual (causa raíz: botón directo
+      `Export SVG` sin guarda — fix `965d5be`, mensaje + 0 descargas). Repetir las 4
+      sub-filas de B2 con el botón directo Y el diálogo → si pasa, marcar B2 `[x]`.
+- [ ] **Decisión (menor):** un documento con SOLO elementos ocultos (`visible:false`) se
+      cuenta como "vacío" (regla existente del diálogo; el botón directo ahora la
+      aplica igual). ¿Mensaje "documento vacío" o mensaje distinto para "solo
+      elementos ocultos"? Actual: cuenta como vacío.
 
 Evidencia automática revisable: sección `## Verification evidence` de
 [phase-05-export-formats.md](phase-05-export-formats.md) + `/tmp/opencode/fase5/`
