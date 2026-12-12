@@ -41,7 +41,15 @@ export interface LayoutShell {
  * expanded alike — so toggling it never changes the workspace width.
  */
 const RESPONSIVE_CSS = `
+  :root {
+    --vs-surface: #ffffff; --vs-panel: #f8fafc; --vs-canvas-bg: #e2e8f0;
+    --vs-border: #e2e8f0;  --vs-border-strong: #cbd5e1;
+    --vs-text: #0f172a;    --vs-muted: #64748b;   --vs-chrome: #0f172a;
+    --vs-accent: #2563eb;  --vs-accent-soft: #eff6ff; --vs-danger: #dc2626;
+    --vs-radius: 6px;      --vs-radius-lg: 10px;
+  }
   body { margin: 0; } /* default 8px UA margin: header inset + 100vh overflow scroll */
+  button { font: 500 13px system-ui, sans-serif; } /* T-V2: botones peso 500, 13px */
   #vs-dock { width: 320px; } /* >=1280 */
   /* Narrow band. The plan table says 960–1279; the edge is +1px so a
      1280-wide window (T4 smoke) also gets the ~300px dock — with classic
