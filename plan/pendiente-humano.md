@@ -73,23 +73,25 @@ Pruebas/acciones que el humano debe ejecutar al volver, en este orden:
 `tsc` 0, lint 0/0, `package.json` intacto) y validación Chromium **9/9
 recetas PASS**. Queda SOLO la aceptación humana:
 
-- [ ] Ejecutar el checklist `pendiente-pruebas/07-fase5-export.md`
+- [x] Ejecutar el checklist `pendiente-pruebas/07-fase5-export.md`
       (casos A1–A6 y B1–B2), **empezando por A5** (impresión del PDF =
       marker humano de spec 09).
-- [ ] Si A5 pasa: tick del marker
+- [x] Si A5 pasa: tick del marker
       `Vector PDF exports print without pixelation (paths verified as vectors)`
       en `specs/09-export-formats.md`.
-- [ ] Si todo pasa: exit criterion humano `[x]` en
+- [x] Si todo pasa: exit criterion humano `[x]` en
       `plan/phase-05-export-formats.md` y fila **M5 → `done`** en
       `specs/07-milestones.md`.
-- [ ] **Re-test del caso B2** del checklist 07 (2026-12-12): el humano reportó que la
+- [x] **Re-test del caso B2** del checklist 07 (2026-12-12): el humano reportó que la
       exportación con documento vacío descargaba igual (causa raíz: botón directo
       `Export SVG` sin guarda — fix `965d5be`, mensaje + 0 descargas). Repetir las 4
       sub-filas de B2 con el botón directo Y el diálogo → si pasa, marcar B2 `[x]`.
+      (2026-12-12, "Ahora sí" — B2 `[x]`.)
 - [ ] **Decisión (menor):** un documento con SOLO elementos ocultos (`visible:false`) se
       cuenta como "vacío" (regla existente del diálogo; el botón directo ahora la
       aplica igual). ¿Mensaje "documento vacío" o mensaje distinto para "solo
       elementos ocultos"? Actual: cuenta como vacío.
+- [x] **Fase 5 CERRADA (2026-12-12)** — T8 ejecutado; ver plan/phase-05-export-formats.md y specs/07-milestones.md (M5 done).
 
 Evidencia automática revisable: sección `## Verification evidence` de
 [phase-05-export-formats.md](phase-05-export-formats.md) + `/tmp/opencode/fase5/`

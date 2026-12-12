@@ -1,7 +1,7 @@
 # Phase 5 — Export Formats
 
 **Maps to:** M5 · spec 09
-**Status:** implemented (2026-12-11) — all work items done, gates + Chromium validation green (Playwright evidence provisionally trusted while the human is away, see [pendiente-humano.md](pendiente-humano.md)); **acceptance pending human**
+**Status:** done (2026-12-12) — human acceptance recorded (checklist 07: A1–A6, B1, B2 re-tested after fix 965d5be); M5 closed
 
 ## Goal
 
@@ -38,12 +38,12 @@ The user exports the current document as SVG (with animations), PNG, WebP, JPEG,
 
 ## Exit criteria
 
-- [ ] All spec-09 progress markers checked — 5/6 marked at T7; the PDF-print marker is a human marker (T8).
+- [x] All spec-09 progress markers checked — 6/6, marker humano tickado 2026-12-12.
 - [x] Animated SVG plays in an external browser after export.
 - [x] PNG/WebP/JPEG match the preview at requested dimensions.
-- [ ] Vector PDF prints without pixelation (paths verified as vectors) — vector structure verified automatically (6/6 xref offsets resolve, stroke operators `m l c re f S B w rg RG gs`, zero `/Subtype /Image` with refs OFF); the print/no-pixelation judgment is human (checklist `pendiente-pruebas/07-fase5-export.md`, case A5).
+- [x] Vector PDF prints without pixelation (paths verified as vectors) — vector structure verified automatically (6/6 xref offsets resolve, stroke operators `m l c re f S B w rg RG gs`, zero `/Subtype /Image` with refs OFF) — human print test accepted 2026-12-12 (checklist 07 A5).
 - [x] Reference images excluded by default across all formats.
-- [ ] Human acceptance recorded; M5 tracking row updated — pending (checklist `pendiente-pruebas/07-fase5-export.md`).
+- [x] Human acceptance recorded; M5 tracking row updated — checklist 07, 2026-12-12; M5 → done.
 - [x] **No new npm dependencies** (`package.json` unchanged).
 - [x] **Existing SVG export output byte-identical** (existing `export.test.ts` expectations untouched and green).
 - [x] `npx tsc --noEmit` = 0; `npx vitest run` ≥ 556 baseline and green — actual: 718 tests / 26 files (phase-entry baseline 602 / 22).
@@ -71,4 +71,4 @@ The user exports the current document as SVG (with animations), PNG, WebP, JPEG,
   3. The "empty JPEG background" row is not inducible from Chromium's `input[type=color]` (it sanitizes `''`) → the browser suite switches the input to `type="text"` for that case; the empty value stays covered by unit tests.
   4. PDF without font embedding → standard-14 Helvetica (limitation already anticipated in the plan).
 - Skills-based quality review (2026-12-11, skills `typescript-advanced-types` + `vitest`): zero behavior change — default SVG output remains byte-identical and no pre-existing expectation was edited. Types: `never` exhaustiveness guard in `elementToSvgString`, `as const satisfies` literal-preserving maps, `readonly` on all option surfaces, and a new `src/host/ui/export-types.test.ts` with 9 `expectTypeOf` contract tests (RasterScale, RasterExportErrorCode, ExportFormat, exporter signatures) incl. a negative control; note `tsconfig.json` excludes `*.test.ts` from `tsc --noEmit`, so that file is verified with an explicit `tsc` invocation (exit 0). Tests: +16 tests (718 total) — exact error-message assertions replacing substring checks, error matrix collapsed into one `it.each` table, previously uncovered branches added (aspect-lock OFF, raster-only `refreshValidity`, PDF degenerate arcs rx/ry=0 and identical endpoint, Q/T/S control points, `CompressionStream` fallback, no-SMask fallback, unreadable JPEG SOF → decoder, invisible ref omitted).
-- Human acceptance: PENDING — checklist issued at `pendiente-pruebas/07-fase5-export.md`; T8 ticks the PDF-print marker, this file's human exit criterion, and the M5 row → `done`.
+- Human acceptance: recorded 2026-12-12 — checklist 07 (A1–A6, B1, B2 re-test after fix 965d5be); A5 print accepted → spec-09 PDF marker ticked; observation A2 → ticket 027; note: saving an empty document to the library is possible — accepted as non-blocking (no fix, no ticket).
