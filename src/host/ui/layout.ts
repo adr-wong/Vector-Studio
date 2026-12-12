@@ -41,6 +41,7 @@ export interface LayoutShell {
  * expanded alike — so toggling it never changes the workspace width.
  */
 const RESPONSIVE_CSS = `
+  body { margin: 0; } /* default 8px UA margin: header inset + 100vh overflow scroll */
   #vs-dock { width: 320px; } /* >=1280 */
   /* Narrow band. The plan table says 960–1279; the edge is +1px so a
      1280-wide window (T4 smoke) also gets the ~300px dock — with classic
