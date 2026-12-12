@@ -12,6 +12,7 @@ import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
 import { LibraryPanel } from './src/host/ui/panels/library-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
+import { ExportDialog } from './src/host/ui/panels/export-dialog.js';
 import { LocalStorageAdapter } from './src/host/persistence/adapter.js';
 import { LibraryStore } from './src/host/persistence/library-store.js';
 import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
@@ -27,8 +28,15 @@ export function initApp(): void {
   }
 
   // Layout shell (structure built by src/host/ui/layout.ts — identical DOM).
-  const { shell, header, status, canvasContainer, previewContainer, toolsContainer, propsContainer } =
-    createLayoutShell();
+  const {
+    shell,
+    header,
+    status,
+    canvasContainer,
+    previewContainer,
+    toolsContainer,
+    propsContainer,
+  } = createLayoutShell();
   appRoot.appendChild(shell);
 
   // Core model.
@@ -141,6 +149,20 @@ export function initApp(): void {
     }, 1500);
   });
 
+  // Export dialog button in header (Phase 5 T4): opens the multi-format export
+  // dialog. The direct `Export SVG` button above is kept as-is — quick-path
+  // decision recorded in src/host/ui/panels/export-dialog.ts (plan/phase-05).
+  const exportDialog = new ExportDialog({ graph });
+  const exportDialogBtn = document.createElement('button');
+  exportDialogBtn.type = 'button';
+  exportDialogBtn.id = 'vs-export-dialog-btn';
+  exportDialogBtn.textContent = 'Export…';
+  exportDialogBtn.style.cssText = `
+    padding: 6px 12px; font-size: 13px; border: 1px solid #334155;
+    border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer; margin-left: 10px;
+  `;
+  exportDialogBtn.addEventListener('click', () => exportDialog.open(exportDialogBtn));
+
   // Save to library button in header (before Export SVG).
   const saveToLibraryBtn = document.createElement('button');
   saveToLibraryBtn.type = 'button';
@@ -164,6 +186,7 @@ export function initApp(): void {
   });
   header.appendChild(saveToLibraryBtn);
   header.appendChild(exportBtn);
+  header.appendChild(exportDialogBtn);
 
   // Clear canvas button in header (destructive action).
   const clearBtn = document.createElement('button');
