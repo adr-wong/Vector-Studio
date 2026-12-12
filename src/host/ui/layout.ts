@@ -82,6 +82,14 @@ const RESPONSIVE_CSS = `
   /* DECISIÓN #2 = Opción A (header coherente): danger legible sobre cabecera oscura. */
   header .vs-btn--danger { color: rgba(255,255,255,.85); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }
   header .vs-btn--danger:hover:not(:disabled) { background: rgba(220,38,38,.20); color: #fca5a5; }
+  /* T-V4 (ticket 033): la tira pasa a ser la toolbar (fondo + borde inferior
+     en vez de la tarjeta gris), botones ghost con icono y etiqueta
+     accesible oculta, y el popover del trigger "Align ▾" (DECISIÓN #4 = A). */
+  #vs-toolbar { background: var(--vs-surface); border-bottom: 1px solid var(--vs-border); }
+  .vs-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .vs-align-wrap { position: relative; display: flex; }
+  .vs-popover { position: absolute; top: 100%; left: 0; margin-top: 4px; z-index: 40; min-width: 208px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--vs-surface); border: 1px solid var(--vs-border-strong); border-radius: var(--vs-radius); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18); }
+  .vs-popover[hidden] { display: none; }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */
@@ -160,9 +168,17 @@ export function createLayoutShell(): LayoutShell {
   `;
   const toolbarContainer = document.createElement('div');
   toolbarContainer.id = 'vs-toolbar';
+  // T-V4 (ticket 033): NO `overflow-x: auto` on this box. Any non-visible
+  // overflow makes the UA compute `overflow-y: auto` as well, and that
+  // CLIPPED the `Align ▾` popover (absolute inside `.vs-align-wrap`) to a
+  // 1px sliver with a scrollbar inside the 1-row strip. The strip never
+  // scrolls horizontally anyway (T-V4 acceptance: `scrollWidth ≤
+  // clientWidth`), so the popover floats over the canvas on its own
+  // (`.vs-popover`, z-index 40) without pushing or resizing anything —
+  // it is out of flow, so the shell/canvas keep their exact size.
   toolbarContainer.style.cssText = `
     display: flex; gap: 8px; align-items: flex-start; flex-shrink: 0;
-    min-width: 0; overflow-x: auto;
+    min-width: 0;
   `;
   const canvasContainer = document.createElement('div');
   canvasContainer.style.cssText = 'flex: 1 1 0; min-height: 0; min-width: 0;';
