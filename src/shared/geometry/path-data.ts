@@ -396,7 +396,7 @@ function quadPoint(p0: number, p1: number, p2: number, t: number): number {
 /* Arc bounding box                                                   */
 /* ------------------------------------------------------------------ */
 
-function arcToCenter(
+export function arcToCenter(
   x1: number,
   y1: number,
   rx: number,
