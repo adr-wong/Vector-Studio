@@ -94,8 +94,12 @@ const SCALE_FACTORS: readonly RasterScale[] = [1, 2, 3, 4];
 /** Default quality slider value (0–1) for WebP/JPEG. */
 const DEFAULT_QUALITY = '0.9';
 
-/** Message shown (with the confirm button disabled) for an empty document. */
-const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío: no hay elementos que exportar.';
+/**
+ * Message shown (with the confirm button disabled) for an empty document.
+ * Exported because the direct header `Export SVG` button (app.ts) shows the
+ * same text when its own empty-document guard trips — one source of truth.
+ */
+export const EMPTY_DOCUMENT_MESSAGE = 'El documento está vacío: no hay elementos que exportar.';
 
 /**
  * Message shown (with the confirm button disabled) when an explicit raster

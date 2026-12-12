@@ -12,7 +12,7 @@ import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
 import { LibraryPanel } from './src/host/ui/panels/library-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
-import { ExportDialog } from './src/host/ui/panels/export-dialog.js';
+import { ExportDialog, EMPTY_DOCUMENT_MESSAGE } from './src/host/ui/panels/export-dialog.js';
 import { LocalStorageAdapter } from './src/host/persistence/adapter.js';
 import { LibraryStore } from './src/host/persistence/library-store.js';
 import { createDefaultLibraryBackend } from './src/host/persistence/library-storage.js';
@@ -140,7 +140,18 @@ export function initApp(): void {
     border-radius: 6px; background: #ffffff; color: #0f172a; cursor: pointer; margin-left: 10px;
   `;
   exportBtn.addEventListener('click', () => {
-    exporter.download({ filename: `${graph.getDocument().metadata.title}.svg` });
+    // Empty document → clear message and NO download (spec 09: "empty document
+    // → clear message instead of a corrupt file"). This direct button used to
+    // download a blank SVG unconditionally — the `Export…` dialog had the
+    // guard, the quick path did not (bug B2, Phase 5). Same rule as the
+    // dialog: visible elements count; reference images never export here, so
+    // they don't count either.
+    const currentDoc = graph.getDocument();
+    if (!currentDoc.elements.some((element) => element.visible)) {
+      status.textContent = EMPTY_DOCUMENT_MESSAGE;
+      return;
+    }
+    exporter.download({ filename: `${currentDoc.metadata.title}.svg` });
     status.textContent = 'Exported SVG';
     setTimeout(() => {
       const doc = graph.getDocument();

@@ -881,6 +881,24 @@ async function recipeErrors(page: Page, details: string[]): Promise<void> {
 async function recipeRegression(page: Page, details: string[]): Promise<void> {
   await closeDialog(page);
 
+  // Guard del botón directo "Export SVG" con documento VACÍO (bug B2): mensaje
+  // claro en el status + cero descargas. El documento con contenido de abajo
+  // debe seguir descargando exactamente igual.
+  await page.evaluate(() => {
+    (window as unknown as { __vs: VsDebug }).__vs.graph.clearDocument();
+  });
+  const dlEmptyHeader = await countDownloadsDuring(page, () =>
+    page.getByRole('button', { name: 'Export SVG', exact: true }).click(),
+  );
+  expectTrue(dlEmptyHeader === 0, `header vacío: se emitieron ${dlEmptyHeader} eventos download`);
+  const statusEmpty = ((await page.textContent('#vs-status')) ?? '').trim();
+  expectTrue(
+    statusEmpty.includes('documento está vacío'),
+    `header vacío: status "${statusEmpty}" sin el mensaje de documento vacío`,
+  );
+  await shot(page, 'error-5-header-empty.png');
+  details.push('header "Export SVG" vacío → mensaje "documento está vacío" + 0 downloads ✓');
+
   const built = await buildTestDocument(page);
   expectTrue(
     built.width === DOC.width &&
