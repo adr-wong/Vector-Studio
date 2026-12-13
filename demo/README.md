@@ -2,7 +2,8 @@
 
 Carpeta de demostración: un **agente de OpenCode** conectado al **servidor MCP
 de Vector Studio** (82 herramientas, transporte stdio) que construye SVGs sin
-editar archivos ni ejecutar shell.
+usar shell y dejando los resultados listos para **personas** (archivos) y para
+**agentes** (datos).
 
 ## Requisitos
 
@@ -20,13 +21,14 @@ opencode              # abre la TUI con el agente "vector-studio-demo"
 En la TUI, prueba con algo como:
 
 > Crea un documento de 640×480, añade un rectángulo azul y un texto «Hola»,
-> guarda el documento en la librería como «Saludo» y expórtalo a PNG a 2×.
-> Termina listando las herramientas MCP que llamaste.
+> guárdalo en la librería como «Saludo», escribe el SVG en `output/saludo.svg`
+> y actualiza `output/INDEX.md`. Termina listando las herramientas MCP que
+> llamaste.
 
 O en una sola pasada, sin interfaz:
 
 ```bash
-opencode run "Crea un SVG de 320×200 con un rectángulo rojo y devuélveme el SVG exportado"
+opencode run "Crea un SVG de 320×200 con un rectángulo rojo, escríbelo en output/rojo.svg y dime las tools que llamaste"
 ```
 
 ## Qué está configurado
@@ -35,8 +37,22 @@ opencode run "Crea un SVG de 320×200 con un rectángulo rojo y devuélveme el S
   (= `tsx src/mcp/server.ts`), `cwd: ..` (raíz del repo) y
   `VECTOR_STUDIO_DATA_DIR=demo/.data`.
 - **Agente** (`.opencode/agents/vector-studio-demo.md`): `mode: primary`,
-  es el `default_agent` del directorio; permisos con `edit` y `shell` en
-  `deny`, así el agente **solo** puede actuar a través del MCP.
+  es el `default_agent` del directorio; permisos con `shell` en `deny` y `edit`
+  en `deny` **salvo** `output/**` — o sea: actúa por MCP y solo escribe ahí.
+
+## Resultados: para personas y para agentes
+
+| Audiencia               | Dónde mirar                                                                   | Qué hay                                                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Persona**             | `output/`                                                                     | Los `*.svg` que el agente escribe (mismo texto que devolvió `vs_export_svg`) + `INDEX.md` con un fila por archivo. Se abren en el navegador: `xdg-open output/<archivo>.svg` |
+| **Persona** (en la app) | `../` → `npm run dev` → panel de librería → **Import** ← `.data/library.json` | El documento/forma guardado por el agente, visible en el canvas                                                                                                              |
+| **Agente**              | respuesta de cada tool                                                        | `id` (`el_…`, `lib_…`), `filename`, `mimeType`, `changed` en el envelope                                                                                                     |
+| **Agente** (directo)    | `.data/state.json`, `.data/library.json`                                      | Documento de trabajo (key `vector-studio:document`) e ítems con el mismo formato que la UI                                                                                   |
+| **Agente** (binarios)   | respuesta de `vs_export_raster` / `vs_export_pdf`                             | `base64` + `mimeType` + `filename` — no se escriben a disco                                                                                                                  |
+
+Regla que sigue el agente: los SVG van **tal cual** a `output/` (el payload es el
+archivo), los binarios viajan como `base64` en el informe, y todo informe cierra
+con las herramientas llamadas + ids/filenames + rutas escritas.
 
 ## Evidencia de que funciona
 
@@ -46,7 +62,8 @@ opencode run "Crea un SVG de 320×200 con un rectángulo rojo y devuélveme el S
    la key `vector-studio:document` y `demo/.data/library.json` los ítems
    guardados: son escrituras reales del servidor, no del navegador.
 3. La respuesta del agente nombra las herramientas llamadas
-   (`vs_document_create`, `vs_element_add`, `vs_export_svg`, …).
+   (`vs_document_create`, `vs_element_add`, `vs_export_svg`, …) y las rutas que
+   escribió en `output/`.
 
-Los datos de `demo/.data/` son desechables: bórralos cuando quieras empezar de
-cero.
+`demo/.data/` y `demo/output/` son desechables: bórralos cuando quieras empezar
+de cero.

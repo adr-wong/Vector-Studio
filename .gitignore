@@ -51,6 +51,7 @@ dump.sh
 
 # Demo MCP (datos generados por el servidor del agente)
 demo/.data/
+demo/output/
 
 # Python
 __pycache__/

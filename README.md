@@ -129,6 +129,19 @@ Una vez conectado basta pedirle al agente, por ejemplo:
 > añade una animación de opacidad infinita; guárdalo en la librería como
 > "Banner" y expórtalo a PNG a 2×.»
 
+### Demo
+
+[`demo/`](demo/) trae un agente de OpenCode ya conectado al servidor (permisos:
+`shell` en deny, `edit` deny salvo `output/`):
+
+```bash
+cd demo && opencode        # el agente "vector-studio-demo" sale por defecto
+```
+
+Los resultados quedan en dos sitios: `demo/output/` (SVG + `INDEX.md`, para
+**personas**) y `demo/.data/` (`state.json` + `library.json`, para **agentes**).
+Detalle en [`demo/README.md`](demo/README.md).
+
 ### Datos
 
 El servidor persiste en `~/.vector-studio/` (cambiable con la variable de
