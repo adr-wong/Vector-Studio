@@ -1,0 +1,106 @@
+<mxfile host="app.diagrams.net" agent="opencode">
+  <diagram id="vector-studio-arch" name="Diagrama sin título">
+    <mxGraphModel dx="860" dy="499" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="826" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="agent" parent="1" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;size=30;" value="Agente de IA&#xa;(cliente MCP)" vertex="1">
+          <mxGeometry height="100" width="80" x="130" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="user" parent="1" style="shape=umlActor;whiteSpace=wrap;html=1;verticalLabelPosition=bottom;verticalAlign=top;size=30;" value="Usuario&#xa;Creator / Reuser" vertex="1">
+          <mxGeometry height="100" width="80" x="280" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;fontStyle=1;spacing=8;" value="Navegador — PWA (100% client-side, sin servidor ni login)" vertex="1">
+          <mxGeometry height="520" width="920" x="30" y="210" as="geometry" />
+        </mxCell>
+        <mxCell id="ui" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" value="UI Editor (TypeScript)&#xa;canvas · paneles · inspección · undo/redo" vertex="1">
+          <mxGeometry height="75" width="230" x="280" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="docmodel" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontStyle=1;" value="Modelo de documento compartido&#xa;(única fuente de verdad)" vertex="1">
+          <mxGeometry height="70" width="280" x="330" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="Servidor MCP&#xa;6 grupos de tools: documento · edición ·&#xa;imágenes de referencia · animación · biblioteca · export" vertex="1">
+          <mxGeometry height="90" width="240" x="60" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="worker" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" value="Web Worker + módulo WASM&#xa;booleans de paths · simplificación · offsetting&#xa;(fallback JS si WASM falla)" vertex="1">
+          <mxGeometry height="90" width="280" x="330" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="storage" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" value="Persistencia local&#xa;IndexedDB / OPFS&#xa;(biblioteca + documento)" vertex="1">
+          <mxGeometry height="90" width="200" x="710" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="export" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" value="Exportadores&#xa;SVG (animado) · PNG · WebP · JPEG&#xa;PDF vectorial (Canvas / encodificador)" vertex="1">
+          <mxGeometry height="90" width="200" x="680" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="sw" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="Service Worker — caché versionada (app shell + WASM) → funcionamiento offline" vertex="1">
+          <mxGeometry height="50" width="840" x="40" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="browser" source="mcp" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="docmodel" value="misma API que la UI → resultados intercambiables">
+          <mxGeometry relative="1" y="-5" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="browser" source="docmodel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="worker" value="ops vectoriales pesadas (postMessage + ABI binario)">
+          <mxGeometry relative="1" x="0.6364" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="browser" source="docmodel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;startArrow=block;startFill=1;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="storage" value="guardar / cargar">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="browser" source="docmodel" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="export" value="serializar y exportar">
+          <mxGeometry relative="1" x="0.0103" y="55" as="geometry">
+            <mxPoint y="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="browser" source="sw" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;dashed=1;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.25;entryY=1;entryDx=0;entryDy=0;" target="mcp" value="caché offline">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="refimg" parent="browser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;dashed=1;" value="Imágenes de referencia&#xa;(embebidas en el documento,&#xa;trazado manual — sin auto-trace)" vertex="1">
+          <mxGeometry height="70" width="240" x="70" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="browser" source="refimg" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="ui" value="colocar / transformar (embebida)">
+          <mxGeometry relative="1" x="-0.0929" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="190" y="130" />
+              <mxPoint x="395" y="130" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="note" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=14;fillColor=#ffe6cc;strokeColor=#d79b00;align=left;spacing=6;" value="Sin servicios externos:&#xa;sin cuentas · sin auth · sin cloud&#xa;El único intercambio con el exterior son ARCHIVOS&#xa;(import SVG · export/import biblioteca · descargas)" vertex="1">
+          <mxGeometry height="110" width="240" x="700" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="user" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;" target="ui" value="diseña / edita">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="250" y="100" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="agent" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;" target="mcp" value="invoca tools MCP">
+          <mxGeometry relative="1" x="-0.3028" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="90" y="100" />
+              <mxPoint x="90" y="360" />
+              <mxPoint x="50" y="360" />
+              <mxPoint x="50" y="525" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="ui" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;startArrow=block;startFill=1;" target="docmodel" value="lee / muta">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="export" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" target="note" value="descarga de archivos">
+          <mxGeometry relative="1" x="0.6034" y="-60" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="980" y="605" />
+              <mxPoint x="980" y="135" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
