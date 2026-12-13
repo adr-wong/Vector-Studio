@@ -172,11 +172,23 @@ export class CanvasRenderer {
     this.container.appendChild(this.wrapper);
 
     this.bindPointerEvents();
+    // T-S4: session keyboard (Enter/Esc/Supr) with the input guard.
+    this.bindKeyboardEvents();
 
     // React to document changes.
     this.graph.addEventListener('change', () => this.render());
     // React to selection changes (re-forwarded from app.ts via graph.selectionchange).
-    this.graph.addEventListener('selectionchange', () => this.render());
+    // T-S4: while a draw session is active any selection change comes from
+    // OUTSIDE it (toolbar / inspector / library — in draw mode the canvas
+    // itself never changes the selection) → deactivate the mode without
+    // leftovers instead of just repainting.
+    this.graph.addEventListener('selectionchange', () => {
+      if (this.drawMode === 'draw-polygon') {
+        this.cancelDraw();
+        return;
+      }
+      this.render();
+    });
     // Initial render.
     this.render();
   }
@@ -306,7 +318,7 @@ export class CanvasRenderer {
 
   /**
    * Close the current drawing session (double-click or click on the first
-   * vertex; Enter will drive this from T-S4's keyboard listener).
+   * vertex; Enter drives it from T-S4's keyboard listener).
    *
    * With ≥3 vertices the polygon is created inside ONE transaction —
    * `addElement` + `setElementGeometry` coalesced → exactly one undo entry —
@@ -345,6 +357,57 @@ export class CanvasRenderer {
     this.drawMode = 'select';
     this.drawPoints = [];
     this.drawCursor = null;
+  }
+
+  /**
+   * Session keyboard (plan B2 / T-S4). Priority order (plan §6):
+   *
+   * 1. **Input guard** (ticket 017 precedent, `app.ts` keydown): keys typed
+   *    inside an input/textarea/select/contentEditable are never stolen.
+   * 2. **While `draw-polygon` is active** the session keys are consumed
+   *    BEFORE the global shortcuts: `Escape` = cancel, `Enter` = close,
+   *    `Supr`/`Backspace` = drop the LAST draft vertex — never the selected
+   *    element (app.ts skips its delete branch in draw mode).
+   * 3. **Outside a session** this listener does nothing: undo/redo/delete
+   *    keep living in app.ts exactly as before.
+   */
+  private bindKeyboardEvents(): void {
+    window.addEventListener('keydown', (e) => this.onKeyDown(e));
+  }
+
+  /** Handle one keydown for the active drawing session (see the priority above). */
+  private onKeyDown(e: KeyboardEvent): void {
+    const target = e.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+      return;
+    }
+    if (this.drawMode !== 'draw-polygon') return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.cancelDraw();
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      this.closeDraw();
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      // Supr = borrar el ÚLTIMO borrador (nunca la selección); consume la
+      // tecla aunque el draft esté vacío.
+      e.preventDefault();
+      if (this.drawPoints.length > 0) {
+        this.drawPoints.pop();
+        this.render();
+      }
+      return;
+    }
   }
 
   /* ------------------------------------------------------------------ */

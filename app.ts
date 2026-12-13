@@ -98,10 +98,14 @@ export function initApp(): void {
   // #vs-toolbar), the rest one per dock tab.
   // B2 (T-S3): the Polygon button starts the click-by-click drawing mode on
   // the canvas instead of inserting the default hexagon.
+  // B2 (T-S4): switching to another add tool deactivates an active session.
   new ToolPanel(
     {
       container: toolbarContainer,
       onStartPolygonDraw: () => canvas.startPolygonDraw(),
+      onToolChange: () => {
+        if (canvas.getDrawMode() !== 'select') canvas.cancelDraw();
+      },
     },
     graph,
     selection,
@@ -350,6 +354,10 @@ export function initApp(): void {
         graph.redo();
       }
       if (e.key === 'Backspace' || e.key === 'Delete') {
+        // T-S4 (plan §6): while a draw session is active the session keys own
+        // Supr — the canvas listener drops the LAST draft vertex and consumes
+        // the key first; the selection is NEVER deleted from here.
+        if (canvas.getDrawMode() !== 'select') return;
         const ids = selection.idsSnapshot;
         if (ids.length > 0) {
           // Whole-selection delete (Phase 4.6 A4): one transaction → one undo.

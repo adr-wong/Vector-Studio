@@ -108,6 +108,13 @@ export interface ToolPanelOptions {
    * insert the element with default properties and select it (spec 02:21).
    */
   onStartPolygonDraw?: () => void;
+  /**
+   * B2 (T-S4): fired by EVERY add-element button before its own action, so
+   * switching tools deactivates an active drawing session first (wired to
+   * `canvas.cancelDraw()` in app.ts). Optional: without it (other hosts,
+   * unit tests) the panel behaves exactly as before.
+   */
+  onToolChange?: () => void;
 }
 
 const STRIP_STYLE_ID = 'vs-tool-panel-strip-style';
@@ -178,12 +185,15 @@ export class ToolPanel {
   private selection: Selection;
   /** B2 (T-S3): see ToolPanelOptions.onStartPolygonDraw. */
   private readonly onStartPolygonDraw?: () => void;
+  /** B2 (T-S4): see ToolPanelOptions.onToolChange. */
+  private readonly onToolChange?: () => void;
 
   constructor(options: ToolPanelOptions, graph: DocumentGraph, selection: Selection) {
     this.container = options.container;
     this.graph = graph;
     this.selection = selection;
     this.onStartPolygonDraw = options.onStartPolygonDraw;
+    this.onToolChange = options.onToolChange;
 
     ensureStripStyles();
 
@@ -226,6 +236,9 @@ export class ToolPanel {
         `${iconSvg(label)}<span class="vs-sr-only">${label}</span>`,
       );
       btn.addEventListener('click', () => {
+        // B2 (T-S4): picking any add tool deactivates an active draw session
+        // first (the hook runs BEFORE the button's own action).
+        this.onToolChange?.();
         // B2 (T-S3): with the hook wired the Polygon button enters the drawing
         // mode instead of inserting anything; without it (spec 02:21) it
         // inserts the default hexagon exactly as before.

@@ -314,3 +314,41 @@ describe('ToolPanel — Polygon button draw-mode hook (plan B2 / T-S3)', () => {
     expect(graph.getElementsSortedByZ().map((e) => e.type)).toEqual(['rect']);
   });
 });
+
+describe('ToolPanel — tool-change hook (plan B2 / T-S4)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  it('every add button fires onToolChange BEFORE its own action (switching tools)', () => {
+    const order: string[] = [];
+    const root = new ToolPanel(
+      {
+        container,
+        onToolChange: () => order.push('tool-change'),
+        onStartPolygonDraw: () => order.push('polygon-draw'),
+      },
+      graph,
+      selection,
+    ).getElement();
+
+    // Polygon: the deactivation comes first, then the draw session starts.
+    button(root, 'Polygon').click();
+    expect(order).toEqual(['tool-change', 'polygon-draw']);
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+
+    // Any other tool: deactivation + the default insertion (spec 02:21).
+    order.length = 0;
+    button(root, 'Rectangle').click();
+    expect(order).toEqual(['tool-change']);
+    expect(graph.getElementsSortedByZ().map((e) => e.type)).toEqual(['rect']);
+  });
+});

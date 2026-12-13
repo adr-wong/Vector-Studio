@@ -1453,3 +1453,224 @@ describe('CanvasRenderer — polygon drawing mode (plan B2 / T-S3)', () => {
     expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
   });
 });
+
+describe('CanvasRenderer — draw-mode keyboard + deactivation (plan B2 / T-S4)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+
+  /** Plain click at document coords (identity CTM → client === doc). */
+  function click(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** The draft polyline's `points` attribute, or null when nothing is painted. */
+  function draftPoints(): string | null {
+    return viewport.querySelector('.vs-canvas-draw')?.getAttribute('points') ?? null;
+  }
+
+  /** The committed polygon's vertices (parsed from the document). */
+  function polygonVertices(): Array<{ x: number; y: number }> {
+    const poly = graph.getElementsSortedByZ().find((e) => e.type === 'polygon');
+    expect(poly).toBeDefined();
+    return parsePoints(String(poly!.properties.points ?? '')).points;
+  }
+
+  /**
+   * Dispatch a keydown on `target` (default: the body) so it BUBBLES to the
+   * window listener the canvas installs. Returns the event for
+   * `defaultPrevented` assertions (the session keys must consume the key).
+   */
+  function key(k: string, target: EventTarget = document.body): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('Enter closes the session: the draft becomes ONE polygon in ONE undo entry', () => {
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    const before = graph.getHistory().undo;
+
+    const ev = key('Enter');
+
+    expect(ev.defaultPrevented).toBe(true); // the key is consumed
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(polygonVertices()).toEqual([
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+    ]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull(); // overlay gone with the mode
+  });
+
+  it('Enter with fewer than 3 vertices discards the session like a cancel', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+
+    key('Enter');
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBeNull();
+  });
+
+  it('Escape cancels the session: no element, no history, no overlay leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(60, 60);
+    click(160, 60);
+    click(160, 160);
+
+    const ev = key('Escape');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+
+    // Back in select mode our renderer leaves the key alone (state is what
+    // matters here: `defaultPrevented` would also see renderers left over
+    // from earlier tests of this file, which share the same window).
+    key('Escape');
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('Supr (Delete/Backspace) drops the LAST draft vertex — never the selected element', () => {
+    const rectId = graph.addElement('rect').id; // default rect 50,50 100×60
+    selection.select(rectId);
+    renderer.startPolygonDraw();
+    click(10, 10);
+    click(20, 20);
+    click(30, 30);
+    const before = graph.getHistory().undo;
+
+    const del = key('Delete');
+    expect(del.defaultPrevented).toBe(true);
+    expect(draftPoints()).toBe('10,10 20,20');
+
+    key('Backspace');
+    expect(draftPoints()).toBe('10,10');
+
+    // The selection and its element are untouched, and nothing was committed.
+    expect(selection.idsSnapshot).toEqual([rectId]);
+    expect(graph.getElement(rectId)!.properties.x).toBe(50);
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+
+    // The draft is still a live session: Enter now has <3 vertices → discard.
+    key('Enter');
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1); // only the rect
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('Supr with an empty draft is a no-op and never deletes the selection', () => {
+    const rectId = graph.addElement('rect').id;
+    selection.select(rectId);
+    const before = graph.getHistory().undo;
+
+    renderer.startPolygonDraw();
+    key('Delete');
+
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(draftPoints()).toBeNull();
+    expect(selection.idsSnapshot).toEqual([rectId]);
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('input guard (ticket 017): keys typed in a field never touch the session', () => {
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    const before = graph.getHistory().undo;
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    const evEnter = key('Enter', input);
+    const evEsc = key('Escape', input);
+    const evDel = key('Delete', input);
+
+    expect(evEnter.defaultPrevented).toBe(false);
+    expect(evEsc.defaultPrevented).toBe(false);
+    expect(evDel.defaultPrevented).toBe(false);
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(draftPoints()).toBe('100,100 200,100 200,200');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+
+    input.remove();
+  });
+
+  it('a selection change from outside deactivates the mode without leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+
+    // app.ts forwards Selection 'change' → graph 'selectionchange' (toolbar,
+    // inspector, library… — in draw mode the canvas never changes it itself).
+    graph.dispatchEvent(new CustomEvent('selectionchange'));
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+  });
+
+  it('outside a session the session keys are inert: undo/redo/delete stay in app.ts', () => {
+    const rectId = graph.addElement('rect').id;
+    selection.select(rectId);
+    const before = graph.getHistory().undo;
+
+    key('Enter');
+    key('Escape');
+    key('Delete');
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(selection.idsSnapshot).toEqual([rectId]);
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+});
