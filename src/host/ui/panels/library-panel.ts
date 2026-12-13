@@ -39,11 +39,12 @@ const TAB_KIND: Readonly<Record<LibraryTab, LibraryItemKind>> = {
   presets: 'animation-preset',
 };
 
-/** Row actions available per item kind (spec-04 function table). */
-type ItemAction = 'open' | 'insert' | 'apply' | 'rename' | 'duplicate' | 'export' | 'delete';
+/** Row actions available per item kind (spec-04 function table + ticket 025 'update'). */
+type ItemAction =
+  'open' | 'insert' | 'apply' | 'update' | 'rename' | 'duplicate' | 'export' | 'delete';
 
 const ACTIONS: Readonly<Record<LibraryItemKind, readonly ItemAction[]>> = {
-  document: ['open', 'insert', 'rename', 'duplicate', 'export', 'delete'],
+  document: ['open', 'insert', 'update', 'rename', 'duplicate', 'export', 'delete'],
   shape: ['insert', 'rename', 'duplicate', 'export', 'delete'],
   'animation-preset': ['apply', 'rename', 'duplicate', 'export', 'delete'],
 };
@@ -59,6 +60,7 @@ const ACTION_LABELS: Readonly<Record<ItemAction, string>> = {
   open: 'Open',
   insert: 'Insert',
   apply: 'Apply',
+  update: 'Update',
   rename: 'Rename',
   duplicate: 'Duplicate',
   export: 'Export',
@@ -610,6 +612,20 @@ export class LibraryPanel {
       case 'duplicate': {
         const copy = await this.service.duplicate(item.id);
         this.setStatus(`Duplicated as "${copy !== null ? copy.name : ''}".`);
+        break;
+      }
+      case 'update': {
+        const confirmed = window.confirm(
+          `Overwrite "${item.name}" with the current document? ` +
+            'The saved version will be replaced and cannot be undone.',
+        );
+        if (!confirmed) break;
+        const updated = await this.service.updateCurrentDocument(item.id);
+        this.setStatus(
+          updated !== null
+            ? `Updated "${updated.name}" with the current document.`
+            : 'Could not update that item.',
+        );
         break;
       }
       case 'delete': {

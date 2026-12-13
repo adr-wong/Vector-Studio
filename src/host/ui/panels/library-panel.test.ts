@@ -1,8 +1,9 @@
 /**
  * src/host/ui/panels/library-panel.test.ts — Phase 4 library panel UI: shell
  * render, tab switching, search, every row/primary action (save doc / shape /
- * preset, open, insert, apply, rename, duplicate, delete), the built-in shape
- * preset grid, export (single + selected + all) and import (valid + invalid JSON).
+ * preset, open, insert, apply, update, rename, duplicate, delete), the
+ * built-in shape preset grid, export (single + selected + all) and import
+ * (valid + invalid JSON).
  *
  * Real stack throughout: MemoryLibraryBackend → LibraryStore → DocumentGraph →
  * Selection → LibraryService → LibraryPanel (no service mocks), with only the
@@ -255,6 +256,36 @@ describe('LibraryPanel', () => {
     rowButton(rows()[0], 'delete').click();
     await vi.waitFor(() => expect(rows().length).toBe(0));
     await vi.waitFor(() => expect(statusText()).toContain('Deleted "Doomed"'));
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 7b. Update / overwrite (ticket 025)                                */
+  /* ------------------------------------------------------------------ */
+
+  it('updates a saved document only after confirmation', async () => {
+    graph.addElement('rect');
+    await service.saveCurrentDocument('Doc');
+    const id = rows()[0].getAttribute('data-lib-id');
+    if (id === null) throw new Error('row has no data-lib-id');
+
+    // Declined confirmation → nothing overwritten, no status.
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    rowButton(rows()[0], 'update').click();
+    expect(statusText()).not.toContain('Updated');
+    const before = service.get(id);
+    if (before?.kind !== 'document') throw new Error('expected a document item');
+    expect(before.content.elements).toHaveLength(1);
+
+    // Confirmed → the saved item now mirrors the edited working document.
+    confirmSpy.mockReturnValue(true);
+    graph.addElement('ellipse');
+    rowButton(rows()[0], 'update').click();
+
+    await vi.waitFor(() => expect(statusText()).toContain('Updated "Doc"'));
+    const stored = service.get(id);
+    if (stored?.kind !== 'document') throw new Error('expected a document item');
+    expect(stored.content.elements).toHaveLength(2);
+    expect(rows().length).toBe(1); // same item, no duplicate created
   });
 
   /* ------------------------------------------------------------------ */

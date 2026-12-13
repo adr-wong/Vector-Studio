@@ -303,6 +303,22 @@ export class LibraryService {
   }
 
   /**
+   * Ticket 025 (update/overwrite, NOT a spec-04 row): replace a saved
+   * 'document' item with the CURRENT working document — same id and name,
+   * new deep-cloned content, a regenerated thumbnail and a fresh
+   * `updatedAt`. Returns null for unknown ids or non-document items.
+   */
+  async updateCurrentDocument(id: string): Promise<LibraryItem | null> {
+    const item = this.store.get(id);
+    if (item === undefined || item.kind !== 'document') return null;
+    const doc = structuredClone(this.graph.getDocument());
+    return this.store.updateContent(id, {
+      content: doc,
+      thumbnail: documentThumbnail(doc),
+    });
+  }
+
+  /**
    * Spec-04 table: "open library item" — loads a saved document into the
    * graph and returns true; false for unknown ids or non-document items.
    * Opening loads a NEW document context: undo history is cleared (same as

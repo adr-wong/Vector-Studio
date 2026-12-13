@@ -240,6 +240,30 @@ export class LibraryStore extends EventTarget {
   }
 
   /**
+   * Overwrite an item's content and thumbnail in place (ticket 025: the
+   * "update/overwrite" of a saved document). Keeps `id`, `name`, `kind` and
+   * `createdAt`; stamps a fresh `updatedAt`. The `content` is DEEP-CLONED on
+   * the way in. Returns null when `id` is unknown.
+   */
+  async updateContent(
+    id: string,
+    input: { content: LibraryItem['content']; thumbnail: string },
+  ): Promise<LibraryItem | null> {
+    const source = this.cache.find((item) => item.id === id);
+    if (source === undefined) return null;
+    const updated = assembleItem({
+      ...source,
+      content: structuredClone(input.content),
+      thumbnail: input.thumbnail,
+      updatedAt: Date.now(),
+    });
+    await this.backend.put(updated);
+    this.replaceCached(updated);
+    this.dispatchChange();
+    return updated;
+  }
+
+  /**
    * Build a {@link LibraryFile} envelope (spec-04: the exported file
    * re-imports into another library).
    *

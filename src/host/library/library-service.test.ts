@@ -2,10 +2,11 @@
  * src/host/library/library-service.test.ts — LibraryService unit tests (spec 04).
  *
  * Covers the spec-04 function table through the service layer: save/open/
- * insert for documents, the save-as-shape round-trip (geometry and styling
- * preserved, ids freshened only on insert), animation-preset save/apply as
- * ONE undo entry, built-in shape presets, built-in animation presets (T-B2),
- * store passthroughs (export/import, subscribe), and the pure thumbnail helpers.
+ * insert for documents, the ticket-025 document overwrite, the save-as-shape
+ * round-trip (geometry and styling preserved, ids freshened only on insert),
+ * animation-preset save/apply as ONE undo entry, built-in shape presets,
+ * built-in animation presets (T-B2), store passthroughs (export/import,
+ * subscribe), and the pure thumbnail helpers.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -183,6 +184,68 @@ describe('LibraryService — saveCurrentDocument', () => {
     graph.addElement('ellipse');
     expect(graph.getDocument().elements).toHaveLength(2);
     expect(JSON.stringify(item.content)).toBe(savedJson);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* updateCurrentDocument (ticket 025)                                  */
+/* ------------------------------------------------------------------ */
+
+describe('LibraryService — updateCurrentDocument', () => {
+  it('overwrites a saved document with the current working document, keeping id/name and regenerating the thumbnail', async () => {
+    const { service, store, graph } = await createFixture();
+    graph.createDocument({ title: 'Poster' });
+    graph.addElement('rect');
+    const saved = await service.saveCurrentDocument();
+    const originalJson = JSON.stringify(store.get(saved.id)?.content);
+
+    // Edit the working document, then overwrite the saved item with it.
+    graph.addElement('ellipse');
+    const updated = await service.updateCurrentDocument(saved.id);
+
+    expect(updated).not.toBeNull();
+    expect(updated!.id).toBe(saved.id);
+    expect(updated!.name).toBe('Poster');
+    expect(updated!.kind).toBe('document');
+    expect(updated!.thumbnail.startsWith('data:image/svg+xml')).toBe(true);
+    expect(JSON.stringify(updated!.content)).toBe(JSON.stringify(graph.getDocument()));
+
+    // The stored item now carries the edited document (2 elements), the old
+    // snapshot is gone, and no duplicate item was created.
+    const stored = store.get(saved.id);
+    if (stored?.kind !== 'document') throw new Error('expected a document item');
+    expect(stored.content.elements).toHaveLength(2);
+    expect(JSON.stringify(stored.content)).not.toBe(originalJson);
+    expect(store.count()).toBe(1);
+  });
+
+  it('stores a deep clone so later graph edits never touch the updated item', async () => {
+    const { service, store, graph } = await createFixture();
+    graph.createDocument({ title: 'Snapshot' });
+    graph.addElement('rect');
+    const saved = await service.saveCurrentDocument();
+
+    const updated = await service.updateCurrentDocument(saved.id);
+    if (updated === null) throw new Error('expected an updated item');
+    const updatedJson = JSON.stringify(updated.content);
+
+    graph.addElement('ellipse');
+    expect(JSON.stringify(store.get(saved.id)?.content)).toBe(updatedJson);
+  });
+
+  it('returns null for unknown ids and non-document items', async () => {
+    const { service, store, graph } = await createFixture();
+    graph.createDocument({ title: 'Poster' });
+    const shapeItem = await store.add({
+      kind: 'shape',
+      name: 'Shape',
+      content: { width: 10, height: 10, elements: [] },
+      thumbnail: 'data:image/svg+xml,x',
+    });
+
+    expect(await service.updateCurrentDocument('lib_missing')).toBeNull();
+    expect(await service.updateCurrentDocument(shapeItem.id)).toBeNull();
+    expect(store.get(shapeItem.id)?.name).toBe('Shape');
   });
 });
 

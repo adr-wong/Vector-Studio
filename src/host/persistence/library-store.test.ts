@@ -2,8 +2,9 @@
  * src/host/persistence/library-store.test.ts — LibraryStore unit tests (spec 04).
  *
  * Covers the spec-04 store contract: add/search/rename/duplicate/remove,
- * export/import envelope round-trips and conflict resolution, restart
- * survival over a JSON serialization boundary, and the 'change' notification.
+ * the ticket-025 content overwrite, export/import envelope round-trips and
+ * conflict resolution, restart survival over a JSON serialization boundary,
+ * and the 'change' notification.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -380,6 +381,71 @@ describe('LibraryStore remove', () => {
 
     // Unknown id → false, no second event.
     expect(await store.remove(item.id)).toBe(false);
+    expect(batches).toHaveLength(1);
+    stop();
+  });
+});
+
+describe('LibraryStore updateContent', () => {
+  it('overwrites content and thumbnail in place (id/name/kind/createdAt kept, updatedAt bumped), deep-clones, fires change, and returns null for unknown ids', async () => {
+    const { store, backend } = await makeStore();
+    const nowSpy = vi.spyOn(Date, 'now');
+    nowSpy.mockReturnValue(1000);
+    const item = await store.add({
+      kind: 'document',
+      name: 'Poster',
+      content: documentContent(),
+      thumbnail: THUMBNAIL,
+    });
+    const { batches, stop } = watchChanges(store);
+
+    const NEW_THUMBNAIL =
+      'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cpath d=%22M0 0%22/%3E%3C/svg%3E';
+    const newContent = documentContent();
+    newContent.metadata.title = 'Poster v2';
+    nowSpy.mockReturnValue(9000);
+    const updated = await store.updateContent(item.id, {
+      content: newContent,
+      thumbnail: NEW_THUMBNAIL,
+    });
+    nowSpy.mockRestore();
+
+    // Identity kept, content/thumbnail/timestamp replaced.
+    expect(updated).not.toBeNull();
+    expect(updated!.id).toBe(item.id);
+    expect(updated!.name).toBe('Poster');
+    expect(updated!.kind).toBe('document');
+    expect(updated!.createdAt).toBe(1000);
+    expect(updated!.updatedAt).toBe(9000);
+    expect(updated!.thumbnail).toBe(NEW_THUMBNAIL);
+    expect(store.count()).toBe(1);
+
+    // The overwrite reached the cache AND the backend (restart survival).
+    const stored = store.get(item.id);
+    if (stored?.kind !== 'document') throw new Error('expected a document item');
+    expect(stored.thumbnail).toBe(NEW_THUMBNAIL);
+    expect(stored.content.metadata.title).toBe('Poster v2');
+    const reloaded = await backend.getAll();
+    expect(reloaded).toHaveLength(1);
+    expect(reloaded[0].thumbnail).toBe(NEW_THUMBNAIL);
+
+    // ONE change event with the full listing.
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(1);
+
+    // Deep clone: mutating the caller's content never reaches the store.
+    newContent.metadata.title = 'Mutated';
+    const afterMutation = store.get(item.id);
+    if (afterMutation?.kind !== 'document') throw new Error('expected a document item');
+    expect(afterMutation.content.metadata.title).toBe('Poster v2');
+
+    // Unknown id → null, no persistence, no event.
+    expect(
+      await store.updateContent('lib_missing', {
+        content: documentContent(),
+        thumbnail: THUMBNAIL,
+      }),
+    ).toBeNull();
     expect(batches).toHaveLength(1);
     stop();
   });
