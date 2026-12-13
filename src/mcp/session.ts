@@ -43,11 +43,7 @@ export class VectorStudioSession {
   readonly persistence: PersistenceAdapter;
   private readonly documentGraph: DocumentGraph;
 
-  private constructor(
-    persistence: PersistenceAdapter,
-    store: LibraryStore,
-    graph: DocumentGraph,
-  ) {
+  private constructor(persistence: PersistenceAdapter, store: LibraryStore, graph: DocumentGraph) {
     this.persistence = persistence;
     this.store = store;
     this.documentGraph = graph;

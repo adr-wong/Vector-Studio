@@ -24,19 +24,40 @@ Returns the document: handle id, canvas size and metadata. Defaults match the UI
 
 Example: { "width": 640, "height": 480, "title": "Logo" }`,
       inputSchema: z.strictObject({
-        width: z.number().finite().positive().max(100_000).optional().describe('Canvas width in px (default 800).'),
-        height: z.number().finite().positive().max(100_000).optional().describe('Canvas height in px (default 600).'),
-        title: z.string().min(1).max(200).optional().describe('Document title (default "Untitled").'),
+        width: z
+          .number()
+          .finite()
+          .positive()
+          .max(100_000)
+          .optional()
+          .describe('Canvas width in px (default 800).'),
+        height: z
+          .number()
+          .finite()
+          .positive()
+          .max(100_000)
+          .optional()
+          .describe('Canvas height in px (default 600).'),
+        title: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Document title (default "Untitled").'),
       }),
       annotations: MUTATES,
     },
     async (args) =>
       guard(() =>
-        mutating(session, () => structuredClone(session.createDocument({
-          width: args.width,
-          height: args.height,
-          title: args.title,
-        }))),
+        mutating(session, () =>
+          structuredClone(
+            session.createDocument({
+              width: args.width,
+              height: args.height,
+              title: args.title,
+            }),
+          ),
+        ),
       ),
   );
 
@@ -84,7 +105,7 @@ Example: { "document": { "width": 800, "height": 600, "elements": [] } }`,
     {
       title: 'Clear document',
       description:
-        'Reset the canvas: every element and reference image is removed (document size and title are kept). Undoable, like the UI\'s Reset button.',
+        "Reset the canvas: every element and reference image is removed (document size and title are kept). Undoable, like the UI's Reset button.",
       inputSchema: z.strictObject({}),
       annotations: DELETES,
     },
@@ -109,7 +130,9 @@ mode "replace" swaps the whole document (no history); mode "insert" adds the SVG
 Example: { "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "mode": "insert" }`,
       inputSchema: z.strictObject({
         svg: z.string().min(1).max(5_000_000).describe('Complete SVG source markup.'),
-        mode: z.enum(['replace', 'insert']).describe('"replace" swaps the document, "insert" appends elements.'),
+        mode: z
+          .enum(['replace', 'insert'])
+          .describe('"replace" swaps the document, "insert" appends elements.'),
       }),
       annotations: MUTATES,
     },
@@ -150,7 +173,8 @@ Example: { "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "mode
     'vs_document_undo',
     {
       title: 'Undo',
-      description: 'Undo one history entry and return the restored document. Empty history → state_conflict.',
+      description:
+        'Undo one history entry and return the restored document. Empty history → state_conflict.',
       inputSchema: z.strictObject({}),
       annotations: MUTATES,
     },
@@ -172,7 +196,8 @@ Example: { "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\">…</svg>", "mode
     'vs_document_redo',
     {
       title: 'Redo',
-      description: 'Redo one undone entry and return the restored document. Nothing to redo → state_conflict.',
+      description:
+        'Redo one undone entry and return the restored document. Nothing to redo → state_conflict.',
       inputSchema: z.strictObject({}),
       annotations: MUTATES,
     },

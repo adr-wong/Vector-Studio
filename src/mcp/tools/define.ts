@@ -18,7 +18,14 @@
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/server';
 
 import { errorMessage } from '../../shared/errors.js';
-import { ToolError, envelopeText, failure, mutated, success, type ToolResult } from '../response.js';
+import {
+  ToolError,
+  envelopeText,
+  failure,
+  mutated,
+  success,
+  type ToolResult,
+} from '../response.js';
 import type { VectorStudioSession } from '../session.js';
 
 /** Envelope → MCP tool result: the text block is always the envelope JSON. */
@@ -40,8 +47,7 @@ export async function guard(
   try {
     return toCallToolResult(await handler());
   } catch (err) {
-    const toolError =
-      err instanceof ToolError ? err : new ToolError('internal', errorMessage(err));
+    const toolError = err instanceof ToolError ? err : new ToolError('internal', errorMessage(err));
     return toCallToolResult(failure(toolError));
   }
 }

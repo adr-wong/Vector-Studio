@@ -44,10 +44,14 @@ export class ToolError extends Error {
   readonly changed: boolean;
   readonly subject: ErrorSubject | undefined;
 
-  constructor(code: ToolErrorCode, message: string, options: {
-    changed?: boolean;
-    subject?: ErrorSubject;
-  } = {}) {
+  constructor(
+    code: ToolErrorCode,
+    message: string,
+    options: {
+      changed?: boolean;
+      subject?: ErrorSubject;
+    } = {},
+  ) {
     super(message);
     this.name = 'ToolError';
     this.code = code;

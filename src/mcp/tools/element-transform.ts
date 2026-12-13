@@ -114,12 +114,17 @@ Example: { "id": "el_…", "sx": 1.5, "sy": 1.5 }`,
     },
     async (args) =>
       guard(() =>
-        runElementMutation(session, args.id, (element, graph) => {
-          const bounds = getElementBounds(element);
-          const ox = args.ox ?? bounds.centerX;
-          const oy = args.oy ?? bounds.centerY;
-          return graph.scaleElement(args.id, args.sx, args.sy, ox, oy);
-        }, `Element could not be scaled: ${args.id}`),
+        runElementMutation(
+          session,
+          args.id,
+          (element, graph) => {
+            const bounds = getElementBounds(element);
+            const ox = args.ox ?? bounds.centerX;
+            const oy = args.oy ?? bounds.centerY;
+            return graph.scaleElement(args.id, args.sx, args.sy, ox, oy);
+          },
+          `Element could not be scaled: ${args.id}`,
+        ),
       ),
   );
 
@@ -172,7 +177,8 @@ Example: { "id": "el_…", "sx": 1.5, "sy": 1.5 }`,
     'vs_element_set_font',
     {
       title: 'Set text font',
-      description: 'Set font family and/or size on a TEXT element. Non-text target → invalid_input.',
+      description:
+        'Set font family and/or size on a TEXT element. Non-text target → invalid_input.',
       inputSchema: z.strictObject({
         id: idField('Element'),
         family: z.string().min(1).max(200).optional().describe('font-family, e.g. "sans-serif".'),

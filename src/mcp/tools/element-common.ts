@@ -86,7 +86,11 @@ export function splitProperties(properties: ElementProperties): {
 }
 
 /** Apply a property bag to an element: geometry through the validating path. */
-export function applyProperties(graph: DocumentGraph, id: string, properties: ElementProperties): void {
+export function applyProperties(
+  graph: DocumentGraph,
+  id: string,
+  properties: ElementProperties,
+): void {
   const { geometry, style } = splitProperties(properties);
   if (geometry.d !== undefined || geometry.points !== undefined) {
     graph.setElementGeometry(id, geometry);

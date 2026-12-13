@@ -12,11 +12,7 @@ import type { DocumentGraph } from '../../host/scene-graph/graph.js';
 import { MUTATES, READ_ONLY, guard, mutating } from './define.js';
 import { ToolError, lockedNoOp, success } from '../response.js';
 import type { VectorStudioSession } from '../session.js';
-import {
-  ELEMENT_TYPES,
-  elementProperties,
-  idField,
-} from './schemas.js';
+import { ELEMENT_TYPES, elementProperties, idField } from './schemas.js';
 import {
   applyProperties,
   assertGeometryProperties,
@@ -64,14 +60,20 @@ type is one of rect | ellipse | line | path | polygon | text — the same defaul
 
 Example: { "type": "rect", "properties": { "x": 40, "y": 40, "width": 200, "height": 120, "fill": "#ef4444" } }`,
       inputSchema: z.strictObject({
-        type: z.enum(ELEMENT_TYPES).describe('Element type to create (groups come from vs_element_group).'),
-        properties: elementProperties.optional().describe('Initial properties applied in the same call (ONE undo entry).'),
+        type: z
+          .enum(ELEMENT_TYPES)
+          .describe('Element type to create (groups come from vs_element_group).'),
+        properties: elementProperties
+          .optional()
+          .describe('Initial properties applied in the same call (ONE undo entry).'),
         id: z
           .string()
           .min(1)
           .max(200)
           .optional()
-          .describe('Optional client-supplied id (must be unused; omit to let the host generate one).'),
+          .describe(
+            'Optional client-supplied id (must be unused; omit to let the host generate one).',
+          ),
       }),
       annotations: MUTATES,
     },
@@ -131,7 +133,9 @@ This is how you discover element ids for every other tool.`,
 Example: { "ids": ["el_a", "el_b"] } → { "x": 10, "y": 10, "width": 300, "height": 120, … }`,
       inputSchema: z.union([
         z.strictObject({ id: idField('Element') }),
-        z.strictObject({ ids: z.array(idField('Element')).min(1).max(500).describe('Elements to measure.') }),
+        z.strictObject({
+          ids: z.array(idField('Element')).min(1).max(500).describe('Elements to measure.'),
+        }),
       ]),
       annotations: READ_ONLY,
     },

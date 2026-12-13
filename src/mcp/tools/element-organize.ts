@@ -31,7 +31,12 @@ export function registerElementOrganizeTools(
 Every id must exist (unknown id → not_found, nothing changes). Groups nest: children keep their relative geometry.`,
       inputSchema: z.strictObject({
         ids: z.array(idField('Element')).min(1).max(500).describe('Elements to group.'),
-        groupId: z.string().min(1).max(200).optional().describe('Optional client-supplied group id.'),
+        groupId: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe('Optional client-supplied group id.'),
       }),
       annotations: MUTATES,
     },
