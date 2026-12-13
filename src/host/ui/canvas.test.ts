@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
+import { getElementBounds } from '../scene-graph/transform.js';
 import { CanvasRenderer } from './canvas.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
@@ -1000,5 +1001,204 @@ describe('CanvasRenderer — marquee (rubber-band) selection (Phase 4.6 A3)', ()
     expect(selection.has(rectB)).toBe(true);
     expect(selection.has(rectC)).toBe(false);
     expect(selection.selectedReferenceId).toBeUndefined(); // refs are never marquee-selected
+  });
+});
+
+describe('CanvasRenderer — line endpoint handles (plan B1 / T-S2)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let lineId: string;
+
+  /** Plain click at document coords (identity CTM → client === doc). */
+  function click(x: number, y: number, init: PointerEventInit = {}): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1, ...init }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0, ...init }),
+    );
+  }
+
+  /** Full endpoint gesture: pointerdown on the handle, one move, pointerup. */
+  function dragHandle(
+    handle: Element,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    init: PointerEventInit = {},
+  ): void {
+    handle.dispatchEvent(
+      pointerEvent('pointerdown', {
+        bubbles: true,
+        clientX: fromX,
+        clientY: fromY,
+        buttons: 1,
+        ...init,
+      }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointermove', {
+        bubbles: true,
+        clientX: toX,
+        clientY: toY,
+        buttons: 1,
+        ...init,
+      }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: toX, clientY: toY, buttons: 0, ...init }),
+    );
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    lineId = graph.addElement('line').id; // default line: (50,50) → (150,110)
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('a selected line renders exactly 2 endpoint handles + the intact bbox outline (no 8-box)', () => {
+    click(100, 80); // line body → select
+
+    const handles = viewport.querySelectorAll('.vs-canvas-handle');
+    expect(handles).toHaveLength(2);
+    expect(handles[0].getAttribute('data-line-endpoint')).toBe('p1');
+    expect(handles[0].getAttribute('x')).toBe('46'); // 50 − 4 (8 px centered)
+    expect(handles[0].getAttribute('y')).toBe('46');
+    expect(handles[1].getAttribute('data-line-endpoint')).toBe('p2');
+    expect(handles[1].getAttribute('x')).toBe('146'); // 150 − 4
+    expect(handles[1].getAttribute('y')).toBe('106'); // 110 − 4
+    expect(viewport.querySelectorAll('[data-handle-index]')).toHaveLength(0);
+
+    // The bbox outline is kept as-is (body drag / marquee frame).
+    const outline = viewport.querySelector('.vs-canvas-selection');
+    expect(outline).not.toBeNull();
+    expect(outline!.getAttribute('x')).toBe('50');
+    expect(outline!.getAttribute('y')).toBe('50');
+    expect(outline!.getAttribute('width')).toBe('100');
+    expect(outline!.getAttribute('height')).toBe('60');
+    expect(outline!.getAttribute('stroke')).toBe('#2563eb');
+    expect(outline!.getAttribute('stroke-dasharray')).toBe('6,4');
+  });
+
+  it('dragging the p2 handle moves ONLY p2 (p1 fixed); one gesture = exactly one undo entry', () => {
+    click(100, 80);
+    const before = graph.getHistory().undo;
+
+    const handle = viewport.querySelector('[data-line-endpoint="p2"]');
+    expect(handle).not.toBeNull();
+    dragHandle(handle!, 150, 110, 200, 140);
+
+    const p = graph.getElement(lineId)!.properties;
+    expect(p.x1).toBe(50); // fixed endpoint untouched
+    expect(p.y1).toBe(50);
+    expect(p.x2).toBe(200); // dragged endpoint follows the pointer exactly
+    expect(p.y2).toBe(140);
+    expect(graph.getHistory().undo).toBe(before + 1); // one gesture = one entry
+
+    graph.undo();
+    expect(graph.getElement(lineId)!.properties.x2).toBe(150);
+    expect(graph.getElement(lineId)!.properties.y2).toBe(110);
+    expect(graph.getHistory().undo).toBe(before); // single undo rolls back the whole gesture
+  });
+
+  it('dragging the p1 handle moves ONLY p1 (p2 fixed); one gesture = one undo entry', () => {
+    click(100, 80);
+    const before = graph.getHistory().undo;
+
+    const handle = viewport.querySelector('[data-line-endpoint="p1"]');
+    expect(handle).not.toBeNull();
+    dragHandle(handle!, 50, 50, 80, 90);
+
+    const p = graph.getElement(lineId)!.properties;
+    expect(p.x1).toBe(80);
+    expect(p.y1).toBe(90);
+    expect(p.x2).toBe(150); // opposite endpoint untouched
+    expect(p.y2).toBe(110);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('Shift snaps the dragged p2 to a multiple of 45° around the fixed p1, preserving the distance', () => {
+    click(100, 80);
+    const handle = viewport.querySelector('[data-line-endpoint="p2"]');
+    expect(handle).not.toBeNull();
+    // Raw pointer (200,120) from origin (50,50) ≈ 25° → snapped to 45°.
+    dragHandle(handle!, 150, 110, 200, 120, { shiftKey: true });
+
+    const p = graph.getElement(lineId)!.properties;
+    expect(p.x1).toBe(50);
+    expect(p.y1).toBe(50);
+    const dx = (p.x2 ?? 0) - 50;
+    const dy = (p.y2 ?? 0) - 50;
+    expect((Math.atan2(dy, dx) * 180) / Math.PI).toBeCloseTo(45, 9);
+    expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(150, 70), 6);
+  });
+
+  it('Shift snaps around the fixed p2 when dragging p1 (origin = the opposite endpoint)', () => {
+    click(100, 80);
+    const handle = viewport.querySelector('[data-line-endpoint="p1"]');
+    expect(handle).not.toBeNull();
+    // Raw pointer (100,50) from origin (150,110) ≈ −130° → snapped to −135°.
+    dragHandle(handle!, 50, 50, 100, 50, { shiftKey: true });
+
+    const p = graph.getElement(lineId)!.properties;
+    expect(p.x2).toBe(150); // fixed endpoint untouched
+    expect(p.y2).toBe(110);
+    const dx = (p.x1 ?? 0) - 150;
+    const dy = (p.y1 ?? 0) - 110;
+    expect((Math.atan2(dy, dx) * 180) / Math.PI).toBeCloseTo(-135, 9);
+    expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(50, 60), 6);
+  });
+
+  it('the other seven element types keep the byte-identical 8-handle box', () => {
+    const OTHER_TYPES = ['rect', 'ellipse', 'path', 'polygon', 'text', 'image', 'group'] as const;
+    // Same order as HANDLE_POSITIONS in canvas.ts (dx, dy in {0,1,2}).
+    const POS: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [0, 1],
+      [2, 1],
+      [0, 2],
+      [1, 2],
+      [2, 2],
+    ];
+
+    for (const type of OTHER_TYPES) {
+      const el = graph.addElement(type);
+      selection.set([el.id]);
+      renderer.refresh();
+
+      const b = getElementBounds(el);
+      const handles = viewport.querySelectorAll('.vs-canvas-handle');
+      expect(handles, type).toHaveLength(8);
+      expect(viewport.querySelectorAll('[data-line-endpoint]'), type).toHaveLength(0);
+      handles.forEach((h, i) => {
+        const [dx, dy] = POS[i];
+        expect(h.getAttribute('data-handle-index'), type).toBe(String(i));
+        expect(h.getAttribute('x'), type).toBe(String(b.left + (b.width * dx) / 2 - 4));
+        expect(h.getAttribute('y'), type).toBe(String(b.top + (b.height * dy) / 2 - 4));
+      });
+
+      const outline = viewport.querySelector('.vs-canvas-selection');
+      expect(outline, type).not.toBeNull();
+      expect(outline!.getAttribute('stroke'), type).toBe('#2563eb');
+    }
   });
 });

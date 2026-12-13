@@ -11,6 +11,7 @@
 import type { DocumentGraph } from '../scene-graph/graph.js';
 import type { Selection } from '../scene-graph/selection.js';
 import type { Element, ReferenceImage } from '../../shared/model.js';
+import { snapAngle } from '../../shared/geometry/snap-angle.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -96,6 +97,10 @@ export class CanvasRenderer {
     width: number;
     height: number;
   } | null = null;
+  /** Endpoint handle being dragged on a line (B1): 'p1' | 'p2', or null when
+   * idle. Mutually exclusive with dragHandleIndex (the 8-box resize) and with
+   * dragRefId — a gesture sets at most one of them. */
+  private dragLineEndpoint: 'p1' | 'p2' | null = null;
   private inGesture = false;
 
   /** Active marquee (rubber-band) gesture in document coords, or null when
@@ -350,9 +355,21 @@ export class CanvasRenderer {
         const element = this.graph.getElement(id);
         if (!element) continue;
         const isPrimary = id === primary;
+        // B1 (Opción 1): a primary line gets its two endpoint handles instead
+        // of the 8-box; every other type keeps the unchanged options below.
+        const line =
+          isPrimary && element.type === 'line'
+            ? {
+                x1: element.properties.x1 ?? 0,
+                y1: element.properties.y1 ?? 0,
+                x2: element.properties.x2 ?? 0,
+                y2: element.properties.y2 ?? 0,
+              }
+            : undefined;
         this.drawSelectionBox(getElementBounds(element), {
           color: isPrimary ? PRIMARY_SELECTION_COLOR : SECONDARY_SELECTION_COLOR,
           handles: isPrimary,
+          line,
         });
       }
     }
@@ -486,7 +503,14 @@ export class CanvasRenderer {
    */
   private drawSelectionBox(
     b: Bounds,
-    options: { color: string; refHandle?: boolean; handles?: boolean },
+    options: {
+      color: string;
+      refHandle?: boolean;
+      handles?: boolean;
+      /** Line endpoints (B1): when present the 8-box is replaced by exactly
+       * two endpoint handles; the bbox outline above is drawn unchanged. */
+      line?: { x1: number; y1: number; x2: number; y2: number };
+    },
   ): void {
     const size = 8;
     const refHandle = options.refHandle === true;
@@ -508,6 +532,34 @@ export class CanvasRenderer {
 
     // Handles.
     if (!withHandles) return;
+
+    // Line (B1 Opción 1): exactly two 8 px handles centered on (x1,y1) and
+    // (x2,y2), tagged with data-line-endpoint so the pointer handlers can
+    // start an endpoint gesture. The 8-box below stays byte-identical for
+    // the other seven types.
+    if (options.line) {
+      const endpoints = [
+        { key: 'p1', x: options.line.x1, y: options.line.y1 },
+        { key: 'p2', x: options.line.x2, y: options.line.y2 },
+      ];
+      for (const ep of endpoints) {
+        const handle = document.createElementNS(SVG_NS, 'rect');
+        handle.setAttribute('x', String(ep.x - size / 2));
+        handle.setAttribute('y', String(ep.y - size / 2));
+        handle.setAttribute('width', String(size));
+        handle.setAttribute('height', String(size));
+        handle.setAttribute('fill', options.color);
+        handle.setAttribute('stroke', '#ffffff');
+        handle.setAttribute('stroke-width', '1');
+        handle.setAttribute('cursor', 'move');
+        handle.style.cursor = 'move';
+        handle.setAttribute('data-line-endpoint', ep.key);
+        handle.classList.add(CLASSES.handle);
+        this.viewport.appendChild(handle);
+      }
+      return;
+    }
+
     HANDLE_POSITIONS.forEach((pos, i) => {
       const hx = b.left + (b.width * pos.dx) / 2 - size / 2;
       const hy = b.top + (b.height * pos.dy) / 2 - size / 2;
@@ -693,6 +745,28 @@ export class CanvasRenderer {
       }
     }
 
+    // Line endpoint handle (B1): start an endpoint gesture — only the
+    // dragged endpoint will move (setLineEndpoint in onPointerMove), the
+    // opposite one stays fixed. Must run BEFORE the hit test below, since
+    // the handle sits on the line's bbox corner and would otherwise start a
+    // plain body-move gesture.
+    const endpointAttr = target ? target.getAttribute('data-line-endpoint') : null;
+    if (endpointAttr === 'p1' || endpointAttr === 'p2') {
+      const primaryId = this.selection.primary;
+      const element = primaryId != null ? this.graph.getElement(primaryId) : undefined;
+      if (primaryId != null && element && element.type === 'line' && !element.locked) {
+        if (!this.inGesture) {
+          this.graph.beginTransaction();
+        }
+        this.inGesture = true;
+        this.isDragging = true;
+        this.dragLineEndpoint = endpointAttr;
+        this.dragElementId = primaryId;
+        this.render();
+        return;
+      }
+    }
+
     const hit = this.findHitTarget(x, y);
 
     if (hit?.kind === 'ref') {
@@ -774,6 +848,27 @@ export class CanvasRenderer {
       this.marquee.currentX = x;
       this.marquee.currentY = y;
       this.render();
+      return;
+    }
+
+    // Endpoint mode (B1): dragging one of a line's two endpoint handles moves
+    // ONLY that endpoint — the opposite endpoint is read as the snap origin
+    // and never written. Without Shift the pointer position is written as-is
+    // (no 1 px clamp, no orientation normalization); with Shift snapAngle
+    // rotates the fixed-endpoint → pointer vector onto the nearest multiple
+    // of 45°, preserving its distance. All mutations run inside the gesture
+    // transaction opened at pointerdown → one undo entry per gesture.
+    if (this.dragLineEndpoint !== null && this.dragElementId) {
+      const element = this.graph.getElement(this.dragElementId);
+      if (element && element.type === 'line') {
+        const p = element.properties;
+        const origin =
+          this.dragLineEndpoint === 'p1'
+            ? { x: p.x2 ?? 0, y: p.y2 ?? 0 }
+            : { x: p.x1 ?? 0, y: p.y1 ?? 0 };
+        const target = e.shiftKey ? snapAngle(origin, { x, y }) : { x, y };
+        this.graph.setLineEndpoint(this.dragElementId, this.dragLineEndpoint, target.x, target.y);
+      }
       return;
     }
 
@@ -943,6 +1038,7 @@ export class CanvasRenderer {
     this.dragStartDoc = null;
     this.dragHandleIndex = null;
     this.dragStartBounds = null;
+    this.dragLineEndpoint = null;
     this.marquee = null;
   }
 
