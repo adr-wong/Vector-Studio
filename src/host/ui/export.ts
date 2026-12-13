@@ -253,6 +253,13 @@ function escapeAttr(text: string): string {
  * `<animateTransform>`: `dur`, `begin`, `repeatCount`, plus spline easing
  * attributes when the easing is not SMIL's default (`linear`).
  *
+ * «Ida y vuelta» (`alternate: true`, plan/animation-improvements.md T-A3):
+ * `durationMs` is the FULL cycle (out+return), so the 3-point `values` list
+ * emitted by {@link valueAttributes} is spaced `keyTimes="0;0.5;1"` — out on
+ * the first half of `dur`, back on the second half. `keyTimes` is emitted even
+ * for `linear` so the half-cycle split is explicit; with easing the SAME
+ * spline is repeated on both segments (`keySplines` of 2 tramos).
+ *
  * No `fill` attribute: when the animation stops the element reverts to its
  * base state (the element's own attributes), so the base state renders when
  * the animation is off.
@@ -261,16 +268,41 @@ function timingAttributes(timing: AnimationTiming): string {
   // SMIL repeatCount accepts <number> | 'indefinite' only — the model's
   // 'infinite' domain value maps to SMIL's 'indefinite'.
   const repeatCount = timing.repeat === 'infinite' ? 'indefinite' : String(timing.repeat);
-  const easing =
-    timing.easing === 'linear'
+  const alternate = timing.alternate === true;
+  const keySpline = timing.easing === 'linear' ? null : EASING_KEY_SPLINES[timing.easing];
+  const calcMode = keySpline === null ? '' : ' calcMode="spline"';
+  const keyTimes =
+    keySpline === null && !alternate ? '' : ` keyTimes="${alternate ? '0;0.5;1' : '0;1'}"`;
+  const keySplines =
+    keySpline === null
       ? ''
-      : ` calcMode="spline" keyTimes="0;1" keySplines="${escapeAttr(EASING_KEY_SPLINES[timing.easing])}"`;
+      : ` keySplines="${escapeAttr(alternate ? `${keySpline};${keySpline}` : keySpline)}"`;
+  const easing = calcMode + keyTimes + keySplines;
   return (
     ` dur="${escapeAttr(`${timing.durationMs}ms`)}"` +
     ` begin="${escapeAttr(`${timing.delayMs}ms`)}"` +
     ` repeatCount="${escapeAttr(repeatCount)}"` +
     `${easing}`
   );
+}
+
+/**
+ * Interpolation endpoints of one SMIL node, in the shape dictated by
+ * `timing.alternate` (the export twin of preview's `setSmilValues`, T-A2):
+ *
+ * - normal: ` from="A" to="B"` — two keyframes spanning the whole `dur`.
+ * - alternate («Ida y vuelta»): ONE ` values="A;B;A"` list — a single node
+ *   describes the full out+return cycle (plan §2.3: two nodes with staggered
+ *   `begin` cancel out under `additive="sum"`).
+ *
+ * Leading space included so callers can concatenate it right after the
+ * element's own attributes.
+ */
+function valueAttributes(from: string, to: string, timing: AnimationTiming): string {
+  if (timing.alternate === true) {
+    return ` values="${escapeAttr(`${from};${to};${from}`)}"`;
+  }
+  return ` from="${escapeAttr(from)}" to="${escapeAttr(to)}"`;
 }
 
 /**
@@ -285,6 +317,12 @@ function timingAttributes(timing: AnimationTiming): string {
  *
  * The host element emits these as children, so an element with animations is
  * never self-closing; an element without animations emits none of this.
+ *
+ * «Ida y vuelta» (`timing.alternate`, plan/animation-improvements.md T-A3):
+ * every node above emits a 3-point `values="A;B;A"` list instead of
+ * `from`/`to`, with `keyTimes="0;0.5;1"` — `durationMs` is the FULL cycle
+ * (out on the first half, back on the second). The scale chain keeps its
+ * three nodes byte-identical in timing.
  */
 function animationToSvgString(animation: Animation, element: Element): string {
   const timing = timingAttributes(animation.timing);
@@ -293,16 +331,14 @@ function animationToSvgString(animation: Animation, element: Element): string {
     case 'opacity':
       return (
         `<animate attributeName="opacity"` +
-        ` from="${escapeAttr(String(animation.from))}"` +
-        ` to="${escapeAttr(String(animation.to))}"` +
+        `${valueAttributes(String(animation.from), String(animation.to), animation.timing)}` +
         `${timing}/>`
       );
 
     case 'color':
       return (
         `<animate attributeName="${escapeAttr(animation.property)}"` +
-        ` from="${escapeAttr(animation.from)}"` +
-        ` to="${escapeAttr(animation.to)}"` +
+        `${valueAttributes(animation.from, animation.to, animation.timing)}` +
         `${timing}/>`
       );
 
@@ -323,8 +359,7 @@ function animationToSvgString(animation: Animation, element: Element): string {
       const to = preRotate(animation.to);
       return (
         `<animateTransform attributeName="transform" type="translate"` +
-        ` from="${escapeAttr(`${from.x} ${from.y}`)}"` +
-        ` to="${escapeAttr(`${to.x} ${to.y}`)}"` +
+        `${valueAttributes(`${from.x} ${from.y}`, `${to.x} ${to.y}`, animation.timing)}` +
         ` additive="sum"${timing}/>`
       );
     }
@@ -336,8 +371,7 @@ function animationToSvgString(animation: Animation, element: Element): string {
       const center = `${b.centerX} ${b.centerY}`;
       return (
         `<animateTransform attributeName="transform" type="rotate"` +
-        ` from="${escapeAttr(`${animation.from} ${center}`)}"` +
-        ` to="${escapeAttr(`${animation.to} ${center}`)}"` +
+        `${valueAttributes(`${animation.from} ${center}`, `${animation.to} ${center}`, animation.timing)}` +
         ` additive="sum"${timing}/>`
       );
     }
@@ -359,16 +393,17 @@ function animationToSvgString(animation: Animation, element: Element): string {
       // instant. All three must share identical timing to activate together.
       return (
         `<animateTransform attributeName="transform" type="translate"` +
-        ` from="${escapeAttr(`${cx} ${cy}`)}"` +
-        ` to="${escapeAttr(`${cx} ${cy}`)}"` +
+        `${valueAttributes(`${cx} ${cy}`, `${cx} ${cy}`, animation.timing)}` +
         ` additive="sum"${timing}/>` +
         `<animateTransform attributeName="transform" type="scale"` +
-        ` from="${escapeAttr(`${animation.from.x} ${animation.from.y}`)}"` +
-        ` to="${escapeAttr(`${animation.to.x} ${animation.to.y}`)}"` +
+        `${valueAttributes(
+          `${animation.from.x} ${animation.from.y}`,
+          `${animation.to.x} ${animation.to.y}`,
+          animation.timing,
+        )}` +
         ` additive="sum"${timing}/>` +
         `<animateTransform attributeName="transform" type="translate"` +
-        ` from="${escapeAttr(`${-cx} ${-cy}`)}"` +
-        ` to="${escapeAttr(`${-cx} ${-cy}`)}"` +
+        `${valueAttributes(`${-cx} ${-cy}`, `${-cx} ${-cy}`, animation.timing)}` +
         ` additive="sum"${timing}/>`
       );
     }

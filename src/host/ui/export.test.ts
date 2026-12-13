@@ -7,7 +7,13 @@ import { SvgExporter, serializeDocumentToSvg } from './export.js';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { createElement } from '../../shared/elements.js';
-import type { AnimationDraft, AnimationTiming, Document } from '../../shared/model.js';
+import type {
+  AnimationDraft,
+  AnimationEasing,
+  AnimationTiming,
+  AnimationType,
+  Document,
+} from '../../shared/model.js';
 
 describe('SvgExporter', () => {
   it('serializes a document with one rect to standalone SVG', () => {
@@ -1071,4 +1077,188 @@ describe('serializeDocumentToSvg (Phase 5 T1 options)', () => {
     // The historical white background line stays part of the byte-locked default.
     expect(baseline).toContain('<rect x="0" y="0" width="200" height="150" fill="#ffffff"/>');
   });
+});
+
+/* ------------------------------------------------------------------ */
+/* «Ida y vuelta» (alternate) SMIL — plan/animation-improvements.md T-A3 */
+/* ------------------------------------------------------------------ */
+
+describe('SvgExporter — «Ida y vuelta» (alternate) SMIL — plan/animation-improvements.md T-A3', () => {
+  const TYPES: AnimationType[] = ['opacity', 'color', 'translate', 'rotate', 'scale'];
+
+  /**
+   * One draft per animation type. Default rect → bbox center (100, 80).
+   * `durationMs: 2000` is the FULL cycle (1s out + 1s back) per the human
+   * decision of 2026-12-12 (plan § "Semántica de duración").
+   * `alternate: undefined` omits the field (legacy docs); `false` is explicit.
+   */
+  function draftFor(
+    type: AnimationType,
+    easing: AnimationEasing,
+    alternate?: boolean,
+  ): AnimationDraft {
+    const timing: AnimationTiming = {
+      durationMs: 2000,
+      delayMs: 0,
+      repeat: 'infinite',
+      easing,
+      ...(alternate === undefined ? {} : { alternate }),
+    };
+    switch (type) {
+      case 'opacity':
+        return { type: 'opacity', from: 0.2, to: 1, timing };
+      case 'color':
+        return { type: 'color', property: 'fill', from: '#ff0000', to: '#0000ff', timing };
+      case 'translate':
+        return { type: 'translate', from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, timing };
+      case 'rotate':
+        return { type: 'rotate', from: 0, to: 180, timing };
+      case 'scale':
+        return { type: 'scale', from: { x: 1, y: 1 }, to: { x: 2, y: 2 }, timing };
+    }
+  }
+
+  /** Serialize one animation; return the host element's markup line. */
+  function lineFor(type: AnimationType, easing: AnimationEasing, alternate?: boolean): string {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Alternate Doc' });
+    const el = g.addElement('rect');
+    expect(g.addAnimation(el.id, draftFor(type, easing, alternate))).not.toBeNull();
+    return elementLine(new SvgExporter(g).serialize(), el.id);
+  }
+
+  /** The line's SMIL nodes, in markup order (all self-closing `<animate…/>`). */
+  function smilNodes(line: string): string[] {
+    return line.match(/<animate(?:Transform)?\b[^>]*\/>/g) ?? [];
+  }
+
+  /** The 3-point `values="A;B;A"` list expected per type (center 100, 80). */
+  const EXPECTED_VALUES: Record<AnimationType, string> = {
+    opacity: '0.2;1;0.2',
+    color: '#ff0000;#0000ff;#ff0000',
+    translate: '0 0;100 0;0 0',
+    rotate: '0 100 80;180 100 80;0 100 80',
+    scale: '1 1;2 2;1 1', // the middle node of the 3-node chain
+  };
+
+  it.each(TYPES)(
+    'alternate + linear: %s emits values="A;B;A" with keyTimes="0;0.5;1" and no from/to',
+    (type) => {
+      const nodes = smilNodes(lineFor(type, 'linear', true));
+      const target = type === 'scale' ? nodes[1] : nodes[0];
+      expect(target).toBeDefined();
+      // 3-point values list instead of the from/to pair.
+      expect(target).not.toContain(' from="');
+      expect(target).not.toContain(' to="');
+      expect(target).toContain(`values="${EXPECTED_VALUES[type]}"`);
+      // Half-cycle split: out 0→0.5, back 0.5→1 (durationMs = FULL cycle).
+      expect(target).toContain('keyTimes="0;0.5;1"');
+      // linear → SMIL default pacing, no spline attrs.
+      expect(target).not.toContain('calcMode=');
+      expect(target).not.toContain('keySplines=');
+      // Timing semantics unchanged: dur is the whole cycle.
+      expect(target).toContain('dur="2000ms"');
+      expect(target).toContain('begin="0ms"');
+      expect(target).toContain('repeatCount="indefinite"');
+      expect(target).not.toMatch(/\sfill="/); // no SMIL `fill` (base state rule)
+    },
+  );
+
+  it.each(TYPES)(
+    'alternate + spline: %s emits calcMode="spline" with the SAME keySpline on both segments',
+    (type) => {
+      const nodes = smilNodes(lineFor(type, 'ease-in-out', true));
+      const target = type === 'scale' ? nodes[1] : nodes[0];
+      expect(target).toBeDefined();
+      expect(target).not.toContain(' from="');
+      expect(target).not.toContain(' to="');
+      expect(target).toContain(`values="${EXPECTED_VALUES[type]}"`);
+      expect(target).toContain('calcMode="spline"');
+      expect(target).toContain('keyTimes="0;0.5;1"');
+      // Two segments (out + back), each with the easing's spline.
+      expect(target).toContain('keySplines="0.42,0,0.58,1;0.42,0,0.58,1"');
+      expect(target).toContain('dur="2000ms"');
+      expect(target).toContain('repeatCount="indefinite"');
+    },
+  );
+
+  it('the columpio case: rotate 0→180 alternate/infinite exports ONE node with exact markup', () => {
+    const nodes = smilNodes(lineFor('rotate', 'linear', true));
+    expect(nodes).toHaveLength(1);
+    // Byte-identical markup: a single node — the two-node `begin`-stagger
+    // hack (plan §2.2) is never emitted.
+    expect(nodes[0]).toBe(
+      '<animateTransform attributeName="transform" type="rotate" ' +
+        'values="0 100 80;180 100 80;0 100 80" additive="sum" dur="2000ms" begin="0ms" ' +
+        'repeatCount="indefinite" keyTimes="0;0.5;1"/>',
+    );
+  });
+
+  it('opacity alternate + spline renders exact markup (values + duplicated keySplines)', () => {
+    const nodes = smilNodes(lineFor('opacity', 'ease-in-out', true));
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]).toBe(
+      '<animate attributeName="opacity" values="0.2;1;0.2" dur="2000ms" begin="0ms" ' +
+        'repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" ' +
+        'keySplines="0.42,0,0.58,1;0.42,0,0.58,1"/>',
+    );
+  });
+
+  it('a scale chain keeps its 3 nodes identical in timing with alternate (values on each)', () => {
+    const nodes = smilNodes(lineFor('scale', 'ease-in-out', true));
+    expect(nodes).toHaveLength(3);
+    // The SAME timing block (incl. duplicated keySplines) on every node.
+    const timing =
+      ' dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" ' +
+      'keyTimes="0;0.5;1" keySplines="0.42,0,0.58,1;0.42,0,0.58,1"';
+    expect(nodes).toEqual([
+      `<animateTransform attributeName="transform" type="translate" values="100 80;100 80;100 80" additive="sum"${timing}/>`,
+      `<animateTransform attributeName="transform" type="scale" values="1 1;2 2;1 1" additive="sum"${timing}/>`,
+      `<animateTransform attributeName="transform" type="translate" values="-100 -80;-100 -80;-100 -80" additive="sum"${timing}/>`,
+    ]);
+  });
+
+  /** Easing per type for the historical (non-alternate) baseline. */
+  const PLAIN_EASING: Record<AnimationType, AnimationEasing> = {
+    opacity: 'linear',
+    color: 'ease-in-out',
+    translate: 'linear',
+    rotate: 'linear',
+    scale: 'ease-out',
+  };
+
+  /**
+   * Exact historical markup per type (`from`/`to` shape, `keyTimes="0;1"`) —
+   * the exporter's output with `alternate` absent must stay byte-identical.
+   */
+  const EXPECTED_PLAIN: Record<AnimationType, string[]> = {
+    opacity: [
+      '<animate attributeName="opacity" from="0.2" to="1" dur="2000ms" begin="0ms" repeatCount="indefinite"/>',
+    ],
+    color: [
+      '<animate attributeName="fill" from="#ff0000" to="#0000ff" dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,0.58,1"/>',
+    ],
+    translate: [
+      '<animateTransform attributeName="transform" type="translate" from="0 0" to="100 0" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite"/>',
+    ],
+    rotate: [
+      '<animateTransform attributeName="transform" type="rotate" from="0 100 80" to="180 100 80" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite"/>',
+    ],
+    scale: [
+      '<animateTransform attributeName="transform" type="translate" from="100 80" to="100 80" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"/>',
+      '<animateTransform attributeName="transform" type="scale" from="1 1" to="2 2" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"/>',
+      '<animateTransform attributeName="transform" type="translate" from="-100 -80" to="-100 -80" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0,0,0.58,1"/>',
+    ],
+  };
+
+  it.each(TYPES)(
+    'without «Ida y vuelta» (%s): exported markup is byte-identical (absent or false)',
+    (type) => {
+      for (const alternate of [undefined, false]) {
+        const nodes = smilNodes(lineFor(type, PLAIN_EASING[type], alternate));
+        expect(nodes).toEqual(EXPECTED_PLAIN[type]);
+        expect(nodes.join('')).not.toContain('values=');
+      }
+    },
+  );
 });
