@@ -12,18 +12,28 @@
     "tickets": "python3 scripts/tickets.py",
     "lint": "eslint . --ext ts",
     "typecheck": "tsc --noEmit",
+    "typecheck:mcp": "tsc -p tsconfig.mcp.json",
+    "mcp": "tsx src/mcp/server.ts",
     "format": "prettier --write ."
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "^6.21.0",
     "@typescript-eslint/parser": "^6.21.0",
     "eslint": "^8.57.0",
     "jsdom": "^24.1.0",
     "prettier": "^3.2.5",
+    "tsx": "^4.23.16",
     "typescript": "^5.4.5",
     "vite": "^5.2.13",
     "vite-plugin-pwa": "^0.17.4",
     "vitest": "^1.6.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   }
 }
