@@ -38,6 +38,7 @@ import { parseSvgToDocument } from './svg-import.js';
 import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { validateAnimation } from '../../shared/animation.js';
 import { translatePoints, serializePoints, parsePoints } from '../../shared/geometry/points.js';
+import { validateElementName } from '../../shared/element-name.js';
 
 /**
  * Cheap "did the reference images change?" check used on every mutation.
@@ -587,6 +588,33 @@ export class DocumentGraph extends EventTarget {
     this.snapshotAndApply('set-lock', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
       target.locked = locked;
+    });
+    return true;
+  }
+
+  /**
+   * Set (or clear) an element's optional display name (plan
+   * layers-and-naming T-L1). The raw input is normalized by
+   * `validateElementName`: trimmed, and blank ⇒ the `name` field is
+   * DELETED (never stored as ''). Returns false for a missing or LOCKED
+   * element — the same convention as `restyleElement` — or when validation
+   * fails (over-length / control characters), leaving the document
+   * untouched. An effective rename pushes ONE undo entry via
+   * `snapshotAndApply`; a no-op rename (same value / clearing an already
+   * unnamed element) pushes none.
+   */
+  setElementName(id: string, name: string): boolean {
+    const element = this.getElement(id);
+    if (!element || element.locked) return false;
+
+    const validation = validateElementName(name);
+    if (!validation.ok) return false;
+    const nextName: string | undefined = validation.name;
+
+    this.snapshotAndApply('rename-element', (doc) => {
+      const target = doc.elements.find((e) => e.id === id)!;
+      if (nextName === undefined) delete target.name;
+      else target.name = nextName;
     });
     return true;
   }

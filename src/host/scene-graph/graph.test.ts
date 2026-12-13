@@ -9,6 +9,7 @@ import { getElementBounds } from './transform.js';
 import { createElement } from '../../shared/elements.js';
 import { pathBounds } from '../../shared/geometry/path-data.js';
 import { SvgExporter } from '../ui/export.js';
+import type { Document } from '../../shared/model.js';
 
 describe('DocumentGraph — document lifecycle (create document)', () => {
   it('createDocument yields a blank editable document of defined canvas size', () => {
@@ -1184,5 +1185,108 @@ describe('insertElements / insertSvg (Phase 4)', () => {
     expect(second).toHaveLength(1);
     expect(second[0]).not.toBe(first[0]);
     expect(g.getDocument().elements.length).toBe(2);
+  });
+});
+
+describe('DocumentGraph — setElementName (renombre, plan capas/nombres T-L1)', () => {
+  let g: DocumentGraph;
+  let id: string;
+  beforeEach(() => {
+    g = new DocumentGraph();
+    g.createDocument();
+    id = g.addElement('rect').id;
+  });
+
+  // Control characters built by code point so the source stays ASCII.
+  const BEL = String.fromCharCode(7);
+  const LF = String.fromCharCode(10);
+
+  it('renames an element, trimming the raw input', () => {
+    expect(g.setElementName(id, '  Cuadrado azul  ')).toBe(true);
+    expect(g.getElement(id)!.name).toBe('Cuadrado azul');
+  });
+
+  it('a blank name clears the stored field (deleted, not empty string)', () => {
+    g.setElementName(id, 'temporal');
+    expect(g.getElement(id)!.name).toBe('temporal');
+    expect(g.setElementName(id, '   ')).toBe(true);
+    expect('name' in g.getElement(id)!).toBe(false);
+  });
+
+  it('rejects a name over 64 chars: no mutation, no undo entry', () => {
+    const undoBefore = g.getHistory().undo;
+    expect(g.setElementName(id, 'x'.repeat(65))).toBe(false);
+    expect('name' in g.getElement(id)!).toBe(false);
+    expect(g.getHistory().undo).toBe(undoBefore);
+  });
+
+  it('rejects control characters (no mutation, no undo entry)', () => {
+    const undoBefore = g.getHistory().undo;
+    expect(g.setElementName(id, 'linea' + LF + 'salto')).toBe(false);
+    expect(g.setElementName(id, 'bel' + BEL)).toBe(false);
+    expect('name' in g.getElement(id)!).toBe(false);
+    expect(g.getHistory().undo).toBe(undoBefore);
+  });
+
+  it('returns false for an unknown id', () => {
+    expect(g.setElementName('nope', 'algo')).toBe(false);
+  });
+
+  it('refuses to rename a locked element (restyleElement convention)', () => {
+    g.setElementLock(id, true);
+    expect(g.setElementName(id, 'secreto')).toBe(false);
+    expect('name' in g.getElement(id)!).toBe(false);
+  });
+
+  it('one undo per rename: undo walks back to the previous name, then to unnamed', () => {
+    g.setElementName(id, 'antes');
+    const undoBefore = g.getHistory().undo;
+    g.setElementName(id, 'despues');
+    expect(g.getHistory().undo).toBe(undoBefore + 1);
+    g.undo();
+    expect(g.getElement(id)!.name).toBe('antes');
+    g.undo();
+    expect('name' in g.getElement(id)!).toBe(false);
+  });
+
+  it('clearing an already-unnamed element is a valid no-op (no undo entry)', () => {
+    const undoBefore = g.getHistory().undo;
+    expect(g.setElementName(id, '')).toBe(true);
+    expect('name' in g.getElement(id)!).toBe(false);
+    expect(g.getHistory().undo).toBe(undoBefore);
+  });
+
+  it('retrocompat: a save without `name` loads byte-identically and can be renamed', () => {
+    // Shape of a pre-plan localStorage save: no `name` field anywhere.
+    const legacyJson = JSON.stringify({
+      id: 'doc_legacy',
+      width: 800,
+      height: 600,
+      elements: [
+        {
+          id: 'legacy-rect',
+          type: 'rect',
+          visible: true,
+          locked: false,
+          zIndex: 0,
+          properties: { x: 1, y: 2, width: 3, height: 4 },
+        },
+      ],
+      referenceImages: [],
+      metadata: { title: 'Legacy', created: 1, modified: 2 },
+    });
+    const g2 = new DocumentGraph(JSON.parse(legacyJson) as Document);
+    const el = g2.getElement('legacy-rect')!;
+    expect('name' in el).toBe(false);
+    expect(JSON.stringify(g2.getDocument())).toBe(legacyJson); // loads identical
+    expect(g2.setElementName('legacy-rect', 'renombrado')).toBe(true);
+    expect(g2.getElement('legacy-rect')!.name).toBe('renombrado');
+  });
+
+  it('the name survives a save/load round trip (localStorage shape)', () => {
+    g.setElementName(id, 'persistido');
+    const reloaded = JSON.parse(JSON.stringify(g.getDocument())) as Document;
+    const g2 = new DocumentGraph(reloaded);
+    expect(g2.getElement(id)!.name).toBe('persistido');
   });
 });

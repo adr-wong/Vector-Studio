@@ -150,6 +150,16 @@ export interface Element {
   locked: boolean;
   zIndex: number;
   parentId?: string; // set when element lives inside a group
+  /**
+   * Optional display name (layers & naming plan T-L1) — what the layers
+   * panel and the future MCP tools show instead of the opaque `el_…` id.
+   * OPTIONAL for backward compatibility: documents persisted before this
+   * plan have no `name` field and must keep loading — the same additive
+   * pattern as `animations?` / `alternate?`. Absent ≡ unnamed (callers fall
+   * back to the id). Normalized by `validateElementName`: trimmed, and a
+   * blank value removes the field instead of storing `''`.
+   */
+  name?: string;
   properties: ElementProperties;
   /**
    * Phase-3 animations attached to this element. OPTIONAL: documents
@@ -213,6 +223,7 @@ export type MutationKind =
   | 'reorder-element'
   | 'set-visibility'
   | 'set-lock'
+  | 'rename-element'
   | 'set-zindex'
   | 'set-geometry'
   | 'import-svg'
