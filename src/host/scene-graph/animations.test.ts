@@ -395,4 +395,38 @@ describe('validateAnimation', () => {
       } as unknown as AnimationDraft),
     ).toEqual(['Tipo de animación no válido']);
   });
+
+  it('treats a missing/false alternate as the default (backward compatible)', () => {
+    expect(validateAnimation({ ...translateDraft(), timing: { ...TIMING } })).toEqual([]);
+    expect(
+      validateAnimation({ ...translateDraft(), timing: { ...TIMING, alternate: false } }),
+    ).toEqual([]);
+  });
+
+  it('accepts alternate: true (vaivén)', () => {
+    expect(
+      validateAnimation({ ...translateDraft(), timing: { ...TIMING, alternate: true } }),
+    ).toEqual([]);
+  });
+
+  it('rejects a non-boolean alternate', () => {
+    expect(
+      validateAnimation({
+        ...translateDraft(),
+        timing: { ...TIMING, alternate: 'true' },
+      } as unknown as AnimationDraft),
+    ).not.toEqual([]);
+    expect(
+      validateAnimation({
+        ...translateDraft(),
+        timing: { ...TIMING, alternate: 1 },
+      } as unknown as AnimationDraft),
+    ).not.toEqual([]);
+    expect(
+      validateAnimation({
+        ...translateDraft(),
+        timing: { ...TIMING, alternate: null },
+      } as unknown as AnimationDraft),
+    ).not.toEqual([]);
+  });
 });

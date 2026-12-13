@@ -68,13 +68,21 @@ export type AnimationEasing = 'linear' | 'ease' | 'ease-in' | 'ease-out' | 'ease
  * Playback timing shared by every animation.
  * Invariants (enforced by validateAnimation): `durationMs` finite > 0,
  * `delayMs` finite >= 0, `repeat` an integer >= 1 or exactly `'infinite'`,
- * `easing` one of {@link AnimationEasing}.
+ * `easing` one of {@link AnimationEasing}, `alternate` a boolean when present.
  */
 export interface AnimationTiming {
   durationMs: number;
   delayMs: number;
   repeat: number | 'infinite';
   easing: AnimationEasing;
+  /**
+   * «Ida y vuelta» (vaivén): when `true`, one cycle goes from→to and back
+   * to `from` within `durationMs` — i.e. `durationMs` is the FULL cycle
+   * (out+return), decided by the human 2026-12-12. OPTIONAL for backward
+   * compatibility: persisted documents without the field must keep loading;
+   * treat `undefined` as `false` (same pattern as `Element.animations?`).
+   */
+  alternate?: boolean;
 }
 
 /**

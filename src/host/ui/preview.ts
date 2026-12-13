@@ -14,7 +14,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
  * Standard SMIL `keySplines` values per easing (CSS cubic-bezier equivalents),
- * used with `calcMode="spline" keyTimes="0;1"`. `linear` is omitted entirely.
+ * used with `calcMode="spline"` (`keyTimes="0;1"`, or `keyTimes="0;0.5;1"`
+ * with two copies of the same spline when `alternate`). `linear` is omitted
+ * entirely.
  */
 const EASING_KEY_SPLINES: Record<Exclude<AnimationEasing, 'linear'>, string> = {
   ease: '0.25,0.1,0.25,1',
@@ -33,6 +35,13 @@ const EASING_KEY_SPLINES: Record<Exclude<AnimationEasing, 'linear'>, string> = {
  *
  * `repeatCount` accepts <number> | 'indefinite' only — the model's 'infinite'
  * domain value maps to SMIL's 'indefinite'.
+ *
+ * «Ida y vuelta» (`alternate: true`, plan/animation-improvements.md T-A2):
+ * `durationMs` is the FULL cycle (out+return), so the 3-point `values` list
+ * emitted by `setSmilValues` is spaced `keyTimes="0;0.5;1"` — out on the
+ * first half of `dur`, back on the second half. `keyTimes` is emitted even
+ * for `linear` so the half-cycle split is explicit; with easing the SAME
+ * spline is repeated on both segments (`keySplines` of 2 tramos).
  */
 function setSmilTiming(node: SVGElement, timing: AnimationTiming): void {
   node.setAttribute('dur', `${timing.durationMs}ms`);
@@ -41,12 +50,36 @@ function setSmilTiming(node: SVGElement, timing: AnimationTiming): void {
     'repeatCount',
     timing.repeat === 'infinite' ? 'indefinite' : String(timing.repeat),
   );
+  const alternate = timing.alternate === true;
   // Easing: 'linear' is SMIL's default → omit; otherwise spline keyframes.
-  if (timing.easing !== 'linear') {
-    node.setAttribute('calcMode', 'spline');
-    node.setAttribute('keyTimes', '0;1');
-    node.setAttribute('keySplines', EASING_KEY_SPLINES[timing.easing]);
+  const splineEasing = timing.easing === 'linear' ? null : timing.easing;
+  if (splineEasing) node.setAttribute('calcMode', 'spline');
+  // keyTimes: required by both the 2-point (0;1) and alternate (0;0.5;1) shapes.
+  if (splineEasing || alternate) {
+    node.setAttribute('keyTimes', alternate ? '0;0.5;1' : '0;1');
   }
+  if (splineEasing) {
+    const keySpline = EASING_KEY_SPLINES[splineEasing];
+    node.setAttribute('keySplines', alternate ? `${keySpline};${keySpline}` : keySpline);
+  }
+}
+
+/**
+ * Write the interpolation endpoints of an SMIL node, in the shape dictated by
+ * `timing.alternate`:
+ *
+ * - normal: `from` / `to` — two keyframes spanning the whole `dur`.
+ * - alternate («Ida y vuelta»): ONE `values="A;B;A"` list — a single node
+ *   describes the full out+return cycle (plan/animation-improvements.md §2.3:
+ *   two nodes with staggered `begin` cancel out under `additive="sum"`).
+ */
+function setSmilValues(node: SVGElement, from: string, to: string, timing: AnimationTiming): void {
+  if (timing.alternate === true) {
+    node.setAttribute('values', `${from};${to};${from}`);
+    return;
+  }
+  node.setAttribute('from', from);
+  node.setAttribute('to', to);
 }
 
 /**
@@ -57,7 +90,8 @@ function setSmilTiming(node: SVGElement, timing: AnimationTiming): void {
  * and `scale` are used, always with `additive="sum"`.
  *
  * Attribute order (asserted verbatim by preview.test.ts):
- * `attributeName, type, from, to, additive` + the shared timing attributes.
+ * `attributeName, type, from, to, additive` (or `attributeName, type, values,
+ * additive` when `timing.alternate`) + the shared timing attributes.
  */
 function makeAnimateTransform(
   type: 'translate' | 'rotate' | 'scale',
@@ -68,8 +102,7 @@ function makeAnimateTransform(
   const node = document.createElementNS(SVG_NS, 'animateTransform');
   node.setAttribute('attributeName', 'transform');
   node.setAttribute('type', type);
-  node.setAttribute('from', from);
-  node.setAttribute('to', to);
+  setSmilValues(node, from, to, timing);
   node.setAttribute('additive', 'sum');
   setSmilTiming(node, timing);
   return node;
@@ -320,6 +353,12 @@ export class Preview {
    *                instant; all three share identical timing attributes so
    *                they enter/leave the active interval simultaneously.
    *
+   * «Ida y vuelta» (`timing.alternate`, plan/animation-improvements.md T-A2):
+   * every node above emits a 3-point `values="A;B;A"` list instead of
+   * `from`/`to`, with `keyTimes="0;0.5;1"` — `durationMs` is the FULL cycle
+   * (out on the first half, back on the second). The scale chain keeps its
+   * three nodes byte-identical in timing.
+   *
    * No `fill` attribute is set on any of them: once the animation ends the
    * element reverts to its base state (spec 03 — "base state still renders
    * when animation is off"). Base attributes are written before this call and
@@ -336,8 +375,7 @@ export class Preview {
         case 'opacity': {
           const anim = document.createElementNS(SVG_NS, 'animate');
           anim.setAttribute('attributeName', 'opacity');
-          anim.setAttribute('from', String(animation.from));
-          anim.setAttribute('to', String(animation.to));
+          setSmilValues(anim, String(animation.from), String(animation.to), animation.timing);
           setSmilTiming(anim, animation.timing);
           el.appendChild(anim);
           break;
@@ -345,8 +383,7 @@ export class Preview {
         case 'color': {
           const anim = document.createElementNS(SVG_NS, 'animate');
           anim.setAttribute('attributeName', animation.property); // 'fill' | 'stroke'
-          anim.setAttribute('from', animation.from);
-          anim.setAttribute('to', animation.to);
+          setSmilValues(anim, animation.from, animation.to, animation.timing);
           setSmilTiming(anim, animation.timing);
           el.appendChild(anim);
           break;

@@ -35,8 +35,9 @@ const EASINGS: ReadonlySet<string> = new Set<AnimationEasing>([
  *
  * Returns an array of short Spanish error messages; empty = valid. Checks:
  * known type, timing invariants (duration > 0, delay >= 0, repeat integer
- * >= 1 or 'infinite', known easing), and per-type values (opacity in 0..1,
- * non-empty colors + 'fill'|'stroke' property, finite points/angles).
+ * >= 1 or 'infinite', known easing, `alternate` boolean when present), and
+ * per-type values (opacity in 0..1, non-empty colors + 'fill'|'stroke'
+ * property, finite points/angles).
  */
 export function validateAnimation(input: AnimationDraft): string[] {
   const errors: string[] = [];
@@ -62,6 +63,9 @@ export function validateAnimation(input: AnimationDraft): string[] {
   }
   if (!EASINGS.has(String(timing.easing))) {
     errors.push('Easing no válido');
+  }
+  if (timing.alternate !== undefined && typeof timing.alternate !== 'boolean') {
+    errors.push('El campo "alternate" debe ser un booleano');
   }
 
   switch (input.type) {

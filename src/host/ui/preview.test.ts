@@ -15,7 +15,13 @@ import { DocumentGraph } from '../scene-graph/graph.js';
 import { Preview } from './preview.js';
 import { createElement } from '../../shared/elements.js';
 import { getElementBounds } from '../scene-graph/transform.js';
-import type { AnimationDraft, Document } from '../../shared/model.js';
+import type {
+  AnimationDraft,
+  AnimationEasing,
+  AnimationTiming,
+  AnimationType,
+  Document,
+} from '../../shared/model.js';
 
 const DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -746,5 +752,184 @@ describe('Preview — playback toolbar (spec 03, phase-03)', () => {
     // Restart while playing: rewind only (no pause state to resume from).
     restartBtn.click();
     expect(calls).toEqual(['unpause', 'pause', 'setTime:0', 'unpause', 'setTime:0']);
+  });
+});
+
+describe('Preview — «Ida y vuelta» (alternate) SMIL — plan/animation-improvements.md T-A2', () => {
+  let graph: DocumentGraph;
+  let container: HTMLElement;
+  let preview: Preview;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument({ width: 400, height: 300, title: 'Alternate Doc' });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    preview = new Preview({ container }, graph);
+  });
+
+  function elementNode(elementId: string): Element | null {
+    return (preview.getElement() as unknown as Element).querySelector(`[data-id="${elementId}"]`);
+  }
+
+  /** The element's SMIL children, in document (markup) order. */
+  function smilChildren(elementId: string): Element[] {
+    const node = elementNode(elementId);
+    if (!node) return [];
+    return Array.from(node.children).filter(
+      (child) => child.tagName === 'animate' || child.tagName === 'animateTransform',
+    );
+  }
+
+  const TYPES: AnimationType[] = ['opacity', 'color', 'translate', 'rotate', 'scale'];
+
+  /**
+   * One draft per animation type. Default rect → bbox center (100, 80).
+   * `durationMs: 2000` is the FULL cycle (1s out + 1s back) per the human
+   * decision of 2026-12-12 (plan § "Semántica de duración").
+   */
+  function draftFor(
+    type: AnimationType,
+    easing: AnimationEasing,
+    alternate: boolean,
+  ): AnimationDraft {
+    const timing: AnimationTiming = {
+      durationMs: 2000,
+      delayMs: 0,
+      repeat: 'infinite',
+      easing,
+      ...(alternate ? { alternate: true } : {}),
+    };
+    switch (type) {
+      case 'opacity':
+        return { type: 'opacity', from: 0.2, to: 1, timing };
+      case 'color':
+        return { type: 'color', property: 'fill', from: '#ff0000', to: '#0000ff', timing };
+      case 'translate':
+        return { type: 'translate', from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, timing };
+      case 'rotate':
+        return { type: 'rotate', from: 0, to: 180, timing };
+      case 'scale':
+        return { type: 'scale', from: { x: 1, y: 1 }, to: { x: 2, y: 2 }, timing };
+    }
+  }
+
+  /** The 3-point `values="A;B;A"` list expected per type (center 100,80). */
+  const EXPECTED_VALUES: Record<AnimationType, string> = {
+    opacity: '0.2;1;0.2',
+    color: '#ff0000;#0000ff;#ff0000',
+    translate: '0 0;100 0;0 0',
+    rotate: '0 100 80;180 100 80;0 100 80',
+    scale: '1 1;2 2;1 1', // the middle node of the 3-node chain
+  };
+
+  it.each(TYPES)(
+    'alternate + linear: %s emits values="A;B;A" with keyTimes="0;0.5;1" and no from/to',
+    (type) => {
+      const rect = graph.addElement('rect');
+      expect(graph.addAnimation(rect.id, draftFor(type, 'linear', true))).not.toBeNull();
+
+      const nodes = smilChildren(rect.id);
+      const target = type === 'scale' ? nodes[1] : nodes[0];
+      expect(target).toBeDefined();
+      // 3-point values list instead of the from/to pair.
+      expect(target.hasAttribute('from')).toBe(false);
+      expect(target.hasAttribute('to')).toBe(false);
+      expect(target.getAttribute('values')).toBe(EXPECTED_VALUES[type]);
+      // Half-cycle split: out 0→0.5, back 0.5→1 (durationMs = FULL cycle).
+      expect(target.getAttribute('keyTimes')).toBe('0;0.5;1');
+      // linear → SMIL default pacing, no spline attrs.
+      expect(target.hasAttribute('calcMode')).toBe(false);
+      expect(target.hasAttribute('keySplines')).toBe(false);
+      // Timing semantics unchanged: dur is the whole cycle.
+      expect(target.getAttribute('dur')).toBe('2000ms');
+      expect(target.getAttribute('begin')).toBe('0ms');
+      expect(target.getAttribute('repeatCount')).toBe('indefinite');
+      expect(target.hasAttribute('fill')).toBe(false);
+    },
+  );
+
+  it.each(TYPES)(
+    'alternate + spline: %s emits calcMode="spline" with the SAME keySpline on both segments',
+    (type) => {
+      const rect = graph.addElement('rect');
+      expect(graph.addAnimation(rect.id, draftFor(type, 'ease-in-out', true))).not.toBeNull();
+
+      const nodes = smilChildren(rect.id);
+      const target = type === 'scale' ? nodes[1] : nodes[0];
+      expect(target).toBeDefined();
+      expect(target.hasAttribute('from')).toBe(false);
+      expect(target.hasAttribute('to')).toBe(false);
+      expect(target.getAttribute('values')).toBe(EXPECTED_VALUES[type]);
+      expect(target.getAttribute('calcMode')).toBe('spline');
+      expect(target.getAttribute('keyTimes')).toBe('0;0.5;1');
+      // Two segments (out + back), each with the easing's spline.
+      expect(target.getAttribute('keySplines')).toBe('0.42,0,0.58,1;0.42,0,0.58,1');
+      expect(target.getAttribute('dur')).toBe('2000ms');
+      expect(target.getAttribute('repeatCount')).toBe('indefinite');
+    },
+  );
+
+  it('the columpio case: rotate 0→180 alternate/infinite renders ONE node with exact markup', () => {
+    const rect = graph.addElement('rect'); // center (100, 80)
+    graph.addAnimation(rect.id, draftFor('rotate', 'linear', true));
+
+    const nodes = smilChildren(rect.id);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].outerHTML).toBe(
+      '<animateTransform attributeName="transform" type="rotate" ' +
+        'values="0 100 80;180 100 80;0 100 80" additive="sum" dur="2000ms" begin="0ms" ' +
+        'repeatCount="indefinite" keyTimes="0;0.5;1"></animateTransform>',
+    );
+    // Single node: the two-node `begin`-stagger hack (§2.2) is never emitted.
+    expect(elementNode(rect.id)!.querySelectorAll('animateTransform')).toHaveLength(1);
+  });
+
+  it('opacity alternate + spline renders exact markup (values + duplicated keySplines)', () => {
+    const rect = graph.addElement('rect');
+    graph.addAnimation(rect.id, draftFor('opacity', 'ease-in-out', true));
+
+    const nodes = smilChildren(rect.id);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].outerHTML).toBe(
+      '<animate attributeName="opacity" values="0.2;1;0.2" dur="2000ms" begin="0ms" ' +
+        'repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" ' +
+        'keySplines="0.42,0,0.58,1;0.42,0,0.58,1"></animate>',
+    );
+  });
+
+  it('a scale chain keeps its 3 nodes identical in timing with alternate (values on each)', () => {
+    const rect = graph.addElement('rect'); // bbox center (100, 80)
+    graph.addAnimation(rect.id, draftFor('scale', 'ease-in-out', true));
+
+    const nodes = smilChildren(rect.id);
+    expect(nodes).toHaveLength(3);
+    const timing =
+      'dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" ' +
+      'keyTimes="0;0.5;1" keySplines="0.42,0,0.58,1;0.42,0,0.58,1"';
+    expect(nodes.map((n) => n.outerHTML)).toEqual([
+      `<animateTransform attributeName="transform" type="translate" values="100 80;100 80;100 80" additive="sum" ${timing}></animateTransform>`,
+      `<animateTransform attributeName="transform" type="scale" values="1 1;2 2;1 1" additive="sum" ${timing}></animateTransform>`,
+      `<animateTransform attributeName="transform" type="translate" values="-100 -80;-100 -80;-100 -80" additive="sum" ${timing}></animateTransform>`,
+    ]);
+    // Identical timing attributes across the whole chain (including keyTimes).
+    for (const attr of ['dur', 'begin', 'repeatCount', 'calcMode', 'keyTimes', 'keySplines']) {
+      expect(nodes[1].getAttribute(attr)).toBe(nodes[0].getAttribute(attr));
+      expect(nodes[2].getAttribute(attr)).toBe(nodes[0].getAttribute(attr));
+    }
+  });
+
+  it('without alternate the same drafts keep the from/to shape and keyTimes="0;1" (no regression)', () => {
+    for (const type of TYPES) {
+      const rect = graph.addElement('rect');
+      expect(graph.addAnimation(rect.id, draftFor(type, 'linear', false))).not.toBeNull();
+      const nodes = smilChildren(rect.id);
+      const target = type === 'scale' ? nodes[1] : nodes[0];
+      expect(target.hasAttribute('values')).toBe(false);
+      expect(target.hasAttribute('from')).toBe(true);
+      expect(target.hasAttribute('to')).toBe(true);
+      expect(target.hasAttribute('keyTimes')).toBe(false); // linear → no timing extras
+      graph.removeElement(rect.id);
+    }
   });
 });

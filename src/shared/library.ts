@@ -147,7 +147,8 @@ function asUnknownArray(value: unknown): unknown[] | null {
  *
  * Returns `null` when valid, otherwise a message naming the offending path.
  * Checks id/type, the timing invariants (duration > 0, delay >= 0, repeat
- * finite >= 1 or `'infinite'`, known easing) and the per-type keyframes.
+ * finite >= 1 or `'infinite'`, known easing, `alternate` boolean when
+ * present) and the per-type keyframes.
  */
 function validateAnimationValue(value: unknown, at: string): string | null {
   if (!isRecord(value)) return `${at} must be an object`;
@@ -168,6 +169,9 @@ function validateAnimationValue(value: unknown, at: string): string | null {
   }
   if (typeof timing.easing !== 'string' || !ANIMATION_EASINGS.has(timing.easing)) {
     return `${at}.timing.easing must be a known easing`;
+  }
+  if (timing.alternate !== undefined && typeof timing.alternate !== 'boolean') {
+    return `${at}.timing.alternate must be a boolean`;
   }
   if (value.type === 'color') {
     if (value.property !== 'fill' && value.property !== 'stroke') {
