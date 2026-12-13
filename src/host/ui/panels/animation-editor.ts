@@ -27,6 +27,7 @@ import type {
 } from '../../../shared/model.js';
 import type { Point } from '../../../shared/geometry/points.js';
 import { validateAnimation } from '../../../shared/animation.js';
+import { getElementBounds } from '../../scene-graph/transform.js';
 
 const INPUT_STYLE = `
   padding: 4px 6px;
@@ -130,6 +131,13 @@ export class AnimationEditor {
   private elementId: string | null = null;
   private editingId: string | null = null; // null = "Añadir" mode
   private locked = false;
+  /**
+   * bbox center of the refreshed element (T-B1): the default rotation
+   * pivot shown in the Centro X/Y fields and written back by the «Centro»
+   * button. Refreshed with the selection; {0,0} only before the first
+   * refresh (the form cannot be opened without one).
+   */
+  private pivotDefault: Point = { x: 0, y: 0 };
 
   constructor(parent: HTMLElement, graph: DocumentGraph) {
     this.graph = graph;
@@ -188,8 +196,9 @@ export class AnimationEditor {
     });
     this.field(this.form, 'Tipo', this.typeSelect);
 
-    // Per-type value fields (translate/scale points, rotate degrees, opacity
-    // 0..1, color property + colors) live here and are rebuilt on Tipo change.
+    // Per-type value fields (translate/scale points, rotate degrees + the
+    // T-B1 rotation pivot Centro X/Y, opacity 0..1, color property + colors)
+    // live here and are rebuilt on Tipo change.
     this.valueArea = document.createElement('div');
     this.valueArea.id = 'vs-anim-values';
     this.valueArea.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
@@ -306,6 +315,8 @@ export class AnimationEditor {
     }
     this.elementId = el.id;
     this.locked = el.locked;
+    const bounds = getElementBounds(el);
+    this.pivotDefault = { x: bounds.centerX, y: bounds.centerY };
     this.root.style.display = 'flex';
     this.rebuildList();
     this.applyLocked();
@@ -548,12 +559,45 @@ export class AnimationEditor {
         toInput.value = String(to);
         this.field(area, 'Desde °', fromInput);
         this.field(area, 'Hasta °', toInput);
-        this.draftReader = () => ({
-          type: 'rotate',
-          from: this.readNumber(fromInput),
-          to: this.readNumber(toInput),
-          timing: this.readTiming(),
+        // Rotation pivot (T-B1): editable center, default = the element's
+        // current bbox center; the «Centro» button resets the fields to it.
+        const pivot =
+          source !== null && source.type === 'rotate' && source.center !== undefined
+            ? source.center
+            : this.pivotDefault;
+        const centerX = this.numberInput('vs-anim-center-x', '1');
+        centerX.value = String(pivot.x);
+        const centerY = this.numberInput('vs-anim-center-y', '1');
+        centerY.value = String(pivot.y);
+        this.field(area, 'Centro X', centerX);
+        this.field(area, 'Centro Y', centerY);
+        const centerBtn = document.createElement('button');
+        centerBtn.type = 'button';
+        centerBtn.id = 'vs-anim-center-reset';
+        centerBtn.textContent = 'Centro';
+        centerBtn.style.cssText = BTN_STYLE;
+        centerBtn.addEventListener('click', () => {
+          centerX.value = String(this.pivotDefault.x);
+          centerY.value = String(this.pivotDefault.y);
         });
+        area.appendChild(centerBtn);
+        this.draftReader = () => {
+          const draft: Extract<AnimationDraft, { type: 'rotate' }> = {
+            type: 'rotate',
+            from: this.readNumber(fromInput),
+            to: this.readNumber(toInput),
+            timing: this.readTiming(),
+          };
+          const x = this.readNumber(centerX);
+          const y = this.readNumber(centerY);
+          // Absent ≡ default (bbox center): while the fields hold the
+          // default the pivot is written as `undefined`, so the default
+          // path keeps its exact draft/markup and an update can CLEAR a
+          // previously saved pivot (the graph merges patches by spread).
+          draft.center =
+            x !== this.pivotDefault.x || y !== this.pivotDefault.y ? { x, y } : undefined;
+          return draft;
+        };
         break;
       }
       case 'opacity': {

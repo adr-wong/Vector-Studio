@@ -347,7 +347,14 @@ export class Preview {
    * - `translate`→ ONE `<animateTransform type="translate" additive="sum">`
    *                with the deltas pre-rotated by −θ (see rotateByMinusTheta)
    * - `rotate`   → ONE `<animateTransform type="rotate" additive="sum">`
-   *                around the same center as the base `rotate()` attribute
+   *                around `animation.center` (document coordinates) when the
+   *                pivot is set, else the same center as the base `rotate()`
+   *                attribute (bbox center). COMBINATION RULE with the pivot
+   *                (plan/animation-improvements.md T-B1): list order and
+   *                `additive="sum"` are unchanged — the pivot only moves the
+   *                anchor OF THE ANIMATED rotation; the static
+   *                `properties.rotation` keeps anchoring at the bbox center
+   *                (documented asymmetry, plan §3 Opción B).
    * - `scale`    → THREE `<animateTransform additive="sum">` in markup order
    *                T(+c) · S · T(−c) so the anchor stays fixed at every
    *                instant; all three share identical timing attributes so
@@ -407,10 +414,13 @@ export class Preview {
           break;
         }
         case 'rotate': {
-          // The animated angles add to the static rotation, around the SAME
-          // center the base `rotate()` attribute uses (bbox center).
+          // Pivot (T-B1): `animation.center` (document coordinates) when
+          // set, else the bbox center — the SAME center the base `rotate()`
+          // attribute uses. The static rotation is unaffected (asymmetry
+          // documented in appendSmilAnimations).
           const b = getElementBounds(element);
-          const center = `${b.centerX} ${b.centerY}`;
+          const pivot = animation.center ?? { x: b.centerX, y: b.centerY };
+          const center = `${pivot.x} ${pivot.y}`;
           el.appendChild(
             makeAnimateTransform(
               'rotate',

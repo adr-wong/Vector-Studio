@@ -311,7 +311,10 @@ function valueAttributes(from: string, to: string, timing: AnimationTiming): str
  * - `opacity` / `color` → a single `<animate>`.
  * - `translate` / `rotate` → a single `<animateTransform>` with
  *   `additive="sum"` (the animation is applied BEFORE the base transform, so
- *   translate deltas are pre-rotated by −baseRotation).
+ *   translate deltas are pre-rotated by −baseRotation). A `rotate` pivots at
+ *   `animation.center` when set, else the bbox center (T-B1) — the static
+ *   `properties.rotation` always keeps the bbox center (documented
+ *   asymmetry); list order / combination rule unchanged.
  * - `scale` → exactly three `<animateTransform>` children (T(+c), S, T(−c))
  *   with identical timing, so the anchor center stays fixed every instant.
  *
@@ -365,10 +368,15 @@ function animationToSvgString(animation: Animation, element: Element): string {
     }
 
     case 'rotate': {
-      // Same center as the element's base `rotate(θ cx cy)` attribute; the
-      // animated angles are relative to the static rotation (they add).
+      // Pivot (T-B1): `animation.center` (document coordinates) when set,
+      // else the bbox center — the SAME center as the element's base
+      // `rotate(θ cx cy)` attribute; the animated angles are relative to
+      // the static rotation (they add). The static rotation always keeps
+      // the bbox center (documented asymmetry, plan §3 Opción B); the
+      // combination rule (list order, `additive="sum"`) is unchanged.
       const b = getElementBounds(element);
-      const center = `${b.centerX} ${b.centerY}`;
+      const pivot = animation.center ?? { x: b.centerX, y: b.centerY };
+      const center = `${pivot.x} ${pivot.y}`;
       return (
         `<animateTransform attributeName="transform" type="rotate"` +
         `${valueAttributes(`${animation.from} ${center}`, `${animation.to} ${center}`, animation.timing)}` +

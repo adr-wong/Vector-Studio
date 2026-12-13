@@ -429,4 +429,54 @@ describe('validateAnimation', () => {
       } as unknown as AnimationDraft),
     ).not.toEqual([]);
   });
+
+  /* Rotation pivot (center) — plan/animation-improvements.md T-B1        */
+
+  it('treats a missing rotate pivot as the default (bbox center, backward compatible)', () => {
+    expect(validateAnimation({ type: 'rotate', from: 0, to: 90, timing: { ...TIMING } })).toEqual(
+      [],
+    );
+  });
+
+  it('accepts a rotate pivot with finite x/y', () => {
+    expect(
+      validateAnimation({
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: { x: 50, y: 50 },
+        timing: { ...TIMING },
+      }),
+    ).toEqual([]);
+  });
+
+  it('rejects a rotate pivot with non-finite or missing coordinates', () => {
+    expect(
+      validateAnimation({
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: { x: Number.NaN, y: 0 },
+        timing: { ...TIMING },
+      }),
+    ).not.toEqual([]);
+    expect(
+      validateAnimation({
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: { x: 0 },
+        timing: { ...TIMING },
+      } as unknown as AnimationDraft),
+    ).not.toEqual([]);
+    expect(
+      validateAnimation({
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: null,
+        timing: { ...TIMING },
+      } as unknown as AnimationDraft),
+    ).not.toEqual([]);
+  });
 });

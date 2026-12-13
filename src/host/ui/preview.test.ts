@@ -373,6 +373,31 @@ describe('Preview — SMIL translate / rotate / scale / color animations (spec 0
     expect(t.getAttribute('additive')).toBe('sum');
   });
 
+  it('rotate with an explicit pivot anchors the animation there; base rotate() keeps the bbox center (T-B1)', () => {
+    const rect = graph.addElement('rect'); // default geometry → center (100, 80)
+    graph.rotateElement(rect.id, 45);
+    graph.addAnimation(rect.id, {
+      type: 'rotate',
+      from: 0,
+      to: 90,
+      center: { x: 50, y: 50 }, // top-left corner — NOT the bbox center
+      timing: { durationMs: 1200, delayMs: 0, repeat: 2, easing: 'ease-out' },
+    });
+
+    const node = elementNode(rect.id)!;
+    // The STATIC rotation is untouched: still the bbox center (asymmetry
+    // documented in appendSmilAnimations — only the pivot of the animation
+    // changed, plan §3 Opción B).
+    expect(node.getAttribute('transform')).toBe('rotate(45 100 80)');
+    const nodes = smilChildren(rect.id);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].outerHTML).toBe(
+      '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="90 50 50" ' +
+        'additive="sum" dur="1200ms" begin="0ms" repeatCount="2" calcMode="spline" ' +
+        'keyTimes="0;1" keySplines="0,0,0.58,1"></animateTransform>',
+    );
+  });
+
   it('renders a scale animation as EXACTLY THREE animateTransform with identical timing', () => {
     const rect = graph.addElement('rect'); // bbox center (100, 80)
     graph.addAnimation(rect.id, {
@@ -632,6 +657,35 @@ describe('Preview — combination rule: multiple animations on one element (spec
 
     expect(smilChildren(rect.id).map((n) => n.outerHTML)).toEqual([R, T]);
     // The order really flipped (not just both present).
+    expect(smilChildren(rect.id)).toHaveLength(2);
+  });
+
+  it('[translate, rotate+pivot] keeps list order; the pivot only moves the rotate anchor (T-B1)', () => {
+    const rect = graph.addElement('rect');
+    addAnimations(rect.id, [
+      {
+        type: 'translate',
+        from: { x: 0, y: 0 },
+        to: { x: 100, y: 0 },
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
+      },
+      {
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: { x: 50, y: 50 },
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'linear' },
+      },
+    ]);
+
+    // Exact markup, in list order: translate first (T·R), rotate second
+    // with the custom pivot. Only the rotate anchor differs from R above —
+    // timing, `additive="sum"` and the emission order are unchanged.
+    expect(smilChildren(rect.id).map((n) => n.outerHTML)).toEqual([
+      T,
+      '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="90 50 50" ' +
+        'additive="sum" dur="1000ms" begin="0ms" repeatCount="1"></animateTransform>',
+    ]);
     expect(smilChildren(rect.id)).toHaveLength(2);
   });
 

@@ -350,6 +350,98 @@ describe('AnimationEditor — Animaciones section', () => {
   });
 
   /* ------------------------------------------------------------------ */
+  /* Rotation pivot (center) — plan/animation-improvements.md T-B1       */
+  /* ------------------------------------------------------------------ */
+
+  it('rotate pivot fields default to the bbox center, «Centro» resets them, saving omits center (T-B1)', () => {
+    control<HTMLButtonElement>('vs-anim-add').click();
+    setType('rotate');
+
+    // Default rect (50,50)-(150,110) → bbox center (100, 80): the fields
+    // start at the SAME anchor the pipelines use when center is absent.
+    const cx = control<HTMLInputElement>('vs-anim-center-x');
+    const cy = control<HTMLInputElement>('vs-anim-center-y');
+    expect(cx.value).toBe('100');
+    expect(cy.value).toBe('80');
+    const resetBtn = control<HTMLButtonElement>('vs-anim-center-reset');
+    expect(resetBtn.textContent).toBe('Centro');
+
+    // Move the pivot, then reset it with the «Centro» button.
+    cx.value = '50';
+    cy.value = '50';
+    resetBtn.click();
+    expect(cx.value).toBe('100');
+    expect(cy.value).toBe('80');
+
+    control<HTMLInputElement>('vs-anim-from').value = '0';
+    control<HTMLInputElement>('vs-anim-to').value = '90';
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    // Absent ≡ default: at the bbox center the pivot is omitted, so the
+    // exact draft of the historical (center-less) flow is preserved.
+    expect(graph.getAnimations(rectId)).toEqual([
+      {
+        id: expect.any(String),
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease' },
+      },
+    ]);
+  });
+
+  it('a custom pivot is saved, Editar pre-fills it, and «Centro» + Guardar clears it (T-B1)', () => {
+    control<HTMLButtonElement>('vs-anim-add').click();
+    setType('rotate');
+    control<HTMLInputElement>('vs-anim-center-x').value = '50';
+    control<HTMLInputElement>('vs-anim-center-y').value = '50';
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    let list = graph.getAnimations(rectId);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toEqual({
+      id: expect.any(String),
+      type: 'rotate',
+      from: 0,
+      to: 90,
+      center: { x: 50, y: 50 },
+      timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease' },
+    });
+
+    // Round-trip: Editar re-opens with the saved pivot in the fields…
+    rowButton('vs-anim-edit').click();
+    expect(control<HTMLInputElement>('vs-anim-center-x').value).toBe('50');
+    expect(control<HTMLInputElement>('vs-anim-center-y').value).toBe('50');
+
+    // …and «Centro» + Guardar clears it (the update patch must overwrite
+    // the previously stored pivot, not keep it via the spread merge).
+    control<HTMLButtonElement>('vs-anim-center-reset').click();
+    control<HTMLButtonElement>('vs-anim-save').click();
+    list = graph.getAnimations(rectId);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toEqual({
+      id: expect.any(String),
+      type: 'rotate',
+      from: 0,
+      to: 90,
+      timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease' },
+    });
+  });
+
+  it('rotate with an empty pivot coordinate → Spanish error, no mutation, no history (T-B1)', () => {
+    const before = graph.getHistory().undo;
+    control<HTMLButtonElement>('vs-anim-add').click();
+    setType('rotate');
+    control<HTMLInputElement>('vs-anim-center-x').value = '';
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    expect(errorsText()).toContain('El punto centro de rotación debe tener x e y numéricos');
+    expect(graph.getAnimations(rectId)).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(control<HTMLElement>('vs-anim-form').style.display).toBe('flex');
+  });
+
+  /* ------------------------------------------------------------------ */
   /* All five animation types                                           */
   /* ------------------------------------------------------------------ */
 

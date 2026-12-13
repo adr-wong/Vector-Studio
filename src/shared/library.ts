@@ -148,7 +148,8 @@ function asUnknownArray(value: unknown): unknown[] | null {
  * Returns `null` when valid, otherwise a message naming the offending path.
  * Checks id/type, the timing invariants (duration > 0, delay >= 0, repeat
  * finite >= 1 or `'infinite'`, known easing, `alternate` boolean when
- * present) and the per-type keyframes.
+ * present) and the per-type keyframes (including the optional `rotate`
+ * pivot `center` — absent ≡ bbox center, T-B1).
  */
 function validateAnimationValue(value: unknown, at: string): string | null {
   if (!isRecord(value)) return `${at} must be an object`;
@@ -189,6 +190,10 @@ function validateAnimationValue(value: unknown, at: string): string | null {
   } else if (!isFiniteNumber(value.from) || !isFiniteNumber(value.to)) {
     // rotate / opacity keyframes are plain finite numbers.
     return `${at}.from and ${at}.to must be finite numbers`;
+  }
+  if (value.type === 'rotate' && value.center !== undefined && !isFinitePoint(value.center)) {
+    // Rotation pivot (T-B1): optional; absent ≡ bbox center.
+    return `${at}.center must be an object with finite x and y`;
   }
   return null;
 }

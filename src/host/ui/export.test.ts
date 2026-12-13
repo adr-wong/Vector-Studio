@@ -467,6 +467,32 @@ describe('SvgExporter — SMIL rotate animations', () => {
     );
     expect(elementLine(svg, el.id)).toMatch(/<\/rect>$/);
   });
+
+  it('emits the explicit rotation pivot in from/to; without it the markup stays byte-identical (T-B1)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const el = g.addElement('rect');
+    g.setElementPosition(el.id, 10, 10); // bounds (10,10)-(110,70) → center (60,40)
+    g.restyleElement(el.id, { rotation: 45 }); // static rotation stays at the bbox center
+    expect(
+      g.addAnimation(el.id, {
+        type: 'rotate',
+        from: 0,
+        to: 90,
+        center: { x: 10, y: 10 }, // top-left corner — NOT the bbox center
+        timing: timing({ durationMs: 1200, delayMs: 300, repeat: 4, easing: 'ease-in' }),
+      }),
+    ).not.toBeNull();
+
+    const svg = new SvgExporter(g).serialize();
+    // Static transform untouched (documented asymmetry, plan §3 Opción B).
+    expect(svg).toContain('transform="rotate(45 60 40)"');
+    expect(svg).toContain(
+      '<animateTransform attributeName="transform" type="rotate" from="0 10 10" to="90 10 10" additive="sum" dur="1200ms" begin="300ms" repeatCount="4" calcMode="spline" keyTimes="0;1" keySplines="0.42,0,1,1"/>',
+    );
+    // The bbox-center anchor of the test above must NOT leak in.
+    expect(svg).not.toContain('from="0 60 40"');
+  });
 });
 
 describe('SvgExporter — SMIL scale animations', () => {
@@ -649,6 +675,25 @@ describe('SvgExporter — combination rule: multiple animations on one element',
     const line = elementLine(new SvgExporter(g).serialize(), el.id);
     expect(line).toContain(R + T);
     expect(line).not.toContain(T + R);
+    expect((line.match(/<animateTransform/g) ?? []).length).toBe(2);
+  });
+
+  it('[translate, rotate+pivot] keeps list order; the pivot only moves the rotate anchor (T-B1)', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 400, height: 300, title: 'Combination Doc' });
+    const el = g.addElement('rect');
+    addAll(g, el.id, [
+      translateDraft(),
+      { type: 'rotate', from: 0, to: 90, center: { x: 50, y: 50 }, timing: timing() },
+    ]);
+
+    const line = elementLine(new SvgExporter(g).serialize(), el.id);
+    // Same node as R but anchored at the pivot: timing, `additive="sum"`
+    // and the emission order are unchanged (T first, then the rotate).
+    const RPIVOT =
+      '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="90 50 50" additive="sum" dur="1000ms" begin="0ms" repeatCount="1"/>';
+    expect(line).toContain(T + RPIVOT);
+    expect(line).not.toContain(RPIVOT + T);
     expect((line.match(/<animateTransform/g) ?? []).length).toBe(2);
   });
 

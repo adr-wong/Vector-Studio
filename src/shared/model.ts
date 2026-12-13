@@ -90,14 +90,30 @@ export interface AnimationTiming {
  *
  * - `translate`: `from`/`to` are absolute offsets in document units.
  * - `scale`: `from`/`to` are scale factors (sx, sy).
- * - `rotate`: `from`/`to` are angles in degrees.
+ * - `rotate`: `from`/`to` are angles in degrees; `center` (optional) is the
+ *   rotation pivot in document coordinates — absent ≡ the element's current
+ *   bbox center (T-B1). The pivot applies ONLY to the animated rotation; the
+ *   static `properties.rotation` keeps anchoring at the bbox center.
  * - `opacity`: `from`/`to` are values in 0..1.
  * - `color`: `property` is the painted SVG attribute; `from`/`to` are colors.
  */
 export type Animation =
   | { id: string; type: 'translate'; from: Point; to: Point; timing: AnimationTiming }
   | { id: string; type: 'scale'; from: Point; to: Point; timing: AnimationTiming }
-  | { id: string; type: 'rotate'; from: number; to: number; timing: AnimationTiming }
+  | {
+      id: string;
+      type: 'rotate';
+      from: number;
+      to: number;
+      /**
+       * Rotation pivot in document coordinates (plan/animation-improvements.md
+       * T-B1). OPTIONAL for backward compatibility: persisted documents
+       * without the field must keep loading; `undefined` ≡ the element's
+       * current bbox center (same pattern as `alternate` / `Element.animations?`).
+       */
+      center?: Point;
+      timing: AnimationTiming;
+    }
   | { id: string; type: 'opacity'; from: number; to: number; timing: AnimationTiming }
   | {
       id: string;

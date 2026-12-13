@@ -37,7 +37,8 @@ const EASINGS: ReadonlySet<string> = new Set<AnimationEasing>([
  * known type, timing invariants (duration > 0, delay >= 0, repeat integer
  * >= 1 or 'infinite', known easing, `alternate` boolean when present), and
  * per-type values (opacity in 0..1, non-empty colors + 'fill'|'stroke'
- * property, finite points/angles).
+ * property, finite points/angles, `rotate` pivot `center` finite when
+ * present — absent ≡ bbox center, T-B1).
  */
 export function validateAnimation(input: AnimationDraft): string[] {
   const errors: string[] = [];
@@ -80,6 +81,10 @@ export function validateAnimation(input: AnimationDraft): string[] {
       }
       if (!Number.isFinite(input.to)) {
         errors.push('El ángulo final debe ser un número finito');
+      }
+      // Pivot (T-B1): optional; absent ≡ bbox center. When present, x/y finite.
+      if (input.center !== undefined) {
+        validatePoint(input.center, 'centro de rotación', errors);
       }
       break;
     case 'opacity':
