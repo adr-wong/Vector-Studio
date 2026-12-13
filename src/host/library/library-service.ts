@@ -18,6 +18,7 @@
  */
 
 import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../shared/library.js';
+import { ANIMATION_PRESETS } from '../../shared/animation-presets.js';
 import { SHAPE_PRESETS } from '../../shared/shape-presets.js';
 import type { Animation, AnimationDraft, Document, Element } from '../../shared/model.js';
 import type { LibraryStore } from '../persistence/library-store.js';
@@ -166,6 +167,35 @@ function toDraft(anim: Animation): AnimationDraft {
       return draft;
     }
   }
+}
+
+/**
+ * Shared body of the two preset applies (saved preset + built-in catalog,
+ * spec 04): resolve nothing — the caller already picked the target — then
+ * deep-clone every draft (the document must never alias the source), add it
+ * to `targetId` inside ONE transaction so the whole apply collapses into a
+ * single undo entry, and return true when at least one animation landed.
+ * Unknown/missing target → false without opening a transaction.
+ *
+ * Each draft is deep-cloned because `toDraft` (and the readonly catalog)
+ * only strips/omits the `id`: a shallow copy would leave the LIVE document
+ * sharing `timing`/`from`/`to` object references with the source.
+ */
+function applyDrafts(
+  graph: DocumentGraph,
+  targetId: string | undefined,
+  drafts: readonly AnimationDraft[],
+): boolean {
+  if (targetId === undefined || graph.getElement(targetId) === undefined) return false;
+  let applied = 0;
+  graph.beginTransaction();
+  for (const draft of drafts) {
+    if (graph.addAnimation(targetId, structuredClone(draft)) !== null) {
+      applied += 1;
+    }
+  }
+  graph.commitTransaction();
+  return applied > 0;
 }
 
 /* ======================================================================== */
@@ -372,31 +402,30 @@ export class LibraryService {
    * to the target element (`elementId` or the selection's primary) and
    * returns true when at least one was applied; false for an unknown id, a
    * non-preset kind, or a missing target. Non-destructive (existing target
-   * animations are kept), and the whole apply is ONE undo entry: the
-   * `beginTransaction`/`commitTransaction` pair collapses the per-animation
-   * history pushes into a single snapshot.
+   * animations are kept), and the whole apply is ONE undo entry (see
+   * {@link applyDrafts}).
    */
   applyAnimationPreset(presetId: string, elementId?: string): boolean {
     const preset = this.store.get(presetId);
     if (preset === undefined || preset.kind !== 'animation-preset') return false;
     const targetId = elementId ?? this.selection.primary;
-    if (targetId === undefined || this.graph.getElement(targetId) === undefined) {
-      return false;
-    }
+    return applyDrafts(this.graph, targetId, preset.content.animations.map(toDraft));
+  }
 
-    let applied = 0;
-    this.graph.beginTransaction();
-    for (const animation of preset.content.animations) {
-      // Deep-clone the draft: `toDraft` only strips the `id`, so a shallow
-      // copy would leave the LIVE document sharing `timing`/`from`/`to`
-      // object references with the stored preset in the store cache.
-      const draft = structuredClone(toDraft(animation));
-      if (this.graph.addAnimation(targetId, draft) !== null) {
-        applied += 1;
-      }
-    }
-    this.graph.commitTransaction();
-    return applied > 0;
+  /**
+   * Spec-04 table + plan T-B2: "apply built-in animation preset" — appends
+   * EVERY animation of the built-in catalog entry ({@link ANIMATION_PRESETS},
+   * `src/shared/animation-presets.ts`) to the target element (`elementId` or
+   * the selection's primary). Mirrors {@link applyAnimationPreset}:
+   * non-destructive, deep-cloned, ONE undo entry, fresh ids; false for an
+   * unknown catalog id or a missing target. The catalog never enters the
+   * store — it is code, not a saved item.
+   */
+  applyBuiltinAnimationPreset(presetId: string, elementId?: string): boolean {
+    const preset = ANIMATION_PRESETS.find((entry) => entry.id === presetId);
+    if (preset === undefined) return false;
+    const targetId = elementId ?? this.selection.primary;
+    return applyDrafts(this.graph, targetId, preset.animations);
   }
 
   /** Spec-04 table: "insert built-in shape preset" — parses the preset SVG into the graph; unknown ids insert nothing. */

@@ -1,8 +1,8 @@
 /**
  * host/ui/panels/library-panel.ts — Library panel (spec 04 UI): browse the
  * saved documents / shapes / animation presets, run every spec-04 operation
- * through {@link LibraryService}, import/export library files, and insert the
- * built-in shape presets.
+ * through {@link LibraryService}, import/export library files, insert the
+ * built-in shape presets, and apply the built-in animation presets (T-B2).
  *
  * The panel owns NO model logic: it renders `service.search(...)` and
  * forwards clicks to the service, so the store's `change` events (via
@@ -15,8 +15,13 @@
  */
 
 import type { LibraryItem, LibraryItemKind } from '../../../shared/library.js';
+import { ANIMATION_PRESETS } from '../../../shared/animation-presets.js';
 import { SHAPE_PRESETS } from '../../../shared/shape-presets.js';
-import type { LibraryService } from '../../library/library-service.js';
+import {
+  animationPresetThumbnail,
+  toSvgDataUrl,
+  type LibraryService,
+} from '../../library/library-service.js';
 import { downloadJson, slugify } from '../download.js';
 import { errorMessage } from '../../../shared/errors.js';
 
@@ -92,6 +97,7 @@ export class LibraryPanel {
   private readonly listEl: HTMLElement;
   private readonly presetsSection: HTMLElement;
   private readonly presetsGrid: HTMLElement;
+  private readonly presetsHeading: HTMLElement;
   private readonly statusEl: HTMLElement;
   private readonly searchInput: HTMLInputElement;
   private readonly fileInput: HTMLInputElement;
@@ -164,13 +170,14 @@ export class LibraryPanel {
     this.listEl.style.cssText = 'display: flex; flex-direction: column; gap: 8px;';
     this.root.appendChild(this.listEl);
 
-    // Built-in presets (shapes tab only, BELOW the saved list).
+    // Built-in presets (shapes + presets tabs only, BELOW the saved list).
     this.presetsSection = document.createElement('div');
     this.presetsSection.style.cssText =
       'display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #cbd5e1; padding-top: 8px;';
     const presetsHeading = document.createElement('h4');
     presetsHeading.textContent = 'Built-in presets';
     presetsHeading.className = 'vs-section-title';
+    this.presetsHeading = presetsHeading;
     this.presetsSection.appendChild(presetsHeading);
     this.presetsGrid = document.createElement('div');
     this.presetsGrid.id = 'vs-lib-presets-grid';
@@ -258,7 +265,12 @@ export class LibraryPanel {
 
     if (this.activeTab === 'shapes') {
       this.presetsSection.style.display = '';
+      this.presetsHeading.textContent = 'Built-in presets';
       this.renderPresets();
+    } else if (this.activeTab === 'presets') {
+      this.presetsSection.style.display = '';
+      this.presetsHeading.textContent = 'Built-in animation presets';
+      this.renderAnimationPresets();
     } else {
       this.presetsSection.style.display = 'none';
       this.presetsGrid.replaceChildren();
@@ -490,6 +502,48 @@ export class LibraryPanel {
     }
   }
 
+  /**
+   * Rebuild the built-in ANIMATION preset grid (presets tab, filtered by the
+   * search query) — T-B2 counterpart of {@link renderPresets}: same cell
+   * layout, but each cell applies the catalog entry to the selected element
+   * instead of inserting geometry. Cells carry `data-anim-preset-id` so they
+   * never collide with the shape grid's `data-preset-id` contract.
+   */
+  private renderAnimationPresets(): void {
+    this.presetsGrid.replaceChildren();
+    const needle = this.query.trim().toLowerCase();
+    for (const preset of ANIMATION_PRESETS) {
+      if (
+        needle !== '' &&
+        !preset.name.toLowerCase().includes(needle) &&
+        !preset.category.toLowerCase().includes(needle)
+      ) {
+        continue;
+      }
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.setAttribute('data-anim-preset-id', preset.id);
+      cell.style.cssText =
+        'display: flex; flex-direction: column; align-items: center; gap: 4px; ' +
+        'padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; ' +
+        'background: #ffffff; cursor: pointer;';
+      const img = document.createElement('img');
+      img.src = toSvgDataUrl(animationPresetThumbnail(preset.name));
+      img.alt = preset.name;
+      img.style.cssText = 'width: 72px; height: 72px; object-fit: contain;';
+      const caption = document.createElement('span');
+      caption.textContent = preset.name;
+      caption.style.cssText = 'font-size: 11px; color: #0f172a; text-align: center;';
+      cell.appendChild(img);
+      cell.appendChild(caption);
+      cell.addEventListener('click', (event) => {
+        event.preventDefault();
+        this.applyBuiltinPreset(preset.id, preset.name);
+      });
+      this.presetsGrid.appendChild(cell);
+    }
+  }
+
   /* ------------------------------------------------------------------ */
   /* Actions                                                            */
   /* ------------------------------------------------------------------ */
@@ -624,6 +678,16 @@ export class LibraryPanel {
       return;
     }
     this.setStatus(ids.length > 0 ? `Inserted preset "${name}"` : 'Preset not found');
+  }
+
+  /** Apply a built-in animation preset (T-B2) to the selected element. */
+  private applyBuiltinPreset(presetId: string, name: string): void {
+    this.setStatus('');
+    if (this.service.applyBuiltinAnimationPreset(presetId)) {
+      this.setStatus(`Applied built-in preset "${name}"`);
+    } else {
+      this.setStatus('Select a target element first.');
+    }
   }
 
   /** Export the whole library. */

@@ -306,6 +306,38 @@ describe('LibraryPanel', () => {
   });
 
   /* ------------------------------------------------------------------ */
+  /* 10b. Built-in animation preset (plan T-B2)                          */
+  /* ------------------------------------------------------------------ */
+
+  it('applies the built-in Vaivén preset from the presets grid', () => {
+    const target = graph.addElement('rect');
+    selection.select(target.id);
+    clickTab('presets');
+
+    const cell = q<HTMLElement>('#vs-lib-presets-grid [data-anim-preset-id="vaiven"]');
+    cell.click();
+
+    const applied = graph.getAnimations(target.id);
+    expect(applied).toHaveLength(1);
+    expect(applied[0].type).toBe('rotate');
+    expect(applied[0].timing.alternate).toBe(true);
+    expect(applied[0].timing.repeat).toBe('infinite');
+    expect(statusText()).toContain('Applied built-in preset "Vaivén"');
+
+    // The shape grid contract is untouched: no shape cells on this tab.
+    expect(container.querySelectorAll('#vs-lib-presets-grid [data-preset-id]').length).toBe(0);
+  });
+
+  it('reports a missing target when applying a built-in preset with no selection', () => {
+    clickTab('presets');
+    const cell = q<HTMLElement>('#vs-lib-presets-grid [data-anim-preset-id="vaiven"]');
+
+    cell.click();
+
+    expect(statusText()).toContain('Select a target element first');
+  });
+
+  /* ------------------------------------------------------------------ */
   /* 11. Save selection as shape + insert                               */
   /* ------------------------------------------------------------------ */
 

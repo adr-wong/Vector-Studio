@@ -4,8 +4,8 @@
  * Covers the spec-04 function table through the service layer: save/open/
  * insert for documents, the save-as-shape round-trip (geometry and styling
  * preserved, ids freshened only on insert), animation-preset save/apply as
- * ONE undo entry, built-in shape presets, store passthroughs (export/import,
- * subscribe), and the pure thumbnail helpers.
+ * ONE undo entry, built-in shape presets, built-in animation presets (T-B2),
+ * store passthroughs (export/import, subscribe), and the pure thumbnail helpers.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -21,6 +21,7 @@ import { MemoryLibraryBackend } from '../persistence/library-storage.js';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
 import { SHAPE_PRESETS } from '../../shared/shape-presets.js';
+import { ANIMATION_PRESETS } from '../../shared/animation-presets.js';
 import type {
   LibraryAnimationPresetItem,
   LibraryDocumentItem,
@@ -577,6 +578,98 @@ describe('LibraryService — insertShapePreset', () => {
     expect(path.properties.d).toContain('M 60 14');
     expect(path.properties.fill).toBe('#f59e0b');
     expect(service.insertShapePreset('no-such-preset')).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* applyBuiltinAnimationPreset (plan/animation-improvements.md T-B2)   */
+/* ------------------------------------------------------------------ */
+
+describe('LibraryService — applyBuiltinAnimationPreset', () => {
+  it('applies the built-in Vaivén preset as ONE undo entry with fresh ids and alternate', async () => {
+    const { service, graph, selection } = await createFixture();
+    graph.createDocument({ title: 'Vaivén' });
+    const target = graph.addElement('rect');
+    selection.select(target.id);
+    const historyBefore = graph.getHistory().undo;
+
+    expect(service.applyBuiltinAnimationPreset('vaiven')).toBe(true);
+
+    const applied = graph.getAnimations(target.id);
+    expect(applied).toHaveLength(1);
+    expect(graph.getHistory().undo).toBe(historyBefore + 1); // ONE entry, not N
+    const animation = applied[0];
+    expect(animation.type).toBe('rotate');
+    expect(animation.timing.alternate).toBe(true); // vaivén real (T-A1)
+    expect(animation.timing.repeat).toBe('infinite');
+    expect(animation.timing.durationMs).toBe(2000); // ciclo COMPLETO (1s+1s)
+    // Deep-cloned: the document never aliases the readonly catalog entry.
+    expect(animation.timing).not.toBe(ANIMATION_PRESETS[0].animations[0].timing);
+
+    graph.undo(); // ONE undo removes the applied animation
+    expect(graph.getAnimations(target.id)).toHaveLength(0);
+  });
+
+  it('returns false for unknown catalog ids, store item ids, and missing targets', async () => {
+    const { service, graph, selection } = await createFixture();
+    graph.createDocument({ title: 'Failures' });
+    const source = graph.addElement('rect');
+    graph.addAnimation(source.id, rotateDraft);
+    selection.select(source.id);
+    const stored = expectPresetItem(await service.saveAnimationPreset('Spin'));
+    const target = graph.addElement('ellipse');
+
+    expect(service.applyBuiltinAnimationPreset('no-such-preset', target.id)).toBe(false);
+    // Saved (store) ids are NOT catalog ids: the builtin path never reads the store.
+    expect(service.applyBuiltinAnimationPreset(stored.id, target.id)).toBe(false);
+    expect(service.applyBuiltinAnimationPreset('vaiven', 'el_missing')).toBe(false);
+    selection.clear();
+    expect(service.applyBuiltinAnimationPreset('vaiven')).toBe(false); // nothing selected
+    expect(graph.getAnimations(target.id)).toHaveLength(0);
+  });
+
+  it('appends to a target that already keeps its own animation (non-destructive)', async () => {
+    const { service, graph } = await createFixture();
+    graph.createDocument({ title: 'Append' });
+    const target = graph.addElement('ellipse');
+    graph.addAnimation(target.id, rotateDraft); // target's own animation
+
+    expect(service.applyBuiltinAnimationPreset('vaiven', target.id)).toBe(true);
+
+    const applied = graph.getAnimations(target.id);
+    expect(applied).toHaveLength(2); // 1 own + 1 preset
+    expect(applied[0].timing.alternate).toBeUndefined(); // untouched
+  });
+
+  it('round-trips: applied preset → save → export → import validates and re-applies', async () => {
+    const a = await createFixture();
+    a.graph.createDocument({ title: 'Round trip' });
+    const source = a.graph.addElement('rect');
+    expect(a.service.applyBuiltinAnimationPreset('vaiven', source.id)).toBe(true);
+    a.selection.select(source.id);
+    const saved = expectPresetItem(await a.service.saveAnimationPreset('Vaivén'));
+    expect(saved.content.animations[0].timing.alternate).toBe(true);
+
+    const file = await a.service.exportItems();
+    const b = await createFixture();
+    const result = await b.service.importFile(file); // validateLibraryFile round-trip
+    expect(result.ok).toBe(true);
+
+    // importFile freshens ids (nextId) → locate the item by kind, not by id.
+    const imported = result.ok
+      ? result.imported.find((item) => item.kind === 'animation-preset')
+      : undefined;
+    if (imported === undefined || imported.kind !== 'animation-preset') {
+      throw new Error('saved preset did not survive the round-trip');
+    }
+    const target = b.graph.addElement('ellipse');
+    expect(b.service.applyAnimationPreset(imported.id, target.id)).toBe(true);
+
+    const applied = b.graph.getAnimations(target.id);
+    expect(applied).toHaveLength(1);
+    expect(applied[0].type).toBe('rotate');
+    expect(applied[0].timing.alternate).toBe(true);
+    expect(applied[0].timing.repeat).toBe('infinite');
   });
 });
 
