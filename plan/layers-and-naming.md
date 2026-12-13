@@ -1,7 +1,7 @@
 # Plan — Panel de capas (Layers) y nombres de elemento
 
 **Maps to:** spec 02 (editor) · spec 04 (librería — solo referencia) · spec 05 (MCP — solo referencia, prep Fase 6) · tickets **022** (panel de capas), **048** (nombres)
-**Status:** `implemented (pending human acceptance) — T-L1…T-L5 done 2026-12-13`
+**Status:** `done — T-L1…T-L5 implemented 2026-12-13; human acceptance: "Funciona bien" (2026-12-13)`
 **Date:** 2026-12-12
 **Aprobación humana (2026-12-12) — decisiones:**
 - **Reordenar: botones ▲/▼** (sin drag en esta ronda; drag = futuro ticket solo-humano).
