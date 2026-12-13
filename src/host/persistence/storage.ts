@@ -16,8 +16,14 @@ const SETTINGS_KEY = 'vector-studio:settings';
 /** Active tab of the main area (canvas vs. preview) — UI redesign T1. */
 export type MainTab = 'canvas' | 'preview';
 
-/** Active tab of the right dock — UI redesign T1. */
-export type DockTab = 'attributes' | 'references' | 'library';
+/**
+ * Active tab of the right dock — UI redesign T1.
+ *
+ * `layers` (layers & naming T-L2) is additive: the union only widens, so
+ * saves written before the layers plan keep loading unchanged (default
+ * stays `'attributes'`).
+ */
+export type DockTab = 'layers' | 'attributes' | 'references' | 'library';
 
 export interface Settings {
   zoom: number;

@@ -24,9 +24,11 @@ export interface LayoutShell {
   /** Right dock (~320px): header (tabs + collapse toggle) + one visible pane. */
   dock: HTMLDivElement;
   dockHeader: HTMLDivElement;
-  /** Host for the `Attributes | References | Library` bar (app.ts mounts it). */
+  /** Host for the `Layers | Attributes | References | Library` bar (app.ts mounts it). */
   dockTabsHost: HTMLDivElement;
   dockBody: HTMLDivElement;
+  /** Layers pane (layers & naming T-L2) — FIRST dock pane. */
+  layersPane: HTMLDivElement;
   attributesPane: HTMLDivElement;
   referencesPane: HTMLDivElement;
   libraryPane: HTMLDivElement;
@@ -251,9 +253,14 @@ export function createLayoutShell(): LayoutShell {
     flex: 1 1 auto; display: flex; flex-direction: column;
     min-height: 0; overflow: hidden;
   `;
+  // T-L2: `layers` comes FIRST in the dock (plan/layers-and-naming.md B1:
+  // `Layers | Attributes | References | Library`). Pane order only defines
+  // DOM position — visibility is owned by app.ts `showDockTab`.
+  const layersPane = createDockPane('vs-dock-layers');
   const attributesPane = createDockPane('vs-dock-attributes');
   const referencesPane = createDockPane('vs-dock-references');
   const libraryPane = createDockPane('vs-dock-library');
+  dockBody.appendChild(layersPane);
   dockBody.appendChild(attributesPane);
   dockBody.appendChild(referencesPane);
   dockBody.appendChild(libraryPane);
@@ -279,6 +286,7 @@ export function createLayoutShell(): LayoutShell {
     dockHeader,
     dockTabsHost,
     dockBody,
+    layersPane,
     attributesPane,
     referencesPane,
     libraryPane,

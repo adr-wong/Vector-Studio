@@ -137,4 +137,10 @@ describe('storage (LocalStorage)', () => {
     expect(s.panX).toBe(10);
     expect(s.panY).toBe(20);
   });
+
+  it('roundtrips the layers dock tab (T-L2)', () => {
+    // plan/layers-and-naming.md §5 T-L2: 'layers' is a valid DockTab value.
+    expect(saveSettings({ zoom: 1, panX: 0, panY: 0, dockTab: 'layers' })).toBe(true);
+    expect(loadSettings().dockTab).toBe('layers');
+  });
 });

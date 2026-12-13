@@ -9,6 +9,7 @@ import { CanvasRenderer } from './src/host/ui/canvas.js';
 import { ToolPanel } from './src/host/ui/panels/tool-panel.js';
 import { PropertyInspector } from './src/host/ui/panels/property-inspector.js';
 import { ReferencePanel } from './src/host/ui/panels/reference-panel.js';
+import { LayersPanel } from './src/host/ui/panels/layers-panel.js';
 import { LibraryPanel } from './src/host/ui/panels/library-panel.js';
 import { Preview } from './src/host/ui/preview.js';
 import { SvgExporter } from './src/host/ui/export.js';
@@ -31,8 +32,8 @@ export function initApp(): void {
 
   // Layout shell (structure built by src/host/ui/layout.ts).
   // Redesigned shell: workspace tabs (Canvas|Preview) over the main area, and
-  // a right dock with one visible panel at a time (Attributes/References/
-  // Library). All existing ids are unchanged — only containers moved.
+  // a right dock with one visible panel at a time (Layers/Attributes/
+  // References/Library). All existing ids are unchanged — only containers moved.
   const {
     shell,
     header,
@@ -47,6 +48,7 @@ export function initApp(): void {
     dockHeader,
     dockTabsHost,
     dockBody,
+    layersPane,
     attributesPane,
     referencesPane,
     libraryPane,
@@ -115,6 +117,9 @@ export function initApp(): void {
   );
   new ReferencePanel({ container: referencesPane }, graph, selection);
   new PropertyInspector({ container: attributesPane }, graph, selection);
+  // T-L2 (plan/layers-and-naming.md B1): first dock tab — z-descending list
+  // of shapes + reference images with two-way selection sync.
+  new LayersPanel({ container: layersPane }, graph, selection);
 
   // Library (spec 04): store → service → panel; refresh once async init lands.
   const libraryStore = new LibraryStore(createDefaultLibraryBackend());
@@ -142,8 +147,12 @@ export function initApp(): void {
 
   // Runtime guards: storage is typed, but the JSON on disk may be legacy/corrupt.
   const activeMainTab: MainTab = settings.mainTab === 'preview' ? 'preview' : 'canvas';
+  // T-L2: `'layers'` added to the guard — without it a saved Layers tab
+  // would silently fall back to Attributes (plan/layers-and-naming.md §6).
   const activeDockTab: DockTab =
-    settings.dockTab === 'references' || settings.dockTab === 'library'
+    settings.dockTab === 'layers' ||
+    settings.dockTab === 'references' ||
+    settings.dockTab === 'library'
       ? settings.dockTab
       : 'attributes';
   // T4 default semantics: `dockExpanded` defaults to `true`, so a stored
@@ -178,6 +187,7 @@ export function initApp(): void {
   };
 
   const showDockTab = (tab: DockTab): void => {
+    layersPane.style.display = tab === 'layers' ? 'flex' : 'none';
     attributesPane.style.display = tab === 'attributes' ? 'flex' : 'none';
     referencesPane.style.display = tab === 'references' ? 'flex' : 'none';
     libraryPane.style.display = tab === 'library' ? 'flex' : 'none';
@@ -208,7 +218,10 @@ export function initApp(): void {
   mainTabsHost.appendChild(mainTabBar);
 
   const dockTabBar = createTabBar<DockTab>({
+    // T-L2: `Layers` FIRST (plan/layers-and-naming.md B1 — supersedes the
+    // "4th tab at the end" note in tickets/022 and plan/ui-redesign.md).
     tabs: [
+      { id: 'layers', label: 'Layers' },
       { id: 'attributes', label: 'Attributes' },
       { id: 'references', label: 'References' },
       { id: 'library', label: 'Library' },
