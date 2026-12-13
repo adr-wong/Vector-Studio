@@ -1,14 +1,19 @@
 # Plan — Panel de capas (Layers) y nombres de elemento
 
 **Maps to:** spec 02 (editor) · spec 04 (librería — solo referencia) · spec 05 (MCP — solo referencia, prep Fase 6) · tickets **022** (panel de capas), **048** (nombres)
-**Status:** `proposed (awaiting human approval)`
+**Status:** `approved — ▲/▼, lista interleaved, renombrado solo en capas — 2026-12-12 (human decision)`
 **Date:** 2026-12-12
+**Aprobación humana (2026-12-12) — decisiones:**
+- **Reordenar: botones ▲/▼** (sin drag en esta ronda; drag = futuro ticket solo-humano).
+- **Lista: única interleaved** — formas e imágenes de referencia en el mismo orden z (refleja el modelo real, §1.3).
+- **Renombrado: SOLO desde el panel de capas** (doble-click → input inline). La fila de nombre en el inspector queda FUERA de alcance.
+- **Contexto de uso (nota literal del humano; no cambia alcance):** «en visión tengo que el usuario pueda mover la referencia después de haber terminado con una capa para avanzar con la siguiente; un agente tal vez no haga esto debido a límites de visión de la referencia. De todas formas la referencia puede estar/no estar incluida al ser exportada»
 **Fuente:** petición del humano (2026-12-12, literal):
 > «Necesitaremos para el MCP es algo que sí es calidad para el usuario: otra pestaña **antes de Attributes** que muestre el **orden de capas** de las figuras, de forma que se muestre cuál está 'arriba y visible' y cuál está 'debajo e invisible'. En este caso invisible es puramente semántico y un usuario o agente será capaz de distinguir si una forma está escondida detrás de otra con simple percepción visual (o simulada en el caso de agentes). Será útil para cambiar el orden de las figuras con facilidad, tanto para humanos como agentes. También será útil que al crear una forma haya un **campo opcional en el MCP para darle nombre** a la forma creada, o para **renombrar** una forma ya existente, para que sea más legible al agente. No creo necesario que una persona nombre cada figura antes de crear/insertar, pero la opción de cambiar el nombre en post es buena, y que se haga **desde el panel de capas**. Esta función es **necesaria antes de la Fase 6**.»
 
 > **Corrección de orden (2026-12-12):** la anotación previa en `tickets/022:39-41` y `plan/ui-redesign.md:30,122` decía «cuarta pestaña AL FINAL (`Attributes | References | Library | Layers`)». El humano la sitúa **ANTES de Attributes** → orden nuevo **`Layers | Attributes | References | Library`**. Este plan prevalece sobre esas anotaciones.
 
-> Este documento es una **propuesta**. No modifica código, no modifica ningún plan cerrado ni el estado de las fases en `plan/README.md`. Requiere aprobación humana antes de implementar (ver §8).
+> Este documento fue **aprobado por el humano el 2026-12-12** (decisiones en cabecera). No modifica código por sí mismo; ya puede implementarse según §8 y §5.
 
 ---
 
@@ -46,7 +51,7 @@
 
 - **`Element` no tiene `name` ni `label`:** `id, type, visible, locked, zIndex, parentId?, properties, animations?` — `src/shared/model.ts:146-162`. `ReferenceImage` tampoco (`model.ts:164-175`).
 - **Ids opacos:** `el_<ts36>_<rand>` — `src/shared/elements.ts:86-88`. Hoy la UI los muestra crudos en la status bar: `Selected: rect (el_…)` (`app.ts:264`).
-- **El inspector no tiene campo de nombre:** `property-inspector.ts:91-112` construye filas con el patrón `addField(label, input)` (`:105-112`) — añadir una fila «Name» ahí es barato si se decide.
+- **El inspector no tiene campo de nombre:** `property-inspector.ts:91-112` construye filas con el patrón `addField(label, input)` (`:105-112`) — una fila «Name» ahí sería barata, pero **queda fuera de alcance** (decisión humana 2026-12-12: renombrar solo desde el panel de capas).
 - **Los nombres de la librería son otro concepto** (entradas de librería, `spec 04:22-28` «Rename item») — no confundir con nombres de elemento; spec 04 no cambia.
 - **Spec 05 (MCP) hoy no prevé nombres de forma:** «Add element … returns its identifier» (`specs/05:30`), «List elements … identifiers and summaries» (`:34`). Preparación de Fase 6 → §3 B3.
 - **Precedente de validación compartida:** validadores puros en `src/shared/` (`library.ts:217` valida `zIndex` de items; `path-data.ts:918` valida `d`) → un `validateElementName` puro con tests colocados encaja en el mismo patrón.
@@ -94,7 +99,7 @@
 - **Validación:** helper puro `validateElementName` en `src/shared/` (trim; vacío ⇒ borrar el nombre; longitud máxima p. ej. 64; sin caracteres de control) con tests colocados — precedente `library.ts:217`.
 - **Grafo:** `setElementName(id, name)` — mutación nueva `'rename-element'` (añadir al union documental `MutationKind`, `model.ts:199-222`; es solo documentación del historial) con `snapshotAndApply` → 1 entrada de undo. **Convención locked:** devolver `false` si `element.locked`, como `restyleElement` (`graph.ts:492-494`).
 - **UI de renombrado — desde el panel de capas** (decisión del humano): **doble-click en la fila → input inline**, commit en blur/Enter, Esc cancela. Es el patrón más simple coherente con la UI actual (sin modales; el commit-on-blur ya existe en `path-editor.ts:49-60`). **Sin campo de nombre en la creación** para humanos (el humano lo dijo): el botón de tool-panel sigue creando sin nombre.
-- **Inspector:** mostrar el nombre «si encaja barato» — **sí encaja**: una fila `addField('Name', …)` con el patrón existente (`property-inspector.ts:105-112`), editable con el mismo setter. Se incluye en T-L4 como opción de bajo riesgo; si se prefiere mínimo, se deja solo lectura o fuera.
+- **Inspector (NO aprobado — FUERA de alcance):** la fila `Name` en el inspector (`addField('Name', …)` en `property-inspector.ts:105-112`) queda **fuera de este plan** por decisión humana (2026-12-12): el renombrado es **solo desde el panel de capas** (decisión de arriba). No se añade ninguna fila de nombre en el inspector, ni editable ni de solo lectura.
 - **Por qué el modelo importa aunque no se nombre al crear:** el parámetro opcional `name` del MCP (Fase 6) y el tool `rename` se apoyan en esto — sin `name` en el modelo, la Fase 6 no tendría dónde guardarlo.
 
 ### B3 — Preparación Fase 6 (SOLO anotado — nada implementado aquí)
@@ -122,7 +127,7 @@ La Fase 6 (`plan/phase-06-mcp-server.md`, `specs/05`) deberá añadir, **una vez
 | **T-L1** | **Modelo + validación:** `name?: string` en `Element` (`model.ts`), `MutationKind` `+ 'rename-element'`, helper puro `validateElementName` en `src/shared/` con tests colocados, `setElementName(id, name)` en `graph.ts` (`snapshotAndApply`, guarda `locked` como `restyleElement:492-494`) + tests colocados en `graph.test.ts` | `npm run typecheck` + `npm run lint` + `npm test` |
 | **T-L2** | **Dock + panel + selección:** `DockTab` `+ 'layers'` (`storage.ts:20`) y guarda `app.ts:145-148`; orden de pestañas `Layers | Attributes | References | Library` (`app.ts:212-214`); `layersPane` en `layout.ts`; nuevo `src/host/ui/panels/layers-panel.ts` (lista z-descendente con formas **y** refs interleaved, indicador de tipo, nombre/id corto, hijos de grupo indentados) con sync bidireccional de selección (patrón `reference-panel.ts:185-186,325`); tests colocados + caso `storage.test.ts` para `'layers'` | igual que T-L1 + smoke de navegador (§7.4) |
 | **T-L3** | **Reordenación:** `moveElementZ(id, 'up'\|'down')` (swap con vecino vía `getElementsSortedByZ`) + `moveReferenceImageZ` análogo; botones ▲/▼ por fila del panel (1 undo por paso); `Bring to front`/`Send to back` del tool-panel intactos; tests (incl. refs interleaved, extremos, locked) | igual que T-L1 + smoke |
-| **T-L4** | **Renombrado:** doble-click → input inline en la fila (commit blur/Enter, Esc cancela, 1 undo por rename) + fila `Name` en el inspector con el patrón `addField` (`property-inspector.ts:105-112`); tests (validación, undo único, elemento sin nombre ⇒ muestra id corto) | igual que T-L1 + smoke |
+| **T-L4** | **Renombrado (solo panel de capas):** doble-click → input inline en la fila (commit blur/Enter, Esc cancela, 1 undo por rename) — **sin** fila `Name` en el inspector (fuera de alcance, decisión 2026-12-12); tests (validación, undo único, elemento sin nombre ⇒ muestra id corto) | igual que T-L1 + smoke |
 | **T-L5** | **Smoke final + gates:** Playwright (§6 AGENTS.md): 0 errores de consola, red 100 % localhost, pestaña Layers primera, sync capas↔canvas, subir/bajar con undo, renombrar persiste en recarga; `lint + typecheck + test` en verde; evidencia en este plan | aceptación humana |
 
 **Orden:** T-L1 → T-L2 → T-L3 → T-L4 → T-L5. Un commit por tarea lógica. **B3 (Fase 6) no es tarea de este plan** — solo la anotación §3.
@@ -147,7 +152,7 @@ La Fase 6 (`plan/phase-06-mcp-server.md`, `specs/05`) deberá añadir, **una vez
 1. **Dock:** `Layers` es la **primera** pestaña; `Layers | Attributes | References | Library` funcionan, la activa persiste en recarga (incl. desde saves previos que no tienen `'layers'`).
 2. **Lista:** muestra formas **e** imágenes de referencia en orden visual (arriba = frente), indicador de tipo, nombre o id corto/`Ref N`, hijos de grupo indentados; click en fila selecciona en canvas y la selección del canvas resalta la fila (ambos sentidos).
 3. **Reordenar:** ▲/▼ mueven un paso con 1 undo por paso; Bring to front / Send to back siguen igual; una referencia puede quedarse entre formas (spec 02:38) tras reordenar.
-4. **Renombrar:** doble-click en la fila renombra (Enter/blur confirma, Esc cancela), 1 undo, el nombre sobrevive a recarga, un elemento sin nombre muestra id corto; el campo `Name` del inspector (si se incluye) refleja/escribe el mismo valor.
+4. **Renombrar:** doble-click en la fila renombra (Enter/blur confirma, Esc cancela), 1 undo, el nombre sobrevive a recarga, un elemento sin nombre muestra id corto; **sin** campo de nombre en el inspector (fuera de alcance).
 5. **Retrocompat:** documento guardado sin `name` carga idéntico; `npm test` existente **sin editar sus aserciones**; gates verdes (typecheck 0, lint 0/0, tests en verde) + smoke Playwright con 0 errores de consola y red 100 % localhost.
 6. **Fase 6:** §3 B3 documenta exactamente lo que falta; ningún archivo de `src/mcp/` tocado.
 
