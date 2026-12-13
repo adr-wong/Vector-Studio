@@ -1,7 +1,7 @@
 # Phase 6 — MCP Server
 
 **Maps to:** M6 · spec 05
-**Status:** not started
+**Status:** in progress (2026-12-13) — work breakdown in [phase-06-work-breakdown.md](phase-06-work-breakdown.md); owner approved start ("no requiere pruebas humanas" — verification is automated)
 
 ## Goal
 
