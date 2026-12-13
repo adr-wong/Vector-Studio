@@ -18,7 +18,13 @@
 
 import * as z from 'zod/v4';
 
-import type { Animation, AnimationDraft, Document, Element, ElementType } from '../../shared/model.js';
+import type {
+  Animation,
+  AnimationDraft,
+  Document,
+  Element,
+  ElementType,
+} from '../../shared/model.js';
 import { validateAnimation } from '../../shared/animation.js';
 import { ToolError } from '../response.js';
 
@@ -124,46 +130,6 @@ export const animationDraft = z.discriminatedUnion('type', [
   }),
 ]);
 
-/**
- * Patch for an existing animation: the same five shapes with every field
- * except `type` optional — omitted fields keep their value after the merge +
- * re-validation done by `DocumentGraph.updateAnimation`.
- */
-export const animationPatch = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('translate'),
-    from: point.optional(),
-    to: point.optional(),
-    timing: timing.optional(),
-  }),
-  z.strictObject({
-    type: z.literal('scale'),
-    from: point.optional(),
-    to: point.optional(),
-    timing: timing.optional(),
-  }),
-  z.strictObject({
-    type: z.literal('rotate'),
-    from: z.number().finite().optional(),
-    to: z.number().finite().optional(),
-    center: point.optional(),
-    timing: timing.optional(),
-  }),
-  z.strictObject({
-    type: z.literal('opacity'),
-    from: z.number().finite().min(0).max(1).optional(),
-    to: z.number().finite().min(0).max(1).optional(),
-    timing: timing.optional(),
-  }),
-  z.strictObject({
-    type: z.literal('color'),
-    property: z.enum(['fill', 'stroke']).optional(),
-    from: z.string().max(500).optional(),
-    to: z.string().max(500).optional(),
-    timing: timing.optional(),
-  }),
-]);
-
 /* ------------------------------------------------------------------ */
 /* `vs_document_replace` input (contract §4)                           */
 /* ------------------------------------------------------------------ */
@@ -206,7 +172,9 @@ export function parseDocumentInput(raw: unknown): Document {
       typeof entry.type !== 'string' ||
       !(DOCUMENT_ELEMENT_TYPES as readonly string[]).includes(entry.type)
     ) {
-      invalid(`document.elements[${index}].type must be one of ${DOCUMENT_ELEMENT_TYPES.join(', ')}.`);
+      invalid(
+        `document.elements[${index}].type must be one of ${DOCUMENT_ELEMENT_TYPES.join(', ')}.`,
+      );
     }
     if (typeof entry.visible !== 'boolean') {
       invalid(`document.elements[${index}].visible must be a boolean.`);
@@ -234,9 +202,7 @@ export function parseDocumentInput(raw: unknown): Document {
         }
         const problems = validateAnimation(animation as unknown as AnimationDraft);
         if (problems.length > 0) {
-          invalid(
-            `document.elements[${index}].animations[${animIndex}]: ${problems.join('; ')}`,
-          );
+          invalid(`document.elements[${index}].animations[${animIndex}]: ${problems.join('; ')}`);
         }
         animations.push(animation as unknown as Animation);
       }
@@ -278,7 +244,8 @@ export function parseDocumentInput(raw: unknown): Document {
 
   const metadata = isRecord(raw.metadata) ? raw.metadata : {};
   const now = Date.now();
-  const title = typeof metadata.title === 'string' && metadata.title !== '' ? metadata.title : 'Untitled';
+  const title =
+    typeof metadata.title === 'string' && metadata.title !== '' ? metadata.title : 'Untitled';
   const created = typeof metadata.created === 'number' ? metadata.created : now;
 
   return {
@@ -287,6 +254,10 @@ export function parseDocumentInput(raw: unknown): Document {
     height: raw.height,
     elements,
     referenceImages,
-    metadata: { title, created, modified: typeof metadata.modified === 'number' ? metadata.modified : now },
+    metadata: {
+      title,
+      created,
+      modified: typeof metadata.modified === 'number' ? metadata.modified : now,
+    },
   };
 }

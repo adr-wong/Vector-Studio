@@ -153,3 +153,31 @@ export function expectSameDocument(ui: Document, mcp: Document): void {
     throw new Error(`Documents differ.\n--- UI ---\n${left}\n--- MCP ---\n${right}`);
   }
 }
+
+const ID_PATTERN = /^(?:el|anim|lib|doc|ref)_[A-Za-z0-9_]+$/;
+
+/**
+ * Deep-copy any payload with host-generated ids replaced by stable
+ * placeholders (`el_x` → `el#0`) and timestamps zeroed — used to compare
+ * library items, whose ids/timestamps are per-run by design.
+ */
+export function scrubIds(value: unknown): unknown {
+  const seen = new Map<string, string>();
+  const walk = (entry: unknown): unknown => {
+    if (typeof entry === 'string') return ID_PATTERN.test(entry) ? renumber(entry, seen) : entry;
+    if (Array.isArray(entry)) return entry.map(walk);
+    if (entry !== null && typeof entry === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [key, inner] of Object.entries(entry)) {
+        if (key === 'createdAt' || key === 'updatedAt' || key === 'modified' || key === 'created') {
+          out[key] = 0;
+        } else if (key !== 'thumbnail') {
+          out[key] = walk(inner);
+        }
+      }
+      return out;
+    }
+    return entry;
+  };
+  return walk(value);
+}

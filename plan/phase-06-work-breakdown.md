@@ -42,6 +42,10 @@ Approved by the human owner 2026-12-13 (three questions, all "recommended" optio
 - stdio transport: the host launches the server as a subprocess — the standard local-agent setup; no ports, no auth surface.
 - Entry: `src/mcp/server.ts` (run with `tsx`), npm script `npm run mcp`.
 - Node types come from a dedicated `tsconfig.mcp.json` (precedent: `scripts/tsconfig.json`); the browser `tsconfig.json` **excludes** `src/mcp/**` so node globals never leak into host code.
+- **DOM shim**: `svg-import.ts` needs `DOMParser` + `SVGElement` (used by
+  `vs_document_import_svg`, `vs_preset_insert_shape`, `vs_library_insert` of SVG
+  content). The stdio entry installs those two globals from jsdom (moved to
+  `dependencies`) — host code untouched, no browser needed.
 
 ### D2 — Storage: same model, same keys, same schemas, file-backed (owner decision)
 
@@ -124,10 +128,10 @@ for names, inputs and outputs — this breakdown only fixes HOW they are built.
 | **T1** | Phase docs: `phase-06-mcp-server.md` → `in progress`, this work breakdown | `plan/phase-06-mcp-server.md`, this file | — | done (2026-12-13) |
 | **T2** | Toolchain: deps, `tsconfig.mcp.json`, npm scripts (`mcp`, `typecheck:mcp`) | `package.json`, `tsconfig.mcp.json` | T1 | done (2026-12-13) |
 | **T3** | Session + node storage: `VectorStudioSession`, `FileStateStore`, `FileLibraryBackend`, envelope/response core | `src/mcp/session.ts`, `src/mcp/node-storage.ts`, `src/mcp/response.ts` (+ tests) | T2 | done (2026-12-13) |
-| **T4** | `document` + `element` groups (38 tools) + parity tests | `src/mcp/tools/{document,element}.ts`, `src/mcp/tools/{schemas,define}.ts`, `src/mcp/summary.ts` (+ tests) | T3 | in progress |
-| **T5** | `selection` + `reference` + `animation` groups (23 tools) + parity tests | `src/mcp/tools/{selection,reference,animation}.ts` (+ tests) | T4 | pending |
-| **T6** | `library` + `preset` groups (18 tools) + parity tests | `src/mcp/tools/{library,preset}.ts` (+ tests) | T4 | pending |
-| **T7** | `export` group (svg/raster/pdf) + Node raster/PDF decoder | `src/mcp/tools/export.ts`, `src/mcp/raster.ts` (+ tests) | T4 | pending |
+| **T4** | `document` + `element` groups (38 tools) + parity tests | `src/mcp/tools/{document,element}*.ts`, `src/mcp/tools/{schemas,define}.ts`, `src/mcp/test-harness.ts` (+ tests) | T3 | done (2026-12-13) — 72 tests green |
+| **T5** | `selection` + `reference` + `animation` groups (23 tools) + parity tests | `src/mcp/tools/{selection,reference,animation}.ts` (+ tests) | T4 | in progress (agent) |
+| **T6** | `library` + `preset` groups (18 tools) + parity tests | `src/mcp/tools/{library,preset}.ts` (+ tests) | T4 | done (2026-12-13) — 19 tests; 2 pending on T5 tools |
+| **T7** | `export` group (svg/raster/pdf) + Node raster/PDF decoder | `src/mcp/tools/export.ts`, `src/mcp/raster.ts` (+ tests) | T4 | done (2026-12-13) — 10/10 tests (byte-parity SVG/PDF, IHDR/magic-byte raster) |
 | **T8** | Server assembly: `createVectorStudioMcpServer()` + stdio entry + inventory/adversarial suites | `src/mcp/server.ts` (+ tests) | T4–T7 | pending |
 | **T9** | Verification & closure: smoke script, gates (lint/typecheck/tests), parity + error evidence, spec-05 markers, M6 row, phase Status → done | `scripts/mcp-smoke.ts`, `specs/05-mcp-server.md`, `specs/07-milestones.md`, `plan/phase-06-mcp-server.md` | T8 | pending |
 
