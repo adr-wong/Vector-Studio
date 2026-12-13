@@ -212,3 +212,98 @@ describe('buildLayerRows (pure)', () => {
     expect(rows.every((r) => r.depth === 0)).toBe(true);
   });
 });
+
+describe('layers panel — ▲/▼ reorder buttons (T-L3)', () => {
+  /** The ▲/▼ button of a row. */
+  function moveButton(id: string, direction: 'up' | 'down'): HTMLButtonElement {
+    const button = rowFor(id).querySelector<HTMLButtonElement>(`[data-layer-move="${direction}"]`);
+    if (!button) throw new Error(`No ${direction} button on row ${id}`);
+    return button;
+  }
+
+  /** zIndex values of the given elements, in the order given. */
+  function zs(ids: string[]): number[] {
+    return ids.map((id) => graph.getElement(id)!.zIndex);
+  }
+
+  it('every row has ▲/▼; first row ▲ and last row ▼ are disabled, the rest enabled', () => {
+    const a = graph.addElement('rect'); // z 0 → LAST row
+    const b = graph.addElement('rect'); // z 1 → middle
+    const c = graph.addElement('rect'); // z 2 → FIRST row
+
+    expect(moveButton(c.id, 'up').disabled).toBe(true); // first row can't rise
+    expect(moveButton(c.id, 'down').disabled).toBe(false);
+    expect(moveButton(b.id, 'up').disabled).toBe(false);
+    expect(moveButton(b.id, 'down').disabled).toBe(false);
+    expect(moveButton(a.id, 'up').disabled).toBe(false);
+    expect(moveButton(a.id, 'down').disabled).toBe(true); // last row can't sink
+  });
+
+  it('▲ moves the row up one position, swaps zIndex, pushes ONE undo', () => {
+    const a = graph.addElement('rect');
+    const b = graph.addElement('rect');
+    const c = graph.addElement('rect');
+    const before = graph.getHistory().undo;
+
+    moveButton(b.id, 'up').click();
+
+    expect(rowIds()).toEqual([b.id, c.id, a.id]); // b rose one position
+    expect(zs([a.id, b.id, c.id])).toEqual([0, 2, 1]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('▼ moves the row down one position, swaps zIndex, pushes ONE undo', () => {
+    const a = graph.addElement('rect');
+    const b = graph.addElement('rect');
+    const c = graph.addElement('rect');
+    const before = graph.getHistory().undo;
+
+    moveButton(b.id, 'down').click();
+
+    expect(rowIds()).toEqual([c.id, a.id, b.id]); // b sank one position
+    expect(zs([a.id, b.id, c.id])).toEqual([1, 0, 2]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('ref row: ▲ lifts the reference one step between shapes; ▼ disabled at the bottom', () => {
+    const back = graph.addElement('rect'); // z 0
+    const front = graph.addElement('rect'); // z 1
+    const ref = graph.addReferenceImage({ src: DATA_URL, width: 40, height: 40 }); // z −1
+
+    expect(rowIds()).toEqual([front.id, back.id, ref.id]);
+    expect(moveButton(ref.id, 'down').disabled).toBe(true); // last row
+    expect(moveButton(ref.id, 'up').disabled).toBe(false);
+
+    moveButton(ref.id, 'up').click();
+
+    expect(rowIds()).toEqual([front.id, ref.id, back.id]); // ref interleaved
+    expect(graph.getReferenceImage(ref.id)!.zIndex).toBe(0);
+    expect(zs([back.id, front.id])).toEqual([-1, 1]);
+  });
+
+  it('clicking ▲/▼ moves without changing the selection', () => {
+    graph.addElement('rect'); // z 0
+    const b = graph.addElement('rect'); // z 1
+    graph.addElement('rect'); // z 2
+
+    moveButton(b.id, 'up').click();
+
+    expect(selection.isEmpty).toBe(true);
+    expect(forwarded).toHaveLength(0);
+    expect(rowFor(b.id).classList.contains('vs-layer-row--selected')).toBe(false);
+  });
+
+  it('group children are not individually reorderable (both buttons disabled)', () => {
+    const r1 = graph.addElement('rect');
+    const r2 = graph.addElement('rect');
+    const groupId = graph.groupElements([r1.id, r2.id])!;
+
+    expect(moveButton(r1.id, 'up').disabled).toBe(true);
+    expect(moveButton(r1.id, 'down').disabled).toBe(true);
+    expect(moveButton(r2.id, 'up').disabled).toBe(true);
+    expect(moveButton(r2.id, 'down').disabled).toBe(true);
+    // The group itself IS movable (as a whole): first row → ▲ off, ▼ on.
+    expect(moveButton(groupId, 'up').disabled).toBe(true);
+    expect(moveButton(groupId, 'down').disabled).toBe(false);
+  });
+});

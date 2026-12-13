@@ -419,6 +419,90 @@ describe('DocumentGraph — reference z-order helpers', () => {
   });
 });
 
+describe('DocumentGraph — moveReferenceImageZ (T-L3)', () => {
+  let g: DocumentGraph;
+  beforeEach(() => {
+    g = makeGraph();
+  });
+
+  it("'up' lifts the ref one step past the shape above it (shared z space)", () => {
+    g.addElement('rect'); // z = 0
+    g.addElement('rect'); // z = 1
+    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1
+
+    expect(g.moveReferenceImageZ(ref.id, 'up')).toBe(true);
+    expect(g.getReferenceImage(ref.id)!.zIndex).toBe(0); // onto the neighbour's slot
+    expect(g.getDocument().elements.map((e) => e.zIndex)).toEqual([-1, 1]);
+    // The ref now sits BETWEEN the two shapes (spec 02:38).
+    const zAll = [
+      ...g.getDocument().elements.map((e) => e.zIndex),
+      g.getReferenceImage(ref.id)!.zIndex,
+    ].sort((a, b) => a - b);
+    expect(zAll).toEqual([-1, 0, 1]);
+  });
+
+  it("'down' sinks the ref one step toward the back", () => {
+    g.addElement('rect'); // z = 0
+    g.addElement('rect'); // z = 1
+    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1
+    g.updateReferenceImage(ref.id, { zIndex: 5 }); // in front of everything
+
+    expect(g.moveReferenceImageZ(ref.id, 'down')).toBe(true);
+    expect(g.getReferenceImage(ref.id)!.zIndex).toBe(1); // neighbour's slot
+    expect(g.getDocument().elements.map((e) => e.zIndex)).toEqual([0, 5]);
+  });
+
+  it('two references swap with each other', () => {
+    const a = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1
+    const b = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1 (tie)
+    g.updateReferenceImage(b.id, { zIndex: -2 });
+
+    expect(g.moveReferenceImageZ(b.id, 'up')).toBe(true);
+    expect(g.getReferenceImage(b.id)!.zIndex).toBe(-1);
+    expect(g.getReferenceImage(a.id)!.zIndex).toBe(-2);
+  });
+
+  it('extremes are no-ops: false, no mutation, no history entry', () => {
+    g.addElement('rect'); // z = 0
+    g.addElement('rect'); // z = 1
+    const front = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 });
+    g.updateReferenceImage(front.id, { zIndex: 10 }); // top of the ordering
+    const back = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1 (bottom)
+
+    const before = g.getHistory().undo;
+    expect(g.moveReferenceImageZ(front.id, 'up')).toBe(false);
+    expect(g.moveReferenceImageZ(back.id, 'down')).toBe(false);
+    expect(g.getReferenceImage(front.id)!.zIndex).toBe(10);
+    expect(g.getReferenceImage(back.id)!.zIndex).toBe(-1);
+    expect(g.getHistory().undo).toBe(before);
+  });
+
+  it('one move = exactly ONE undo entry (both z values restore together)', () => {
+    g.addElement('rect'); // z = 0
+    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1
+    const before = g.getHistory().undo;
+
+    expect(g.moveReferenceImageZ(ref.id, 'up')).toBe(true);
+    expect(g.getHistory().undo).toBe(before + 1);
+    g.undo();
+    expect(g.getReferenceImage(ref.id)!.zIndex).toBe(-1);
+    expect(g.getDocument().elements[0].zIndex).toBe(0);
+  });
+
+  it('a locked ref still moves (zIndex stays editable while locked)', () => {
+    g.addElement('rect'); // z = 0
+    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = −1
+    g.setReferenceImageLocked(ref.id, true);
+
+    expect(g.moveReferenceImageZ(ref.id, 'up')).toBe(true);
+    expect(g.getReferenceImage(ref.id)!.zIndex).toBe(0);
+  });
+
+  it('unknown id → false (does not throw, unlike the other ref helpers)', () => {
+    expect(g.moveReferenceImageZ('ref_missing', 'up')).toBe(false);
+  });
+});
+
 describe('DocumentGraph — reference reads', () => {
   it('getReferenceImage returns undefined for unknown id', () => {
     const g = makeGraph();

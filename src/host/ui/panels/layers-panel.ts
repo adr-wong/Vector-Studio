@@ -14,8 +14,9 @@
  * graph `selectionchange` forward in app.ts), and graph `selectionchange` /
  * `change` → re-render (canvas click highlights the row).
  *
- * T-L3 will add the ▲/▼ reorder buttons; T-L4 the double-click rename —
- * neither exists yet.
+ * T-L3 adds the ▲/▼ reorder buttons per row (disabled at the list extremes
+ * and on group children, which are not individually reorderable this round);
+ * T-L4 the double-click rename — that one does not exist yet.
  *
  * Strict TypeScript. No `any`.
  */
@@ -202,24 +203,32 @@ export class LayersPanel {
       return;
     }
 
-    for (const row of rows) {
-      this.listEl.appendChild(this.buildRow(row));
+    for (const [index, row] of rows.entries()) {
+      this.listEl.appendChild(this.buildRow(row, index, rows.length));
     }
   }
 
-  /** Build one clickable row (T-L3 adds the ▲/▼ buttons here). */
-  private buildRow(row: LayerRow): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'vs-layer-row';
-    if (row.selected) button.classList.add('vs-layer-row--selected');
-    if (!row.visible) button.classList.add('vs-layer-row--hidden');
-    if (row.depth > 0) button.classList.add('vs-layer-row--child');
-    button.dataset.layerKind = row.kind;
-    button.dataset.layerId = row.id;
-    button.dataset.layerZ = String(row.z);
-    button.dataset.layerDepth = String(row.depth);
-    button.style.cssText = `
+  /**
+   * Build one row (T-L3): the clickable content (a real `<button>` keeps
+   * keyboard activation; its click bubbles to the row handler) plus the ▲/▼
+   * reorder buttons — ONE deterministic `moveElementZ` /
+   * `moveReferenceImageZ` call per button.
+   *
+   * The row itself is a `<div>` because buttons cannot nest in HTML. The
+   * row keeps the T-L2 classes / `data-layer-*` datasets / styles, so the
+   * selection tests and the two-way sync are unchanged.
+   */
+  private buildRow(row: LayerRow, index: number, total: number): HTMLElement {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'vs-layer-row';
+    if (row.selected) rowEl.classList.add('vs-layer-row--selected');
+    if (!row.visible) rowEl.classList.add('vs-layer-row--hidden');
+    if (row.depth > 0) rowEl.classList.add('vs-layer-row--child');
+    rowEl.dataset.layerKind = row.kind;
+    rowEl.dataset.layerId = row.id;
+    rowEl.dataset.layerZ = String(row.z);
+    rowEl.dataset.layerDepth = String(row.depth);
+    rowEl.style.cssText = `
       display: flex;
       align-items: center;
       gap: 8px;
@@ -235,6 +244,24 @@ export class LayersPanel {
       text-align: left;
       cursor: pointer;
       opacity: ${row.visible ? 1 : 0.55};
+    `;
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'vs-layer-main';
+    main.style.cssText = `
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
     `;
 
     const type = document.createElement('span');
@@ -256,8 +283,8 @@ export class LayersPanel {
     label.style.cssText =
       'flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;';
 
-    button.appendChild(type);
-    button.appendChild(label);
+    main.appendChild(type);
+    main.appendChild(label);
 
     if (!row.visible) {
       const badge = document.createElement('span');
@@ -265,15 +292,62 @@ export class LayersPanel {
       badge.textContent = 'hidden';
       badge.style.cssText =
         'flex: 0 0 auto; font-size: 11px; color: var(--vs-muted); font-style: italic;';
-      button.appendChild(badge);
+      main.appendChild(badge);
     }
 
+    rowEl.appendChild(main);
+    rowEl.appendChild(this.buildMoveButton(row, index, total, 'up'));
+    rowEl.appendChild(this.buildMoveButton(row, index, total, 'down'));
+
     // Row click → canvas selection (the panel → canvas direction).
-    button.addEventListener('click', () => {
+    rowEl.addEventListener('click', () => {
       if (row.kind === 'ref') {
         this.selection.selectReference(row.id);
       } else {
         this.selection.select(row.id);
+      }
+    });
+
+    return rowEl;
+  }
+
+  /**
+   * One ▲/▼ button (T-L3). Disabled at the list extremes (first row can't
+   * rise, last row can't sink) and on group children — the plan reorders a
+   * group as a whole, children are not individually movable this round (§3
+   * B1). Uses the existing `.vs-btn` pattern / design tokens.
+   */
+  private buildMoveButton(
+    row: LayerRow,
+    index: number,
+    total: number,
+    direction: 'up' | 'down',
+  ): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'vs-btn vs-layer-move';
+    button.dataset.layerMove = direction;
+    button.textContent = direction === 'up' ? '▲' : '▼';
+    button.setAttribute('aria-label', direction === 'up' ? 'Move layer up' : 'Move layer down');
+    button.style.cssText = `
+      flex: 0 0 auto;
+      height: 22px;
+      padding: 0 6px;
+      border-color: var(--vs-border-strong);
+      font-size: 11px;
+      line-height: 1;
+    `;
+    const atExtreme =
+      (direction === 'up' && index === 0) || (direction === 'down' && index === total - 1);
+    button.disabled = atExtreme || row.depth > 0;
+
+    button.addEventListener('click', (event) => {
+      event.stopPropagation(); // a move click does exactly one thing: move
+      if (button.disabled) return;
+      if (row.kind === 'ref') {
+        this.graph.moveReferenceImageZ(row.id, direction);
+      } else {
+        this.graph.moveElementZ(row.id, direction);
       }
     });
 

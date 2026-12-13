@@ -645,6 +645,98 @@ export class DocumentGraph extends EventTarget {
     return this.setElementZIndex(id, bottomZ - 1);
   }
 
+  /**
+   * Move an element one z-step `'up'` (toward the front) or `'down'` (toward
+   * the back) — plan/layers-and-naming.md T-L3.
+   *
+   * The neighbour comes from the SHARED z ordering of elements AND reference
+   * images (both occupy the same conceptual z space — §1.3), so the swap
+   * always lands exactly one step away in the interleaved layers list. The
+   * ordering is by SORT, never by ±1 arithmetic → robust to zIndex gaps
+   * (§6). Without reference images this is exactly the `getElementsSortedByZ`
+   * neighbour.
+   *
+   * Guards: missing or LOCKED element → `false` (T-L1 convention, same as
+   * `setElementName`); already at the extreme → `false` (no mutation, no
+   * history); equal zIndex (degenerate tie) → `false`. Both z values are
+   * written inside ONE transaction → a successful move pushes exactly ONE
+   * undo entry. A locked NEIGHBOUR keeps the usual z behaviour: z mutations
+   * were never lock-guarded (`setElementZIndex` / `bringToFront` don't).
+   */
+  moveElementZ(id: string, direction: 'up' | 'down'): boolean {
+    const element = this.getElement(id);
+    if (!element || element.locked) return false;
+
+    const self = { id, kind: 'element' as const, zIndex: element.zIndex };
+    const neighbour = this.zNeighbour(self, direction);
+    if (!neighbour) return false;
+    return this.swapZOrder(self, neighbour);
+  }
+
+  /** A slot of the shared (elements + refs) z ordering. */
+  private zSlot(
+    id: string,
+    kind: 'element' | 'ref',
+    zIndex: number,
+  ): {
+    id: string;
+    kind: 'element' | 'ref';
+    zIndex: number;
+  } {
+    return { id, kind, zIndex };
+  }
+
+  /**
+   * Neighbour of `self` in the shared z ordering of elements + reference
+   * images (ascending = back → front); `null` when `self` sits at that
+   * extreme. Sorted by zIndex so gaps never matter (§6).
+   */
+  private zNeighbour(
+    self: { id: string },
+    direction: 'up' | 'down',
+  ): { id: string; kind: 'element' | 'ref'; zIndex: number } | null {
+    const slots = [
+      ...this.getElementsSortedByZ().map((el) => this.zSlot(el.id, 'element', el.zIndex)),
+      ...this.getReferenceImagesSortedByZ().map((ref) => this.zSlot(ref.id, 'ref', ref.zIndex)),
+    ];
+    slots.sort((a, b) => a.zIndex - b.zIndex); // stable → ties keep input order
+    const index = slots.findIndex((slot) => slot.id === self.id);
+    if (index === -1) return null;
+    const neighbour = direction === 'up' ? slots[index + 1] : slots[index - 1];
+    return neighbour ?? null;
+  }
+
+  /**
+   * Swap the zIndex values of two slots (element/ref in any combination)
+   * as ONE history entry: the two writes run inside a transaction, so the
+   * interleaved layers panel moves a row exactly one step with 1 undo.
+   */
+  private swapZOrder(
+    a: { id: string; kind: 'element' | 'ref'; zIndex: number },
+    b: { id: string; kind: 'element' | 'ref'; zIndex: number },
+  ): boolean {
+    if (a.zIndex === b.zIndex) return false; // tie → swapping changes nothing
+    this.beginTransaction();
+    let changed = false;
+    try {
+      changed = this.writeZ(a, b.zIndex);
+      changed = this.writeZ(b, a.zIndex) || changed;
+    } finally {
+      this.commitTransaction();
+    }
+    return changed;
+  }
+
+  /** Write one slot's zIndex through the public API for its kind. */
+  private writeZ(
+    slot: { id: string; kind: 'element' | 'ref'; zIndex: number },
+    zIndex: number,
+  ): boolean {
+    if (slot.kind === 'element') return this.setElementZIndex(slot.id, zIndex);
+    this.updateReferenceImage(slot.id, { zIndex });
+    return true;
+  }
+
   /** Group selected element ids under a new group element. */
   groupElements(ids: readonly string[], groupId?: string): string | undefined {
     if (ids.length === 0) return undefined;
@@ -1154,6 +1246,33 @@ export class DocumentGraph extends EventTarget {
         ? Math.max(...this.document.elements.map((e) => e.zIndex))
         : 0;
     this.updateReferenceImage(id, { zIndex: maxZ + 1 });
+  }
+
+  /**
+   * Move a reference image one z-step `'up'` / `'down'` — the counterpart of
+   * `moveElementZ` (plan/layers-and-naming.md T-L3), built on
+   * `updateReferenceImage`'s arbitrary-zIndex capability.
+   *
+   * The neighbour comes from the SHARED ordering of references AND elements
+   * (§1.3: both share one conceptual z space) → a reference can be lifted
+   * past the shape just traced (the human use case) or sink behind one, and
+   * a lone reference is still movable. Sort-based → robust to zIndex gaps;
+   * ONE undo entry per successful move (both z values swapped in a single
+   * transaction).
+   *
+   * Returns `false` for an unknown id (does not throw, unlike the other
+   * reference helpers) or when already at the extreme / tied — no mutation,
+   * no history. Locked refs MAY move: `updateReferenceImage` keeps `zIndex`
+   * editable while locked, so a locked neighbour moves the same way.
+   */
+  moveReferenceImageZ(id: string, direction: 'up' | 'down'): boolean {
+    const ref = this.getReferenceImage(id);
+    if (!ref) return false;
+
+    const self = this.zSlot(id, 'ref', ref.zIndex);
+    const neighbour = this.zNeighbour(self, direction);
+    if (!neighbour) return false;
+    return this.swapZOrder(self, neighbour);
   }
 
   /** Lowest element zIndex in the document (0 when there are no elements). */

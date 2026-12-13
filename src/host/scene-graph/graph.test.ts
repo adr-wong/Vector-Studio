@@ -433,6 +433,81 @@ describe('DocumentGraph — z-order / reorder', () => {
   });
 });
 
+describe('DocumentGraph — moveElementZ (T-L3)', () => {
+  const DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
+  let g: DocumentGraph;
+  let ids: string[];
+  beforeEach(() => {
+    g = new DocumentGraph();
+    g.createDocument();
+    ids = [g.addElement('rect').id, g.addElement('rect').id, g.addElement('rect').id]; // z 0,1,2
+  });
+
+  /** Current z of the three elements, in creation order. */
+  const zs = (): number[] => ids.map((id) => g.getElement(id)!.zIndex);
+
+  it("'up' swaps with the neighbour above (real order change)", () => {
+    expect(g.moveElementZ(ids[1], 'up')).toBe(true);
+    expect(zs()).toEqual([0, 2, 1]);
+    expect(g.getElementsSortedByZ().map((e) => e.id)).toEqual([ids[0], ids[2], ids[1]]);
+  });
+
+  it("'down' swaps with the neighbour below", () => {
+    expect(g.moveElementZ(ids[1], 'down')).toBe(true);
+    expect(zs()).toEqual([1, 0, 2]);
+    expect(g.getElementsSortedByZ().map((e) => e.id)).toEqual([ids[1], ids[0], ids[2]]);
+  });
+
+  it('extremes are no-ops: false, no mutation, no history entry', () => {
+    const before = g.getHistory().undo;
+    expect(g.moveElementZ(ids[2], 'up')).toBe(false); // frontmost can't rise
+    expect(g.moveElementZ(ids[0], 'down')).toBe(false); // backmost can't sink
+    expect(zs()).toEqual([0, 1, 2]);
+    expect(g.getHistory().undo).toBe(before);
+  });
+
+  it('one move = exactly ONE undo entry (both z values restore together)', () => {
+    const before = g.getHistory().undo;
+    expect(g.moveElementZ(ids[1], 'up')).toBe(true);
+    expect(g.getHistory().undo).toBe(before + 1);
+    g.undo();
+    expect(zs()).toEqual([0, 1, 2]);
+  });
+
+  it('a locked element cannot be moved (false, no mutation, no history)', () => {
+    g.setElementLock(ids[1], true);
+    const before = g.getHistory().undo;
+    expect(g.moveElementZ(ids[1], 'up')).toBe(false);
+    expect(g.moveElementZ(ids[1], 'down')).toBe(false);
+    expect(zs()).toEqual([0, 1, 2]);
+    expect(g.getHistory().undo).toBe(before);
+  });
+
+  it('swaps by sort order, not ±1 — robust to zIndex gaps', () => {
+    g.setElementZIndex(ids[1], 5);
+    g.setElementZIndex(ids[2], 10);
+    expect(g.moveElementZ(ids[1], 'up')).toBe(true);
+    expect(zs()).toEqual([0, 10, 5]); // neighbour's exact z — no arithmetic
+  });
+
+  it('swaps with an interleaved reference image (shared z space, one step)', () => {
+    g.setElementZIndex(ids[1], 5); // a(0) … b(5) … c(10)
+    g.setElementZIndex(ids[2], 10);
+    const ref = g.addReferenceImage({ src: DATA_URL, width: 10, height: 10 }); // z = min−1 = −1
+    g.updateReferenceImage(ref.id, { zIndex: 7 }); // sits between b(5) and c(10)
+    const before = g.getHistory().undo;
+
+    expect(g.moveElementZ(ids[1], 'up')).toBe(true); // b steps onto the ref's slot
+    expect(g.getElement(ids[1])!.zIndex).toBe(7);
+    expect(g.getReferenceImage(ref.id)!.zIndex).toBe(5);
+    expect(g.getHistory().undo).toBe(before + 1); // cross-kind swap = 1 undo
+  });
+
+  it('unknown id → false', () => {
+    expect(g.moveElementZ('el_does_not_exist', 'up')).toBe(false);
+  });
+});
+
 describe('DocumentGraph — align / distribute', () => {
   let g: DocumentGraph;
   let ids: string[];
