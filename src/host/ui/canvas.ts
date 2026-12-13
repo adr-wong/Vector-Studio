@@ -13,6 +13,8 @@ import type { Selection } from '../scene-graph/selection.js';
 import type { Element, ReferenceImage } from '../../shared/model.js';
 import { snapAngle } from '../../shared/geometry/snap-angle.js';
 import { serializePoints, type Point } from '../../shared/geometry/points.js';
+import { buildPathData } from '../../shared/geometry/path-generate.js';
+import { validatePathData } from '../../shared/geometry/path-data.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -43,9 +45,11 @@ type HitTarget = { kind: 'element'; element: Element } | { kind: 'ref'; ref: Ref
  * elements combine with the selection captured at pointerdown. */
 type MarqueeMode = 'replace' | 'add' | 'toggle';
 
-/** Interaction mode (plan B2 / T-S3): the default selector, or the
- * click-by-click polygon drawing session entered from the Polygon button. */
-export type CanvasDrawMode = 'select' | 'draw-polygon';
+/** Interaction mode (plan B2 / T-S3 + B3 fase 1 / T-S5): the default
+ * selector, or a click-by-click drawing session entered from the Polygon or
+ * the Path button. Both sessions share the same engine; only the geometry
+ * committed on close differs (polygon `points` vs path `d` M/L/Z). */
+export type CanvasDrawMode = 'select' | 'draw-polygon' | 'draw-path';
 
 /** Screen-pixel tolerance for hitting a draft vertex (the first vertex, to
  * close). Converted to document units by dividing by the current zoom, so the
@@ -127,7 +131,8 @@ export class CanvasRenderer {
     mode: MarqueeMode;
   } | null = null;
 
-  /** Current interaction mode (B2 / T-S3). While `draw-polygon` is active every
+  /** Current interaction mode (B2 / T-S3 + B3 / T-S5). While a draw session
+   * (`draw-polygon` / `draw-path`) is active every
    * left click is routed to the draft: no selection, no marquee, no element
    * gestures — the document is only touched when the drawing is closed. */
   private drawMode: CanvasDrawMode = 'select';
@@ -183,7 +188,7 @@ export class CanvasRenderer {
     // itself never changes the selection) → deactivate the mode without
     // leftovers instead of just repainting.
     this.graph.addEventListener('selectionchange', () => {
-      if (this.drawMode === 'draw-polygon') {
+      if (this.drawMode !== 'select') {
         this.cancelDraw();
         return;
       }
@@ -296,10 +301,11 @@ export class CanvasRenderer {
   }
 
   /* ------------------------------------------------------------------ */
-  /* Drawing mode (plan B2 / T-S3)                                      */
+  /* Drawing mode (plan B2 / T-S3 + B3 fase 1 / T-S5)                   */
   /* ------------------------------------------------------------------ */
 
-  /** Current interaction mode: `'select'` (default) or `'draw-polygon'`. */
+  /** Current interaction mode: `'select'` (default) or an active drawing
+   * session (`'draw-polygon'` / `'draw-path'`). */
   getDrawMode(): CanvasDrawMode {
     return this.drawMode;
   }
@@ -310,7 +316,23 @@ export class CanvasRenderer {
    * session always starts empty. No document change, no history entry.
    */
   startPolygonDraw(): void {
-    this.drawMode = 'draw-polygon';
+    this.startDraw('draw-polygon');
+  }
+
+  /**
+   * Enter the click-by-click path drawing mode (Path toolbar button,
+   * T-S5 / plan B3 fase 1): the same engine as the polygon — clicks record
+   * nodes, close/cancel behave identically — but the commit serializes the
+   * nodes as a straight-segment `d` (`M/L/Z`) instead of `points`.
+   */
+  startPathDraw(): void {
+    this.startDraw('draw-path');
+  }
+
+  /** Shared session entry (T-S3/T-S5): discard any previous draft first, so
+   * a new session always starts empty. No document change, no history entry. */
+  private startDraw(mode: 'draw-polygon' | 'draw-path'): void {
+    this.drawMode = mode;
     this.drawPoints = [];
     this.drawCursor = null;
     this.render();
@@ -320,24 +342,46 @@ export class CanvasRenderer {
    * Close the current drawing session (double-click or click on the first
    * vertex; Enter drives it from T-S4's keyboard listener).
    *
-   * With ≥3 vertices the polygon is created inside ONE transaction —
+   * With ≥3 vertices the drawing is created inside ONE transaction —
    * `addElement` + `setElementGeometry` coalesced → exactly one undo entry —
-   * and becomes the selection. With fewer vertices the session is discarded
-   * exactly like `cancelDraw`: no element, no history entry, no leftovers.
+   * and becomes the selection. Polygon mode commits `points`; path mode
+   * generates the `d` from the nodes and runs `validatePathData` BEFORE
+   * committing (an invalid value discards the session like a cancel — the
+   * document is never touched with a broken `d`). With fewer vertices the
+   * session is discarded exactly like `cancelDraw`: no element, no history
+   * entry, no leftovers.
    */
   closeDraw(): void {
+    const mode = this.drawMode;
     const vertices = this.drawPoints;
     this.resetDrawState();
 
     if (vertices.length >= 3) {
-      const points = serializePoints(vertices);
-      this.graph.beginTransaction();
-      const element = this.graph.addElement('polygon');
-      // Always succeeds here: a polygon with ≥3 finite vertices serializes to
-      // a string that passes the graph's parsePoints validation.
-      this.graph.setElementGeometry(element.id, { points });
-      this.graph.commitTransaction();
-      this.selection.select(element.id);
+      if (mode === 'draw-path') {
+        // T-S5: generate the straight-segment `d` and validate it before
+        // opening the transaction — a value that fails validatePathData
+        // never reaches the document.
+        const d = buildPathData(vertices);
+        if (validatePathData(d).ok) {
+          this.graph.beginTransaction();
+          const element = this.graph.addElement('path');
+          // Always succeeds here: `d` passed validatePathData and the
+          // element is a path (graph.setElementGeometry re-validates the
+          // same way before applying).
+          this.graph.setElementGeometry(element.id, { d });
+          this.graph.commitTransaction();
+          this.selection.select(element.id);
+        }
+      } else {
+        const points = serializePoints(vertices);
+        this.graph.beginTransaction();
+        const element = this.graph.addElement('polygon');
+        // Always succeeds here: a polygon with ≥3 finite vertices serializes to
+        // a string that passes the graph's parsePoints validation.
+        this.graph.setElementGeometry(element.id, { points });
+        this.graph.commitTransaction();
+        this.selection.select(element.id);
+      }
     }
     this.render();
   }
@@ -364,7 +408,7 @@ export class CanvasRenderer {
    *
    * 1. **Input guard** (ticket 017 precedent, `app.ts` keydown): keys typed
    *    inside an input/textarea/select/contentEditable are never stolen.
-   * 2. **While `draw-polygon` is active** the session keys are consumed
+   * 2. **While a draw session is active** the session keys are consumed
    *    BEFORE the global shortcuts: `Escape` = cancel, `Enter` = close,
    *    `Supr`/`Backspace` = drop the LAST draft vertex — never the selected
    *    element (app.ts skips its delete branch in draw mode).
@@ -386,7 +430,7 @@ export class CanvasRenderer {
     ) {
       return;
     }
-    if (this.drawMode !== 'draw-polygon') return;
+    if (this.drawMode === 'select') return;
 
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -542,11 +586,11 @@ export class CanvasRenderer {
       this.viewport.appendChild(rect);
     }
 
-    // B2 (T-S3): polygon drawing draft — same rules as the marquee above
+    // B2 (T-S3) + B3 (T-S5): drawing draft (polygon or path) — same rules as the marquee above
     // (viewport coords, painted last, pointer-events none): the polyline is
     // the vertices recorded so far and the ghost segment stretches from the
     // last vertex to the pointer.
-    if (this.drawMode === 'draw-polygon' && this.drawPoints.length > 0) {
+    if (this.drawMode !== 'select' && this.drawPoints.length > 0) {
       const draft = document.createElementNS(SVG_NS, 'polyline');
       draft.setAttribute('points', this.drawPoints.map((p) => `${p.x},${p.y}`).join(' '));
       draft.setAttribute('fill', 'none');
@@ -779,7 +823,7 @@ export class CanvasRenderer {
     // B2 (T-S3): leaving the canvas drops the ghost segment, so no stale
     // overlay is left pointing at a pointer that is no longer there.
     svg.addEventListener('pointerleave', () => {
-      if (this.drawMode === 'draw-polygon' && this.drawCursor) {
+      if (this.drawMode !== 'select' && this.drawCursor) {
         this.drawCursor = null;
         this.render();
       }
@@ -887,10 +931,10 @@ export class CanvasRenderer {
     this.endGesture();
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
 
-    // B2 (T-S3): in draw mode a left click only records a vertex (or closes
-    // the polygon when it lands on the first one): no selection change, no
+    // B2 (T-S3) + B3 (T-S5): in draw mode a left click only records a vertex (or closes
+    // the drawing when it lands on the first one): no selection change, no
     // marquee, no move/resize — the click never touches the document.
-    if (this.drawMode === 'draw-polygon') {
+    if (this.drawMode !== 'select') {
       this.onDrawClick(x, y);
       return;
     }
@@ -1034,9 +1078,9 @@ export class CanvasRenderer {
   }
 
   private onPointerMove(e: PointerEvent): void {
-    // B2 (T-S3): while drawing, the pointer only drives the ghost segment
+    // B2 (T-S3) + B3 (T-S5): while drawing, the pointer only drives the ghost segment
     // (hover, any button state) — no gesture and no document mutation.
-    if (this.drawMode === 'draw-polygon') {
+    if (this.drawMode !== 'select') {
       const { x, y } = this.screenToDoc(e.clientX, e.clientY);
       if (!this.drawCursor || this.drawCursor.x !== x || this.drawCursor.y !== y) {
         this.drawCursor = { x, y };
@@ -1234,7 +1278,7 @@ export class CanvasRenderer {
   }
 
   /* ------------------------------------------------------------------ */
-  /* Drawing mode (plan B2 / T-S3)                                      */
+  /* Drawing mode (plan B2 / T-S3 + B3 fase 1 / T-S5)                   */
   /* ------------------------------------------------------------------ */
 
   /** Document-space distance test against a draft vertex (screen tolerance / zoom). */
@@ -1247,7 +1291,7 @@ export class CanvasRenderer {
   private onDrawClick(x: number, y: number): void {
     const first = this.drawPoints[0];
     if (first && this.nearDrawVertex(x, y, first)) {
-      // ≥3 vertices → this click closes the polygon; with fewer the click is
+      // ≥3 vertices → this click closes the drawing; with fewer the click is
       // ignored, so a duplicate of the first vertex is never appended.
       if (this.drawPoints.length >= 3) this.closeDraw();
       return;
@@ -1264,7 +1308,7 @@ export class CanvasRenderer {
    * that → closeDraw() discards the session exactly like a cancel.
    */
   private onDrawDoubleClick(e: MouseEvent): void {
-    if (this.drawMode !== 'draw-polygon') return;
+    if (this.drawMode === 'select') return;
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
     const last = this.drawPoints[this.drawPoints.length - 1];
     if (last && this.drawPoints.length >= 2 && this.nearDrawVertex(x, y, last)) {

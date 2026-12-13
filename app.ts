@@ -98,11 +98,14 @@ export function initApp(): void {
   // #vs-toolbar), the rest one per dock tab.
   // B2 (T-S3): the Polygon button starts the click-by-click drawing mode on
   // the canvas instead of inserting the default hexagon.
+  // B3 fase 1 (T-S5): the Path button does the same with straight segments
+  // (M/L/Z) — same engine, different geometry committed on close.
   // B2 (T-S4): switching to another add tool deactivates an active session.
   new ToolPanel(
     {
       container: toolbarContainer,
       onStartPolygonDraw: () => canvas.startPolygonDraw(),
+      onStartPathDraw: () => canvas.startPathDraw(),
       onToolChange: () => {
         if (canvas.getDrawMode() !== 'select') canvas.cancelDraw();
       },

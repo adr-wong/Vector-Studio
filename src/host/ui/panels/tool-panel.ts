@@ -109,6 +109,14 @@ export interface ToolPanelOptions {
    */
   onStartPolygonDraw?: () => void;
   /**
+   * B3 fase 1 (T-S5): starts a click-by-click drawing session for the Path
+   * button instead of inserting the default `d`. Same contract as
+   * `onStartPolygonDraw`: when it is not wired (other hosts, unit tests) the
+   * button keeps its original behavior — insert the element with default
+   * properties and select it (spec 02:21). Straight segments only (M/L/Z).
+   */
+  onStartPathDraw?: () => void;
+  /**
    * B2 (T-S4): fired by EVERY add-element button before its own action, so
    * switching tools deactivates an active drawing session first (wired to
    * `canvas.cancelDraw()` in app.ts). Optional: without it (other hosts,
@@ -185,6 +193,8 @@ export class ToolPanel {
   private selection: Selection;
   /** B2 (T-S3): see ToolPanelOptions.onStartPolygonDraw. */
   private readonly onStartPolygonDraw?: () => void;
+  /** B3 (T-S5): see ToolPanelOptions.onStartPathDraw. */
+  private readonly onStartPathDraw?: () => void;
   /** B2 (T-S4): see ToolPanelOptions.onToolChange. */
   private readonly onToolChange?: () => void;
 
@@ -193,6 +203,7 @@ export class ToolPanel {
     this.graph = graph;
     this.selection = selection;
     this.onStartPolygonDraw = options.onStartPolygonDraw;
+    this.onStartPathDraw = options.onStartPathDraw;
     this.onToolChange = options.onToolChange;
 
     ensureStripStyles();
@@ -244,6 +255,13 @@ export class ToolPanel {
         // inserts the default hexagon exactly as before.
         if (type === 'polygon' && this.onStartPolygonDraw) {
           this.onStartPolygonDraw();
+          return;
+        }
+        // B3 (T-S5): with the hook wired the Path button enters the drawing
+        // mode instead of inserting anything; without it (spec 02:21) it
+        // inserts the default path exactly as before.
+        if (type === 'path' && this.onStartPathDraw) {
+          this.onStartPathDraw();
           return;
         }
         const el = this.graph.addElement(type);

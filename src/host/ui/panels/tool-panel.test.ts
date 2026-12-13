@@ -315,6 +315,99 @@ describe('ToolPanel — Polygon button draw-mode hook (plan B2 / T-S3)', () => {
   });
 });
 
+describe('ToolPanel — path draw hook (plan B3 fase 1 / T-S5)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  it('without the hook the Path button inserts the default path and selects it (spec 02:21)', () => {
+    const root = new ToolPanel({ container }, graph, selection).getElement();
+    const before = graph.getHistory().undo;
+
+    button(root, 'Path').click();
+
+    const els = graph.getElementsSortedByZ();
+    expect(els).toHaveLength(1);
+    expect(els[0].type).toBe('path');
+    expect(els[0].properties.d).toBe('M 50 110 C 50 40 150 40 150 110 Z');
+    expect(selection.idsSnapshot).toEqual([els[0].id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('with the hook the Path button starts the drawing session and inserts nothing', () => {
+    let calls = 0;
+    const root = new ToolPanel(
+      {
+        container,
+        onStartPathDraw: () => {
+          calls += 1;
+        },
+      },
+      graph,
+      selection,
+    ).getElement();
+    const before = graph.getHistory().undo;
+
+    button(root, 'Path').click();
+
+    expect(calls).toBe(1);
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.isEmpty).toBe(true);
+  });
+
+  it('the hook is scoped to Path: the other add buttons keep inserting defaults', () => {
+    let calls = 0;
+    const root = new ToolPanel(
+      {
+        container,
+        onStartPathDraw: () => {
+          calls += 1;
+        },
+      },
+      graph,
+      selection,
+    ).getElement();
+
+    button(root, 'Rectangle').click();
+
+    expect(calls).toBe(0);
+    expect(graph.getElementsSortedByZ().map((e) => e.type)).toEqual(['rect']);
+  });
+
+  it('every add button fires onToolChange BEFORE its own action (switching tools)', () => {
+    const order: string[] = [];
+    const root = new ToolPanel(
+      {
+        container,
+        onToolChange: () => order.push('tool-change'),
+        onStartPathDraw: () => order.push('path-draw'),
+      },
+      graph,
+      selection,
+    ).getElement();
+
+    // Path: the deactivation comes first, then the draw session starts.
+    button(root, 'Path').click();
+    expect(order).toEqual(['tool-change', 'path-draw']);
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+
+    // Any other tool: deactivation + the default insertion (spec 02:21).
+    order.length = 0;
+    button(root, 'Rectangle').click();
+    expect(order).toEqual(['tool-change']);
+    expect(graph.getElementsSortedByZ().map((e) => e.type)).toEqual(['rect']);
+  });
+});
+
 describe('ToolPanel — tool-change hook (plan B2 / T-S4)', () => {
   let graph: DocumentGraph;
   let selection: Selection;

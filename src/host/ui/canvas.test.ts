@@ -12,6 +12,7 @@ import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { parsePoints } from '../../shared/geometry/points.js';
+import { validatePathData } from '../../shared/geometry/path-data.js';
 import { CanvasRenderer } from './canvas.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
@@ -1672,5 +1673,212 @@ describe('CanvasRenderer — draw-mode keyboard + deactivation (plan B2 / T-S4)'
     expect(selection.idsSnapshot).toEqual([rectId]);
     expect(graph.getElementsSortedByZ()).toHaveLength(1);
     expect(graph.getHistory().undo).toBe(before);
+  });
+});
+
+describe('CanvasRenderer — path drawing mode (plan B3 fase 1 / T-S5)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+
+  /** Plain click at document coords (identity CTM → client === doc). */
+  function click(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** A browser double-click = the two clicks of the pair + the dblclick event. */
+  function doubleClick(x: number, y: number): void {
+    click(x, y);
+    click(x, y);
+    svg.dispatchEvent(pointerEvent('dblclick', { bubbles: true, clientX: x, clientY: y }));
+  }
+
+  /** The draft polyline's `points` attribute, or null when nothing is painted. */
+  function draftPoints(): string | null {
+    return viewport.querySelector('.vs-canvas-draw')?.getAttribute('points') ?? null;
+  }
+
+  /** The committed path's `d` (fails the test when no path element exists). */
+  function pathD(): string {
+    const path = graph.getElementsSortedByZ().find((e) => e.type === 'path');
+    expect(path).toBeDefined();
+    return String(path!.properties.d ?? '');
+  }
+
+  /**
+   * Dispatch a keydown on `target` (default: the body) so it BUBBLES to the
+   * window listener the canvas installs. Returns the event for
+   * `defaultPrevented` assertions (the session keys must consume the key).
+   */
+  function key(k: string, target: EventTarget = document.body): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('startPathDraw enters draw-path with an empty draft and no leftovers', () => {
+    expect(renderer.getDrawMode()).toBe('select');
+    const before = graph.getHistory().undo;
+
+    renderer.startPathDraw();
+
+    expect(renderer.getDrawMode()).toBe('draw-path');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBeNull(); // nothing painted before the first click
+  });
+
+  it('each click records a node: overlay only — no element, no history entry', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+
+    expect(renderer.getDrawMode()).toBe('draw-path');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBe('100,100 200,100 200,200');
+  });
+
+  it('Enter closes the path: `d` = M/L/Z from the clicked nodes, selected, ONE undo entry', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    click(100, 200);
+    const before = graph.getHistory().undo;
+
+    const ev = key('Enter');
+
+    expect(ev.defaultPrevented).toBe(true); // the key is consumed
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(pathD()).toBe('M 100 100 L 200 100 L 200 200 L 100 200 Z');
+    // The generated `d` passes validatePathData (the pre-commit gate).
+    expect(validatePathData(pathD()).ok).toBe(true);
+    // Default properties (spec 02:21) + the new element becomes the selection.
+    const path = graph.getElementsSortedByZ()[0];
+    expect(path.type).toBe('path');
+    expect(path.properties.fill).toBe('#2563eb');
+    expect(selection.idsSnapshot).toEqual([path.id]);
+    // The whole drawing is exactly ONE history entry, and undo removes it.
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull(); // overlay gone with the mode
+
+    graph.undo();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('clicking the first node closes the path with exactly the clicked nodes, in ONE undo entry', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    const before = graph.getHistory().undo;
+
+    click(100, 100); // back on the first node → close
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(pathD()).toBe('M 100 100 L 200 100 L 200 200 Z');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(selection.idsSnapshot).toEqual([graph.getElementsSortedByZ()[0].id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull();
+
+    graph.undo();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+  });
+
+  it('double-click closes the path and records the closing node exactly once', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    const before = graph.getHistory().undo;
+
+    doubleClick(200, 200); // two clicks at the same spot + dblclick
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(pathD()).toBe('M 100 100 L 200 100 L 200 200 Z'); // not duplicated
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull();
+  });
+
+  it('Escape cancels the path session: no element, no history, no overlay leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(60, 60);
+    click(160, 60);
+    click(160, 160);
+
+    const ev = key('Escape');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+  });
+
+  it('Enter with fewer than 3 nodes discards the session like a cancel', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+
+    key('Enter');
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBeNull();
+  });
+
+  it('a session whose generated `d` fails validatePathData commits nothing (gate before commit)', () => {
+    const before = graph.getHistory().undo;
+    renderer.setZoom(0); // screenToDoc divides by zoom → non-finite doc coords
+    renderer.startPathDraw();
+    // Non-finite coordinates → the generated `d` contains `Infinity` → the
+    // pre-commit validatePathData gate rejects it and the session is
+    // discarded exactly like a cancel: no element, no history entry.
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+
+    key('Enter');
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBeNull();
   });
 });
