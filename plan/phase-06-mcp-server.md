@@ -40,7 +40,7 @@ AI agents can create, edit, animate, export, and store SVGs through MCP tools wi
 - [x] All spec-05 progress markers checked — 7/7 of the phase's markers (the 8th, the end-to-end agent demo, belongs to Phase 7 / M7 and is ticked there).
 - [x] Parity demonstrated for every tool group, including export formats — 25 document/element + 9 reference + selection/animation/library/preset cases drive the identical host call UI-side and MCP-side and deep-compare normalized documents; export byte-matches the host SVG/PDF writers and raster output by magic bytes + exact IHDR sizes.
 - [x] Error paths reject malformed requests without state corruption — schema rejections, unknown ids, invalid geometry/timing/SVG/payloads and locked targets all assert `changed: false` (or `reason: "locked"`) with a byte-identical document snapshot before/after.
-- [x] Human acceptance recorded; M6 tracking row updated — owner waived manual testing for this phase (2026-12-13); M6 → done in [specs/07-milestones.md](../specs/07-milestones.md).
+- [x] Human acceptance recorded; M6 tracking row updated — owner waived manual testing for this phase (2026-12-13: "Esta no creo que requiera pruebas humanas"); closure confirmed by the owner on 2026-12-13 after reviewing the automated evidence and the demo-agent run ("Entonces la fase 6 puede cerrar para ir a la fase 7"); M6 → done in [specs/07-milestones.md](../specs/07-milestones.md).
 
 ## Verification evidence
 

@@ -4,12 +4,28 @@
 El orquestador lee `plan/*.md` al inicio de cada sesión → este archivo se revisa
 automáticamente. **No marcar nada de aquí sin el humano presente.**
 
-**Última actualización:** 2026-12-12 (sesión post-pruebas humanas 4.6/5)
+**Última actualización:** 2026-12-13 (cierre de Fase 6)
 
 **Acuerdo operativo 2026-12-11:** el humano está ausente; las pruebas de
 Playwright (smoke Chromium) ejecutadas por el orquestador se dan por
 **fiables de forma provisional** hasta su regreso. La aceptación formal
 sigue pendiente.
+
+---
+
+## 0. Fase 6 (MCP Server) — SIN verificación manual pendiente
+
+El dueño eximió las pruebas manuales de esta fase (2026-12-13: "Esta no creo
+que requiera pruebas humanas") y confirmó su cierre el mismo día. Todo lo
+verificable se cubrió por automatización: 1049 tests (paridad UI vs MCP por
+grupo, rutas de error sin corrupción), gates en verde y `npm run mcp:smoke`
+(82 tools por stdio + persistencia). Evidencia en
+`plan/phase-06-mcp-server.md` § Verification evidence.
+
+- [x] Nada manual pendiente para la Fase 6.
+
+Si aun así quieres tocarlo tú: `cd demo && opencode` abre el agente de
+demostración conectado al MCP (ver `demo/README.md`).
 
 ---
 
