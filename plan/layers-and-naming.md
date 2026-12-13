@@ -1,7 +1,7 @@
 # Plan — Panel de capas (Layers) y nombres de elemento
 
 **Maps to:** spec 02 (editor) · spec 04 (librería — solo referencia) · spec 05 (MCP — solo referencia, prep Fase 6) · tickets **022** (panel de capas), **048** (nombres)
-**Status:** `approved — ▲/▼, lista interleaved, renombrado solo en capas — 2026-12-12 (human decision)`
+**Status:** `implemented (pending human acceptance) — T-L1…T-L5 done 2026-12-13`
 **Date:** 2026-12-12
 **Aprobación humana (2026-12-12) — decisiones:**
 - **Reordenar: botones ▲/▼** (sin drag en esta ronda; drag = futuro ticket solo-humano).
@@ -179,3 +179,34 @@ La Fase 6 (`plan/phase-06-mcp-server.md`, `specs/05`) deberá añadir, **una vez
 | `048` | mejora (nuevo) | media-alta | B2 — nombre de elemento (modelo + panel) + prep Fase 6 (B3) |
 
 Campos comunes de 048: `fase_origen: capas-nombres`, `fecha_creacion: 2026-12-12`, `etiquetas: ui,mcp`, `notas: Plan propuesto: plan/layers-and-naming.md (pendiente aprobación humana)`.
+
+---
+
+## Verification evidence (2026-12-13)
+
+**Commits** (`git log --oneline 7e12cb6..6ed8d22`):
+
+```
+6ed8d22 feat(layers): renombrado inline en el panel de capas (T-L4)
+68f58c2 feat(layers): moveElementZ/moveReferenceImageZ con botones ▲▼ (T-L3)
+c844150 feat(ui): pestana Layers como primera del dock con lista z-order (T-L2)
+41fc170 feat(model): nombre de elemento opcional y setElementName (T-L1)
+```
+
+**Gates finales:** `tsc` 0 errores · lint 0 errors / 0 warnings · **904/904 tests (31 archivos)** · Prettier OK · smoke Playwright con 0 errores de consola y red 100 % localhost.
+
+**Evidencia por tarea:**
+
+| Tarea | Commit | Evidencia |
+|---|---|---|
+| **T-L1** | `41fc170` | `name?: string` retroactivo + `validateElementName` + `setElementName` (undo único, guarda locked, vacío borra) + 19 tests |
+| **T-L2** | `c844150` | Pestaña Layers **primera** del dock (`DockTab` `+='layers'` retrocompat), lista z-descendente interleaved (formas + refs), hijos indentados, badge hidden, selección bidireccional, smoke 18/18, +14 tests |
+| **T-L3** | `68f58c2` | `moveElementZ`/`moveReferenceImageZ` (swap por sort en z combinado, 1 undo, guard locked) + botones ▲/▼ (extremos e hijos de grupo disabled), smoke 19/19 (zIndex antes/después medido), +21 tests |
+| **T-L4** | `6ed8d22` | Renombrado inline (doble-click, Enter/blur commit, Esc cancela, solo elementos no refs), smoke con persistencia tras recarga, +7 tests |
+| **T-L5** | — (verificación) | E2E 44/44 PASS — flujo completo del humano (crear, mover ref entre capas, reordenar, renombrar, selección bidireccional); criterios §7 7.1–7.6 todos PASS; regresión dock/drawer/Bring-Send OK; 0 bugs |
+
+**Tickets:** **022 y 048 cerrados** (por el orquestador, con `resolucion`/`causa_raiz`/`verificacion`).
+
+**Preparación Fase 6:** APIs `moveElementZ`/`setElementName` listas para el MCP; `src/mcp/` intacto (verificado en T-L5); §3 B3 sigue siendo el alcance pendiente de la Fase 6.
+
+**Revisión pendiente:** aceptación humana del flujo completo en el panel.
