@@ -45,22 +45,105 @@ laterales (herramientas, propiedades, referencia, librería, preview).
 
 ## Servidor MCP (Fase 6)
 
-El servidor expone **82 herramientas en 8 grupos** (documento, elemento,
-selección, imagen de referencia, animación, librería, presets y exportación)
-por **stdio**, para que un agente IA cree, edite, anime, exporte y guarde SVGs
-con la misma lógica y el mismo modelo que la UI. El inventario, el envelope de
-respuestas y el catálogo de errores viven en
-[`docs/mcp-api.md`](docs/mcp-api.md).
+Vector Studio incluye un **servidor MCP** (Model Context Protocol): expone el
+editor como **82 herramientas en 8 grupos** que un agente IA puede llamar por
+**stdio**, operando sobre el **mismo modelo de documento y los mismos servicios
+que la UI** (`DocumentGraph`, `Selection`, `LibraryService`, los serializadores
+de exportación). Un SVG construido por un agente renderiza y anima igual que uno
+hecho a mano en el canvas.
+
+### Qué puede hacer un agente
+
+| Grupo            | Herramientas                                                                                                                                                                                                       | Ejemplos de tarea                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `document` (10)  | create, get, replace, clear, import_svg, undo, redo, history, begin/commit_transaction                                                                                                                             | «Crea un lienzo de 640×480», «importa este SVG», «deshaz el último cambio»                     |
+| `element` (28)   | add, get, list, bounds, update, move, set_position, resize, scale, rotate, opacity, font, content, geometry, line endpoints, visibility, lock, name, z-order, remove, duplicate, group, ungroup, align, distribute | «Añade un rect rojo en (40,40)», «agrupa los tres textos», «alinea a la izquierda», «rota 15°» |
+| `selection` (7)  | get, set, add, remove, toggle, select_reference, clear                                                                                                                                                             | «Selecciona los dos círculos para guardarlos como forma»                                       |
+| `reference` (11) | list, get, add, update, visibility, lock, remove, clear, z-order                                                                                                                                                   | «Pon esta imagen de trazado al 50% de opacidad detrás del arte»                                |
+| `animation` (5)  | list, add, update, remove, apply_builtin_preset                                                                                                                                                                    | «Que el logo rote 360° en 2 s, 3 veces»                                                        |
+| `library` (15)   | list, search, get, save_document, update_document, open, insert, rename, duplicate, delete, save_selection_as_shape, save_animation_preset, apply_preset, export, import                                           | «Guarda el póster como "Poster"», «reutiliza la forma guardada», «exporta la librería a JSON»  |
+| `preset` (3)     | list_shapes, insert_shape, list_animations                                                                                                                                                                         | «Inserta la estrella de 5 puntas del catálogo»                                                 |
+| `export` (3)     | svg, raster (png/webp/jpeg), pdf                                                                                                                                                                                   | «Expórtalo a PNG a 2×», «dame el SVG animado», «PDF vectorial para imprimir»                   |
+
+Además: validación de entrada antes de tocar nada (una petición malformada
+**nunca** corrompe el documento), respuestas JSON estructuradas con
+`ok`/`changed`, errores tipados (`not_found`, `invalid_input`, `state_conflict`,
+`locked`…) y un paso de deshacer por llamada. El inventario completo, el formato
+de cada respuesta y el catálogo de errores están en
+[`docs/mcp-api.md`](docs/mcp-api.md) (spec [05](specs/05-mcp-server.md)).
+
+### Arrancar y verificar
 
 ```bash
-npm run mcp        # arranca el servidor por stdio (para configurarlo en un cliente MCP)
-npm run mcp:smoke  # auto-verificación: lista las tools, llama una por grupo,
-                   # rechaza una inválida y comprueba el persistido en disco
+npm run mcp        # arranca el servidor por stdio (stdout = protocolo MCP)
+npm run mcp:smoke  # auto-verificación: lista las 82 tools, llama una por
+                   # grupo, rechaza una inválida y comprueba el persistido
 ```
 
-Los datos se guardan en `~/.vector-studio/` (`state.json` con las mismas keys
-que el LocalStorage de la UI y `library.json` con los mismos ítems que
-IndexedDB); se puede cambiar con la variable `VECTOR_STUDIO_DATA_DIR`.
+Requiere **Node.js 20+** (el SDK MCP v2). El servidor imprime en stderr; nada
+debe escribirse en stdout.
+
+### Conectar el servidor a un agente
+
+El transporte es **stdio**: el cliente MCP lanza el proceso y habla con él por
+sus descriptores estándar. Cualquier cliente MCP lo sirve con el mismo par
+`command`/`args`:
+
+```json
+{
+  "mcpServers": {
+    "vector-studio": {
+      "command": "npm",
+      "args": ["--prefix", "/ruta/completa/a/Vector_Studio", "run", "mcp"],
+      "env": { "VECTOR_STUDIO_DATA_DIR": "/ruta/para/los/datos" }
+    }
+  }
+}
+```
+
+- **Claude Desktop** — pega ese objeto en `claude_desktop_config.json`
+  (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`;
+  Windows: `%APPDATA%\Claude\claude_desktop_config.json`) y reinicia la app.
+- **Claude Code** — desde la raíz del repositorio:
+
+  ```bash
+  # la ruta de datos por defecto es ~/.vector-studio
+  claude mcp add --transport stdio vector-studio -- npm run mcp
+
+  # con un directorio de datos propio (las opciones van ANTES del nombre)
+  claude mcp add --transport stdio --env VECTOR_STUDIO_DATA_DIR=/ruta/datos \
+    vector-studio -- npm run mcp
+  ```
+
+  También sirve `claude mcp add-json vector-studio '<el objeto de arriba>'`
+  para fijar la ruta absoluta del repositorio sin depender del directorio de
+  trabajo. Verifica con `claude mcp list` (debe mostrar `vector-studio ✓`).
+
+- **Otros clientes** (Cursor, Windsurf, Zed o cualquier cliente con soporte
+  MCP stdio): mismo `command`/`args`; el nombre del servidor es libre. Tras
+  conectar, `tools/list` debe devolver las 82 herramientas.
+
+Una vez conectado basta pedirle al agente, por ejemplo:
+
+> «Crea un SVG de 640×480 con un título, un rectángulo azul y un texto;
+> añade una animación de opacidad infinita; guárdalo en la librería como
+> "Banner" y expórtalo a PNG a 2×.»
+
+### Datos
+
+El servidor persiste en `~/.vector-studio/` (cambiable con la variable de
+entorno `VECTOR_STUDIO_DATA_DIR`):
+
+- `state.json` — el documento de trabajo con **las mismas keys** que el
+  LocalStorage de la UI (`vector-studio:document`, `vector-studio:settings`);
+- `library.json` — los ítems de librería con **la misma forma** que los que
+  guarda IndexedDB.
+
+> **Nota:** el medio de almacenamiento difiere (archivo vs. almacenamiento del
+> navegador), pero los datos son intercambiables: la librería se mueve de un
+> lado a otro con **Export/Import** de la librería (mismo formato `vector-studio-library`).
+> El documento de trabajo del navegador y el del servidor no se sincronizan en
+> vivo; es una desviación registrada de la spec 05.
 
 ## Estructura
 
