@@ -6,6 +6,9 @@
  *
  * jsdom conventions follow property-inspector.test.ts (container attached to
  * the document; selection forwarded onto the graph as app.ts does).
+ *
+ * «Ida y vuelta» (T-A4): the timing.alternate checkbox — on/off, persistence
+ * in the model, and absent ≡ off (the field is omitted when unchecked).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -259,6 +262,91 @@ describe('AnimationEditor — Animaciones section', () => {
     const list = graph.getAnimations(rectId);
     expect(list).toHaveLength(1);
     expect(list[0].timing.repeat).toBe('infinite');
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* «Ida y vuelta» (alternate) — plan/animation-improvements.md T-A4   */
+  /* ------------------------------------------------------------------ */
+
+  it('«Ida y vuelta» off by default: saving omits timing.alternate and Editar re-opens unchecked', () => {
+    control<HTMLButtonElement>('vs-anim-add').click();
+
+    const alternate = control<HTMLInputElement>('vs-anim-alternate');
+    const hint = control<HTMLElement>('vs-anim-alternate-hint');
+    expect(alternate.type).toBe('checkbox');
+    expect(alternate.checked).toBe(false);
+    // The cycle-semantics note is hidden while the checkbox is off…
+    expect(hint.style.display).toBe('none');
+    // …but already documents that durationMs is the FULL cycle when on.
+    expect(hint.textContent).toContain('duración = ciclo completo');
+
+    fillForm({});
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    // Absent ≡ off: the field is omitted, so legacy timing objects hold.
+    const saved = graph.getAnimations(rectId)[0];
+    expect(saved.timing).not.toHaveProperty('alternate');
+    expect(saved.timing).toEqual({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease' });
+
+    // Round-trip: Editar re-opens with the checkbox off and the note hidden.
+    rowButton('vs-anim-edit').click();
+    expect(control<HTMLInputElement>('vs-anim-alternate').checked).toBe(false);
+    expect(control<HTMLElement>('vs-anim-alternate-hint').style.display).toBe('none');
+  });
+
+  it('checking «Ida y vuelta» persists timing.alternate: true, shows the note and the row label', () => {
+    control<HTMLButtonElement>('vs-anim-add').click();
+    const alternate = control<HTMLInputElement>('vs-anim-alternate');
+    const hint = control<HTMLElement>('vs-anim-alternate-hint');
+
+    alternate.checked = true;
+    alternate.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(hint.style.display).toBe('block');
+
+    fillForm({ duration: '2000' });
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    const list = graph.getAnimations(rectId);
+    expect(list).toHaveLength(1);
+    expect(list[0].timing).toEqual({
+      durationMs: 2000,
+      delayMs: 0,
+      repeat: 1,
+      easing: 'ease',
+      alternate: true,
+    });
+    expect(container.querySelector('.vs-anim-row span')!.textContent).toBe(
+      'Opacidad · 2000ms · ×1 · ida y vuelta',
+    );
+  });
+
+  it('Editar pre-fills «Ida y vuelta» from timing.alternate; unchecking removes the field', () => {
+    const anim = graph.addAnimation(rectId, {
+      type: 'opacity',
+      from: 0,
+      to: 1,
+      timing: { durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease', alternate: true },
+    });
+    expect(anim).not.toBeNull();
+
+    rowButton('vs-anim-edit').click();
+    const alternate = control<HTMLInputElement>('vs-anim-alternate');
+    const hint = control<HTMLElement>('vs-anim-alternate-hint');
+    expect(alternate.checked).toBe(true);
+    expect(hint.style.display).toBe('block');
+
+    alternate.checked = false;
+    alternate.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(hint.style.display).toBe('none');
+    control<HTMLButtonElement>('vs-anim-save').click();
+
+    const list = graph.getAnimations(rectId);
+    expect(list).toHaveLength(1);
+    expect(list[0].timing).toEqual({ durationMs: 1000, delayMs: 0, repeat: 1, easing: 'ease' });
+    expect(list[0].timing).not.toHaveProperty('alternate');
+    expect(container.querySelector('.vs-anim-row span')!.textContent).toBe(
+      'Opacidad · 1000ms · ×1',
+    );
   });
 
   /* ------------------------------------------------------------------ */

@@ -6,7 +6,7 @@
  * enabled per the phase-03 strategy: opacity shipped end-to-end first and the
  * remaining types build on that proven base. The form swaps its per-type value
  * fields when Tipo changes; timing fields (Duración, Delay, Repetir+Infinito,
- * Easing) are shared by every type.
+ * Ida y vuelta, Easing) are shared by every type.
  *
  * Every mutation goes through the DocumentGraph animation API — the editor
  * never touches the document directly, so one Guardar/Eliminar click is
@@ -46,6 +46,10 @@ const BTN_STYLE = `
 `;
 
 const LABEL_STYLE = 'font-size: 12px; color: #475569; font-weight: 600;';
+
+/** Inline label style shared by the timing checkboxes (Infinito, Ida y vuelta). */
+const CHECK_LABEL_STYLE =
+  'display: flex; gap: 4px; align-items: center; font-size: 12px; color: #475569; white-space: nowrap;';
 
 /** Short Spanish list-row labels for every animation type. */
 const TYPE_LABELS: Record<AnimationType, string> = {
@@ -109,6 +113,8 @@ export class AnimationEditor {
   private readonly delayInput: HTMLInputElement;
   private readonly repeatInput: HTMLInputElement;
   private readonly infiniteInput: HTMLInputElement;
+  private readonly alternateInput: HTMLInputElement;
+  private readonly alternateHint: HTMLDivElement;
   private readonly easingSelect: HTMLSelectElement;
   private readonly errors: HTMLDivElement;
   private readonly saveBtn: HTMLButtonElement;
@@ -212,8 +218,7 @@ export class AnimationEditor {
     const repeatRow = document.createElement('div');
     repeatRow.style.cssText = 'display: flex; gap: 8px; align-items: center;';
     const infiniteLabel = document.createElement('label');
-    infiniteLabel.style.cssText =
-      'display: flex; gap: 4px; align-items: center; font-size: 12px; color: #475569; white-space: nowrap;';
+    infiniteLabel.style.cssText = CHECK_LABEL_STYLE;
     infiniteLabel.appendChild(this.infiniteInput);
     infiniteLabel.appendChild(document.createTextNode('Infinito'));
     repeatRow.appendChild(this.repeatInput);
@@ -221,6 +226,28 @@ export class AnimationEditor {
     repeatField.appendChild(repeatLab);
     repeatField.appendChild(repeatRow);
     this.form.appendChild(repeatField);
+
+    // «Ida y vuelta» (alternate, plan/animation-improvements.md T-A4): opt-in
+    // vaivén A→B→A, same checkbox pattern as Infinito. While it is active,
+    // `durationMs` is the FULL cycle (out + return) — the hint below documents
+    // that semantics in the UI and is shown only when the box is checked.
+    this.alternateInput = document.createElement('input');
+    this.alternateInput.type = 'checkbox';
+    this.alternateInput.id = 'vs-anim-alternate';
+    this.alternateHint = document.createElement('div');
+    this.alternateHint.id = 'vs-anim-alternate-hint';
+    this.alternateHint.textContent = 'Ida y vuelta: duración = ciclo completo (ida + vuelta)';
+    this.alternateHint.style.cssText = 'display: none; font-size: 12px; color: var(--vs-muted);';
+    this.alternateInput.addEventListener('change', () => this.syncAlternateHint());
+    const alternateLabel = document.createElement('label');
+    alternateLabel.style.cssText = CHECK_LABEL_STYLE;
+    alternateLabel.appendChild(this.alternateInput);
+    alternateLabel.appendChild(document.createTextNode('Ida y vuelta'));
+    const alternateField = document.createElement('div');
+    alternateField.style.cssText = 'display: flex; flex-direction: column; gap: 4px;';
+    alternateField.appendChild(alternateLabel);
+    alternateField.appendChild(this.alternateHint);
+    this.form.appendChild(alternateField);
 
     this.easingSelect = document.createElement('select');
     this.easingSelect.id = 'vs-anim-easing';
@@ -338,11 +365,13 @@ export class AnimationEditor {
   /**
    * One short line per type:
    * `Mover 0,0→100,0 · 1000ms · ×infinito`, `Escalar 1→2 · …`,
-   * `Rotar 0°→90° · …`, `Color #ff0000→#0000ff · …`, `Opacidad · …`.
+   * `Rotar 0°→90° · …`, `Color #ff0000→#0000ff · …`, `Opacidad · …`,
+   * plus ` · ida y vuelta` when `timing.alternate` is on (T-A4).
    */
   private rowLabel(anim: Animation): string {
     const repeat = anim.timing.repeat === 'infinite' ? '×infinito' : `×${anim.timing.repeat}`;
-    const tail = `${anim.timing.durationMs}ms · ${repeat}`;
+    const alternate = anim.timing.alternate === true ? ' · ida y vuelta' : '';
+    const tail = `${anim.timing.durationMs}ms · ${repeat}${alternate}`;
     const head = TYPE_LABELS[anim.type];
     switch (anim.type) {
       case 'translate':
@@ -392,6 +421,8 @@ export class AnimationEditor {
     this.infiniteInput.checked = infinite;
     this.repeatInput.value = infinite ? '1' : String(timing.repeat);
     this.repeatInput.disabled = infinite || this.locked;
+    this.alternateInput.checked = timing.alternate === true;
+    this.syncAlternateHint();
     this.easingSelect.value = timing.easing;
     this.showErrors([]);
     this.form.style.display = 'flex';
@@ -401,6 +432,11 @@ export class AnimationEditor {
     this.editingId = null;
     this.form.style.display = 'none';
     this.showErrors([]);
+  }
+
+  /** The cycle-semantics note is visible only while «Ida y vuelta» is on. */
+  private syncAlternateHint(): void {
+    this.alternateHint.style.display = this.alternateInput.checked ? 'block' : 'none';
   }
 
   private onSave(): void {
@@ -588,14 +624,21 @@ export class AnimationEditor {
     return this.draftReader();
   }
 
-  /** Shared timing fields → `AnimationTiming`. */
+  /**
+   * Shared timing fields → `AnimationTiming`. «Ida y vuelta» writes an
+   * explicit `alternate: true` only while the checkbox is checked; when it is
+   * off the field is OMITTED (absent ≡ off), so legacy documents and the
+   * exact-timing assertions stay untouched.
+   */
   private readTiming(): AnimationTiming {
-    return {
+    const timing: AnimationTiming = {
       durationMs: this.readNumber(this.durationInput),
       delayMs: this.readNumber(this.delayInput),
       repeat: this.infiniteInput.checked ? 'infinite' : this.readNumber(this.repeatInput),
       easing: this.readEasing(),
     };
+    if (this.alternateInput.checked) timing.alternate = true;
+    return timing;
   }
 
   private readNumber(input: HTMLInputElement): number {
