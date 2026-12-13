@@ -1,10 +1,20 @@
 # Plan — Ajustes de formas: línea, polígono y path
 
 **Maps to:** spec 02 (SVG editor) · tickets **044** (línea), **045** (polígono), **046** (path) — `tickets/044-…`, `tickets/045-…`, `tickets/046-…`
-**Status:** `proposed (awaiting human approval)`
+**Status:** `approved — B1 Opción 1, B2 (ii), B3 solo M4 — 2026-12-12 (human decision)`
 **Date:** 2026-12-12
 **Fuente:** petición del humano (2026-12-12, literal):
 > «Quiero hacer ajustes a algunas formas. Línea no me hace sentido que se ajuste como rectángulo o elipse dado que solo necesita 2 puntos. Lo otro: herramientas de dibujo para polígono y path, ya que no es intuitivo escribir los puntos manualmente. En path tocaría hacer un estudio de qué método sería el indicado para hacerlo user-friendly.»
+
+### Decisiones humanas (2026-12-12)
+
+| Bloque | Decisión aprobada (literal) |
+|---|---|
+| **B1** | **Opción 1** — 2 handles de extremo para línea + Shift snap 45°; demás tipos con caja de 8 intacta. |
+| **B2** | **(ii)** click-click por vértice + conservar inputs manuales como fallback (la opción (i) drag-radius queda como evolución opcional **T-S8 NO aprobada** ahora). |
+| **B3** | **solo MVP M4** en esta ronda — clics con segmentos rectos (M/L/Z) reutilizando el motor de B2. **T-S6 (curvas), T-S7 (edición de nodos) y T-S8 FUERA de alcance actual** (quedan documentados como futuros en este plan). |
+
+**Alcance de la ronda aprobada:** ejecutar **T-S1…T-S5 únicamente** (ver §4/§5).
 
 > Este documento es una **propuesta**. No modifica código, no modifica ningún plan cerrado ni el estado de las fases en `plan/README.md`. Requiere aprobación humana antes de implementar (ver §8: B1 dentro de spec; B2/B3 con filas nuevas de spec → aprobación de alcance).
 
@@ -146,6 +156,8 @@
 
 ## 4. Recomendación global y orden
 
+> **Nota de ejecución (aprobación humana 2026-12-12):** de este plan se ejecuta **T-S1…T-S5 únicamente** (B1 Opción 1 + B2 (ii) + B3 fase 1 / M4). **T-S6 (curvas), T-S7 (edición de nodos) y T-S8 (evolución (i)) quedan FUERA de esta ronda**: T-S7 además sigue condicionado a aprobación de alcance futura (§8) y T-S8 no está aprobado. El estudio M1-M5 (§3) se conserva como evidencia/histórico.
+
 **B1 → B2 → B3(fases 1-2), con B3 fase 3 condicionada a aprobación de alcance.**
 
 1. **B1 (línea)** primero: es pequeño, autocontenido (graph + rama de render + helper de snapping), es en la práctica un **bug** (§1.1 tabla) y no depende de nada nuevo.
@@ -155,6 +167,8 @@
 ---
 
 ## 5. Plan de tareas (T-S1…)
+
+> **Nota de ejecución (aprobación humana 2026-12-12):** **solo se ejecutan T-S1, T-S2, T-S3, T-S4 y T-S5.** **T-S6** (curvas), **T-S7** (edición de nodos — además exige aprobación de alcance previa, §8) y **T-S8** (evolución opcional (i), sin aprobar) **quedan fuera de esta ronda** y se documentan aquí como futuros. El orden de ejecución sugerido al final de esta sección se limita en la práctica a T-S1 → T-S2 → T-S3 → T-S4 → T-S5.
 
 | # | Tarea | Gate |
 |---|---|---|
