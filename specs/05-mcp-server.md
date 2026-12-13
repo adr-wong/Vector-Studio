@@ -66,11 +66,11 @@ Expose the application's SVG creation, editing, animation, and library capabilit
 
 ## Progress markers
 
-- [ ] Tool inventory documented and discoverable by a standard MCP client.
-- [ ] Document + editing tools reach functional parity with the UI.
-- [ ] Animation tools reach functional parity with the UI.
-- [ ] Library tools reach functional parity with the UI (including shapes and file export/import).
-- [ ] Reference-image tools reach functional parity with the UI.
-- [ ] Export tools cover all formats in [09 — Export Formats](09-export-formats.md) with matching output.
-- [ ] End-to-end agent demo: an AI agent builds a complete animated SVG using only MCP tools.
-- [ ] Error-path tests confirm no corruption on malformed requests.
+- [x] Tool inventory documented and discoverable by a standard MCP client — `docs/mcp-api.md` (82 tools / 8 groups) + `npm run mcp:smoke` lists them over real stdio; `src/mcp/inventory.test.ts` fails on any drift between the contract and `tools/list`.
+- [x] Document + editing tools reach functional parity with the UI — 25 parity cases run the same `DocumentGraph` call UI-side and MCP-side and deep-compare the normalized documents (`src/mcp/tools/{document,element}.test.ts`).
+- [x] Animation tools reach functional parity with the UI — add/update/remove/list/apply-builtin-preset parity + one-undo assertion (`src/mcp/tools/animation.test.ts`).
+- [x] Library tools reach functional parity with the UI (including shapes and file export/import) — save/rename/duplicate/delete/open/insert/shape/preset/export→import parity on scrubbed listings (`src/mcp/tools/library.test.ts`), presets (`preset.test.ts`).
+- [x] Reference-image tools reach functional parity with the UI — 9 parity cases incl. z-order helpers and locked-reference behaviour (`src/mcp/tools/reference.test.ts`).
+- [x] Export tools cover all formats in [09 — Export Formats](09-export-formats.md) with matching output — SVG byte-identical to `serializeDocumentToSvg`, PDF byte-identical to `serializeDocumentToPdf`, PNG/JPEG/WebP verified by magic bytes + exact IHDR dimensions (`src/mcp/tools/export.test.ts`).
+- [ ] End-to-end agent demo: an AI agent builds a complete animated SVG using only MCP tools. — **Phase 7 / M7** (entry criteria: Phase 6 accepted).
+- [x] Error-path tests confirm no corruption on malformed requests — schema rejections, unknown ids, invalid geometry/timing/SVG/payloads and locked targets all assert `changed: false` (or `reason: "locked"`) plus a byte-identical document snapshot before/after.

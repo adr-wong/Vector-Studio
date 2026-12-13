@@ -1,13 +1,13 @@
 # Folder / Module Layout — Phase 0
 
 **Maps to:** Phase 0 work item "Define the folder/module layout" · specs 01, 02, 05, 06
-**Status:** as-built (updated 2026-12-11, Fase 4.5 C4 — tree now matches `find src -type d`)
+**Status:** as-built (updated 2026-12-13, Fase 6 — `src/mcp/` populated: MCP server + tools)
 
 ## Guiding principles
 
 - **Host layer** owns the running app: scene graph, UI, persistence, preview/export.
 - **Worker layer** is a reserved slot for the future optional WASM module (Phase 8). It is a **placeholder directory with no files yet** so the host never reaches into WASM internals directly.
-- **MCP layer** exposes the same document-model operations as the host so UI and MCP stay in parity (spec 02 progress marker: "UI-produced documents are byte-equivalent in meaning to MCP-produced documents"). **Placeholder directory with no files yet** (Phase 6).
+- **MCP layer** exposes the same document-model operations as the host so UI and MCP stay in parity (spec 02 progress marker: "UI-produced documents are byte-equivalent in meaning to MCP-produced documents"). Built in Phase 6: `mcp/server.ts` (stdio entry + tool registry), `mcp/session.ts` (working document, selection, library, autosave), `mcp/node-storage.ts` (file-backed adapters), `mcp/response.ts` (envelope + error catalog) and `mcp/tools/` (one module per contract group). See `docs/mcp-api.md`.
 - **Shared** holds the document-model types and constants imported by host, worker, and MCP so all layers agree on one model.
 - Tests colocate with source (`*.test.ts`) per the Vitest convention decided in Phase 1.
 
@@ -52,7 +52,15 @@ src/
 │   │   └── library-storage.ts # Backend contract + memory/IDB pickers
 │   └── (no index.ts barrel — imports use deep paths by convention)
 ├── worker/                 # RESERVED for future WASM module (Phase 8, optional) — empty
-├── mcp/                    # RESERVED for MCP server (Phase 6) — empty
+└── mcp/                    # MCP server (Phase 6) — 82 tools, stdio, parity-tested
+    ├── server.ts           # createVectorStudioMcpServer + stdio entry (DOM shim)
+    ├── session.ts          # working document + selection + library + autosave
+    ├── node-storage.ts     # file-backed PersistenceAdapter / LibraryBackend
+    ├── response.ts         # envelope + error catalog (docs/mcp-api.md §2.2/§7)
+    ├── raster.ts           # Node raster export (resvg + sharp) + PDF image decoder
+    ├── test-harness.ts     # in-memory MCP client + parity normalizers
+    ├── tools/              # one module per contract group (+ schemas, define)
+    └── *.test.ts           # colocated tests (parity + error paths)
 ```
 
 ## Repository root (as-built)
@@ -82,7 +90,7 @@ public/                 # Static assets (favicon/PWA icons — currently empty)
 - **`graph.ts` is a god file** (~1.7k lines: CRUD, undo, z-order, group/align, reference images, animations, SVG import). Splitting it is deferred to a dedicated phase — too risky to do inside Fase 4.5.
 - **`library-store.ts` vs `library-storage.ts`** naming is confusable (store = cache/events; storage = backend contract).
 - **No `index.ts` barrels** — the Phase-0 tree's barrels were removed in Fase 4.5 C3 (zero importers); deep-path imports are the convention.
-- Empty `worker/` and `mcp/` directories are intentional placeholders (Phase 8 / Phase 6).
+- Empty `worker/` directory is an intentional placeholder (Phase 8).
 
 ## What is intentionally NOT in this layout
 

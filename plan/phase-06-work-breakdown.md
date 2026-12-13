@@ -1,7 +1,7 @@
 # Phase 6 — MCP Server: Work Breakdown
 
 **Maps to:** Phase 6 work items · spec 05
-**Status:** in progress (2026-12-13) — T1 started
+**Status:** executed (2026-12-13) — T1–T9 done; evidence in [phase-06-mcp-server.md](phase-06-mcp-server.md) § Verification evidence
 **Prepared:** 2026-12-13
 
 Companion: this file holds the design decisions + task table. Scope/exit contract: [phase-06-mcp-server.md](phase-06-mcp-server.md). Spec: [05 — MCP Server](../specs/05-mcp-server.md). Human approval: phase file approved to start 2026-12-13 (owner: "Comenzar la fase 6. Esta no creo que requiera pruebas humanas").
@@ -28,9 +28,9 @@ Companion: this file holds the design decisions + task table. Scope/exit contrac
 
 ### What is built in Phase 6
 
-- `src/mcp/` — MCP server (stdio), session, node storage adapters, one module per tool group, tests.
-- 28 tools in six groups: document (3), editing (8), reference images (3), animation (4), library/shapes (9), export (1).
-- Parity + adversarial test suites, stdio smoke script (standard MCP client discoverability).
+- `src/mcp/` — MCP server (stdio), session, node storage adapters, one module per contract group, tests.
+- **82 tools in 8 groups** per the contract table in D3.
+- Parity + adversarial test suites, an inventory test that locks `tools/list` to the contract, and a stdio smoke script (standard MCP client discoverability).
 
 ## Technical design decisions
 
@@ -100,13 +100,12 @@ for names, inputs and outputs — this breakdown only fixes HOW they are built.
   semantic checks in the handler) ⇒ malformed input ⇒ `changed: false`.
 - **Locked targets are not errors** when the UI would silently skip the
   mutation: `ok: true, changed: false, reason: "locked"` (§7 rule 2).
-- **Autosave failure** is the one case where an error carries `changed: true`:
-  the graph mutation is real, only the storage write failed (`internal`) —
-  reporting `changed: false` would lie about state (§1 "always report whether
-  state changed").
-
-- Validation happens **before** any mutation (zod `strictObject` at registration + semantic checks inside the handler), so malformed input ⇒ `changed: false` and an untouched document.
-- `ToolError(code, message)` is the only throw path; the registrar converts it to the error envelope. Codes: `invalid-input`, `not-found`, `unsupported`, `conflict`, `internal`.
+- **Autosave failure** (and a partial library import) is the case where an
+  error carries `changed: true`: the graph/library mutation is real, only the
+  storage write failed (`internal`) — reporting `changed: false` would lie
+  about state (§1 "always report whether state changed"). `vs_library_import`
+  therefore validates the envelope FIRST (invalid ⇒ `invalid_input`, nothing
+  imported) and maps anything the store still refuses to `internal`.
 
 ### D5 — Export in Node (owner decision: full parity, new deps)
 
@@ -129,19 +128,19 @@ for names, inputs and outputs — this breakdown only fixes HOW they are built.
 | **T2** | Toolchain: deps, `tsconfig.mcp.json`, npm scripts (`mcp`, `typecheck:mcp`) | `package.json`, `tsconfig.mcp.json` | T1 | done (2026-12-13) |
 | **T3** | Session + node storage: `VectorStudioSession`, `FileStateStore`, `FileLibraryBackend`, envelope/response core | `src/mcp/session.ts`, `src/mcp/node-storage.ts`, `src/mcp/response.ts` (+ tests) | T2 | done (2026-12-13) |
 | **T4** | `document` + `element` groups (38 tools) + parity tests | `src/mcp/tools/{document,element}*.ts`, `src/mcp/tools/{schemas,define}.ts`, `src/mcp/test-harness.ts` (+ tests) | T3 | done (2026-12-13) — 72 tests green |
-| **T5** | `selection` + `reference` + `animation` groups (23 tools) + parity tests | `src/mcp/tools/{selection,reference,animation}.ts` (+ tests) | T4 | in progress (agent) |
+| **T5** | `selection` + `reference` + `animation` groups (23 tools) + parity tests | `src/mcp/tools/{selection,reference,animation}.ts` (+ tests) | T4 | done (2026-12-13) — 34 tests green |
 | **T6** | `library` + `preset` groups (18 tools) + parity tests | `src/mcp/tools/{library,preset}.ts` (+ tests) | T4 | done (2026-12-13) — 19 tests; 2 pending on T5 tools |
 | **T7** | `export` group (svg/raster/pdf) + Node raster/PDF decoder | `src/mcp/tools/export.ts`, `src/mcp/raster.ts` (+ tests) | T4 | done (2026-12-13) — 10/10 tests (byte-parity SVG/PDF, IHDR/magic-byte raster) |
-| **T8** | Server assembly: `createVectorStudioMcpServer()` + stdio entry + inventory/adversarial suites | `src/mcp/server.ts` (+ tests) | T4–T7 | pending |
-| **T9** | Verification & closure: smoke script, gates (lint/typecheck/tests), parity + error evidence, spec-05 markers, M6 row, phase Status → done | `scripts/mcp-smoke.ts`, `specs/05-mcp-server.md`, `specs/07-milestones.md`, `plan/phase-06-mcp-server.md` | T8 | pending |
+| **T8** | Server assembly: `createVectorStudioMcpServer()` (all 8 groups) + stdio entry with DOM shim + inventory test | `src/mcp/server.ts`, `src/mcp/inventory.test.ts` | T4–T7 | done (2026-12-13) — inventory locks `tools/list` to the 82-tool contract |
+| **T9** | Verification & closure: smoke script, gates (lint/typecheck/tests), parity + error evidence, spec-05 markers, M6 row, phase Status → done | `scripts/mcp-smoke.ts`, `specs/05-mcp-server.md`, `specs/07-milestones.md`, `plan/phase-06-mcp-server.md` | T8 | done (2026-12-13) — smoke 15/15, M6 → done |
 
-**Gates for every task:** `npm run lint` 0/0 · `npm run typecheck` 0 · `npm run typecheck:mcp` 0 · `npx tsc -p scripts` 0 · `npm test` green (baseline 718 tests / 26 files at phase entry). One commit per task.
+**Gates for every task:** `npm run lint` 0/0 · `npm run typecheck` 0 · `npm run typecheck:mcp` 0 · `npx tsc -p scripts` 0 (only the pre-existing `playwright` resolution errors) · `npm test` green (phase-entry baseline 909 tests / 31 files → **1049 / 43** at closure). One commit per task.
 
 ## Exit criteria
 
 Inherited verbatim from [phase-06-mcp-server.md](phase-06-mcp-server.md):
 
-- [ ] All spec-05 progress markers checked (the end-to-end agent-demo marker belongs to Phase 7 / M7 — ticked there).
-- [ ] Parity demonstrated for every tool group, including export formats.
-- [ ] Error paths reject malformed requests without state corruption.
-- [ ] Human acceptance recorded; M6 tracking row updated.
+- [x] All spec-05 progress markers checked (the end-to-end agent-demo marker belongs to Phase 7 / M7 — ticked there).
+- [x] Parity demonstrated for every tool group, including export formats.
+- [x] Error paths reject malformed requests without state corruption.
+- [x] Human acceptance recorded (owner waived manual testing for this phase, 2026-12-13); M6 tracking row updated → done.
