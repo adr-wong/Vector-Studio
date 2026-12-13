@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
 import { getElementBounds } from '../scene-graph/transform.js';
+import { parsePoints } from '../../shared/geometry/points.js';
 import { CanvasRenderer } from './canvas.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
@@ -1200,5 +1201,255 @@ describe('CanvasRenderer — line endpoint handles (plan B1 / T-S2)', () => {
       expect(outline, type).not.toBeNull();
       expect(outline!.getAttribute('stroke'), type).toBe('#2563eb');
     }
+  });
+});
+
+describe('CanvasRenderer — polygon drawing mode (plan B2 / T-S3)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+
+  /** Plain click at document coords (identity CTM → client === doc). */
+  function click(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Hover without a button: drives the ghost segment only. */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** A browser double-click = the two clicks of the pair + the dblclick event. */
+  function doubleClick(x: number, y: number): void {
+    click(x, y);
+    click(x, y);
+    svg.dispatchEvent(pointerEvent('dblclick', { bubbles: true, clientX: x, clientY: y }));
+  }
+
+  /** The draft polyline's `points` attribute, or null when nothing is painted. */
+  function draftPoints(): string | null {
+    return viewport.querySelector('.vs-canvas-draw')?.getAttribute('points') ?? null;
+  }
+
+  /** The committed polygon's vertices (parsed from the document). */
+  function polygonVertices(): Array<{ x: number; y: number }> {
+    const poly = graph.getElementsSortedByZ().find((e) => e.type === 'polygon');
+    expect(poly).toBeDefined();
+    return parsePoints(String(poly!.properties.points ?? '')).points;
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('starts in select mode; startPolygonDraw enters draw mode with an empty draft and no leftovers', () => {
+    expect(renderer.getDrawMode()).toBe('select');
+    const before = graph.getHistory().undo;
+
+    renderer.startPolygonDraw();
+
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBeNull(); // nothing painted before the first click
+  });
+
+  it('each click records a vertex: overlay only — no element, no history entry', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBe('100,100 200,100 200,200');
+
+    // Ghost segment: last vertex → pointer.
+    move(150, 250);
+    const ghost = viewport.querySelector('.vs-canvas-draw-ghost');
+    expect(ghost).not.toBeNull();
+    expect(ghost!.getAttribute('x1')).toBe('200');
+    expect(ghost!.getAttribute('y1')).toBe('200');
+    expect(ghost!.getAttribute('x2')).toBe('150');
+    expect(ghost!.getAttribute('y2')).toBe('250');
+
+    // Leaving the canvas drops the ghost (no stale overlay), the draft stays.
+    svg.dispatchEvent(pointerEvent('pointerleave', { bubbles: false }));
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+    expect(draftPoints()).not.toBeNull();
+  });
+
+  it('clicking the first vertex closes the polygon with exactly the clicked vertices, in ONE undo entry', () => {
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    const before = graph.getHistory().undo;
+
+    click(100, 100); // back on the first vertex → close
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(polygonVertices()).toEqual([
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+    ]);
+    // Default properties (spec 02:21) + the new element becomes the selection.
+    const poly = graph.getElementsSortedByZ()[0];
+    expect(poly.properties.fill).toBe('#2563eb');
+    expect(selection.idsSnapshot).toEqual([poly.id]);
+    // The whole drawing is exactly ONE history entry, and undo removes it.
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull(); // overlay gone with the mode
+
+    graph.undo();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('double-click closes the polygon and records the closing vertex exactly once', () => {
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    const before = graph.getHistory().undo;
+
+    doubleClick(200, 200); // two clicks at the same spot + dblclick
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(polygonVertices()).toEqual([
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 }, // not duplicated by the second click of the pair
+    ]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftPoints()).toBeNull();
+  });
+
+  it('a double-click with fewer than 3 vertices cancels the session without leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+
+    doubleClick(120, 120); // first action: only one unique vertex
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+  });
+
+  it('cancelDraw discards the draft: no element, no history, no overlay, mode back to select', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(60, 60);
+    click(160, 60);
+    click(160, 160);
+    move(200, 200);
+
+    renderer.cancelDraw();
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+
+    // Back in select mode: a click selects (empty space) instead of drawing.
+    click(700, 550);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(draftPoints()).toBeNull();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('clicks in draw mode never select, move or marquee existing elements', () => {
+    const rectId = graph.addElement('rect').id; // 50,50 100×60
+    selection.select(rectId);
+    const before = graph.getHistory().undo;
+
+    renderer.startPolygonDraw();
+    click(100, 80); // inside the rect body: must NOT re-select or move it
+    move(300, 300);
+
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(selection.idsSnapshot).toEqual([rectId]);
+    expect(graph.getElement(rectId)!.properties.x).toBe(50);
+    expect(graph.getElement(rectId)!.properties.y).toBe(50);
+    expect(viewport.querySelector('.vs-canvas-marquee')).toBeNull();
+    expect(graph.getElementsSortedByZ()).toHaveLength(1); // no half element
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftPoints()).toBe('100,80');
+  });
+
+  it('starting a new session discards the previous draft (no leftovers between sessions)', () => {
+    renderer.startPolygonDraw();
+    click(10, 10);
+    click(20, 20);
+
+    renderer.startPolygonDraw();
+
+    click(300, 300);
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(draftPoints()).toBe('300,300');
+  });
+
+  it('clicking the first vertex with fewer than 3 vertices never duplicates it', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+
+    click(100, 100); // on the first vertex, but too few vertices to close
+
+    expect(renderer.getDrawMode()).toBe('draw-polygon');
+    expect(draftPoints()).toBe('100,100 200,100');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('closeDraw() (the Enter path of T-S4) commits the draft without any pointer event', () => {
+    renderer.startPolygonDraw();
+    click(50, 50);
+    click(150, 50);
+    click(150, 150);
+    const before = graph.getHistory().undo;
+
+    renderer.closeDraw();
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(polygonVertices()).toEqual([
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+      { x: 150, y: 150 },
+    ]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
   });
 });

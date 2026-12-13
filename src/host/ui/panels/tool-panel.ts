@@ -101,6 +101,13 @@ function iconSvg(label: string): string {
 
 export interface ToolPanelOptions {
   container: HTMLElement;
+  /**
+   * B2 (T-S3): starts a click-by-click drawing session for the Polygon
+   * button instead of inserting the default hexagon. When it is not wired
+   * (other hosts, unit tests) the button keeps its original behavior —
+   * insert the element with default properties and select it (spec 02:21).
+   */
+  onStartPolygonDraw?: () => void;
 }
 
 const STRIP_STYLE_ID = 'vs-tool-panel-strip-style';
@@ -169,11 +176,14 @@ export class ToolPanel {
 
   private graph: DocumentGraph;
   private selection: Selection;
+  /** B2 (T-S3): see ToolPanelOptions.onStartPolygonDraw. */
+  private readonly onStartPolygonDraw?: () => void;
 
   constructor(options: ToolPanelOptions, graph: DocumentGraph, selection: Selection) {
     this.container = options.container;
     this.graph = graph;
     this.selection = selection;
+    this.onStartPolygonDraw = options.onStartPolygonDraw;
 
     ensureStripStyles();
 
@@ -216,6 +226,13 @@ export class ToolPanel {
         `${iconSvg(label)}<span class="vs-sr-only">${label}</span>`,
       );
       btn.addEventListener('click', () => {
+        // B2 (T-S3): with the hook wired the Polygon button enters the drawing
+        // mode instead of inserting anything; without it (spec 02:21) it
+        // inserts the default hexagon exactly as before.
+        if (type === 'polygon' && this.onStartPolygonDraw) {
+          this.onStartPolygonDraw();
+          return;
+        }
         const el = this.graph.addElement(type);
         this.selection.select(el.id);
       });

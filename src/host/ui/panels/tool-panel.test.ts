@@ -245,3 +245,72 @@ describe('ToolPanel — arrange section: align / distribute (Phase 4.6 B1+B2)', 
     expect(graph.getHistory().undo).toBe(before);
   });
 });
+
+describe('ToolPanel — Polygon button draw-mode hook (plan B2 / T-S3)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  it('without the hook the Polygon button inserts the default hexagon and selects it (spec 02:21)', () => {
+    const root = new ToolPanel({ container }, graph, selection).getElement();
+    const before = graph.getHistory().undo;
+
+    button(root, 'Polygon').click();
+
+    const els = graph.getElementsSortedByZ();
+    expect(els).toHaveLength(1);
+    expect(els[0].type).toBe('polygon');
+    expect(els[0].properties.points).toBe('75,50 125,50 150,95 125,140 75,140 50,95');
+    expect(selection.idsSnapshot).toEqual([els[0].id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('with the hook the Polygon button starts the drawing session and inserts nothing', () => {
+    let calls = 0;
+    const root = new ToolPanel(
+      {
+        container,
+        onStartPolygonDraw: () => {
+          calls += 1;
+        },
+      },
+      graph,
+      selection,
+    ).getElement();
+    const before = graph.getHistory().undo;
+
+    button(root, 'Polygon').click();
+
+    expect(calls).toBe(1);
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.isEmpty).toBe(true);
+  });
+
+  it('the hook is scoped to Polygon: the other add buttons keep inserting defaults', () => {
+    let calls = 0;
+    const root = new ToolPanel(
+      {
+        container,
+        onStartPolygonDraw: () => {
+          calls += 1;
+        },
+      },
+      graph,
+      selection,
+    ).getElement();
+
+    button(root, 'Rectangle').click();
+
+    expect(calls).toBe(0);
+    expect(graph.getElementsSortedByZ().map((e) => e.type)).toEqual(['rect']);
+  });
+});

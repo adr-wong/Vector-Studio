@@ -96,7 +96,16 @@ export function initApp(): void {
   // Panels: ToolPanel in the horizontal toolbar strip above the canvas
   // (Option A home; its orientation styles live in tool-panel.ts, scoped to
   // #vs-toolbar), the rest one per dock tab.
-  new ToolPanel({ container: toolbarContainer }, graph, selection);
+  // B2 (T-S3): the Polygon button starts the click-by-click drawing mode on
+  // the canvas instead of inserting the default hexagon.
+  new ToolPanel(
+    {
+      container: toolbarContainer,
+      onStartPolygonDraw: () => canvas.startPolygonDraw(),
+    },
+    graph,
+    selection,
+  );
   new ReferencePanel({ container: referencesPane }, graph, selection);
   new PropertyInspector({ container: attributesPane }, graph, selection);
 
