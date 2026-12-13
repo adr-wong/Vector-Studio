@@ -2,17 +2,19 @@
 
 Este directorio es una **demostración aislada** del servidor MCP de Vector
 Studio: un agente de OpenCode que crea, edita, anima y exporta SVGs usando solo
-las herramientas MCP (sin shell; solo puede escribir en `output/`).
+las herramientas MCP. Solo puede escribir en `output/` y lanzar un navegador
+(`brave-browser` / `google-chrome`, con `xdg-open` de reserva) para mostrar el
+resultado.
 
 ## Qué hay aquí
 
-| Archivo                                  | Qué es                                                                                    |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `opencode.json`                          | Config del proyecto: servidor MCP `vector-studio` (stdio) + agente por defecto            |
-| `.opencode/agents/vector-studio-demo.md` | El agente: prompt de rol + permisos (niega `shell`/`edit`, permite escribir en `output/`) |
-| `AGENTS.md`                              | Instrucciones que OpenCode carga para cualquier agente que trabaje aquí                   |
-| `output/`                                | **Resultados para personas**: SVG que el agente escribe (se crea al primer uso)           |
-| `.data/`                                 | **Resultados para máquinas**: `state.json` + `library.json` (se crea al primer uso)       |
+| Archivo                                  | Qué es                                                                                                      |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `opencode.json`                          | Config del proyecto: servidor MCP `vector-studio` (stdio) + agente por defecto                              |
+| `.opencode/agents/vector-studio-demo.md` | El agente: prompt de rol + permisos (deny de `shell`/`edit`, con excepciones para el navegador y `output/`) |
+| `AGENTS.md`                              | Instrucciones que OpenCode carga para cualquier agente que trabaje aquí                                     |
+| `output/`                                | **Resultados para personas**: SVG que el agente escribe (se crea al primer uso)                             |
+| `.data/`                                 | **Resultados para máquinas**: `state.json` + `library.json` (se crea al primer uso)                         |
 
 ## Cómo usarlo
 
@@ -41,11 +43,14 @@ El servidor MCP se lanza así (ver `opencode.json`):
 
 ## Resultados: cómo los ve una persona y cómo los ve un agente
 
-**Persona** — abre archivos:
+**Persona** — el agente escribe el SVG y **lo abre en un navegador**
+(`brave-browser`, o `google-chrome` si falta; nunca `xdg-open` como primera
+opción: en este equipo abre la galería de imágenes). Van en segundo plano y no
+bloquean:
 
 ```bash
 ls output/                          # *.svg escritos por el agente + INDEX.md
-xdg-open output/<archivo>.svg       # se ve en el navegador
+brave-browser output/<archivo>.svg >/dev/null 2>&1 &
 ```
 
 También puede importar `.data/library.json` en la aplicación (panel de librería
@@ -65,7 +70,7 @@ También puede importar `.data/library.json` en la aplicación (panel de librer�
 ```bash
 cd demo
 opencode mcp list                          # → ✓ vector-studio  connected
-opencode run "Crea un SVG de 320×200 con un rectángulo azul, guárdalo en output/azul.svg y dime las tools que llamaste"
+opencode run "Crea un SVG de 320×200 con un rectángulo azul, guárdalo en output/azul.svg y ábrelo"
 ls output/                                 # → azul.svg + INDEX.md
 ls .data/                                  # → state.json y library.json (persistido real)
 ```
@@ -89,10 +94,19 @@ herramientas) y [`../README.md`](../README.md) § Servidor MCP.
    ⇒ desbloquea con `vs_element_set_locked { "locked": false }`. `not_found`
    ⇒ el id no existe. Cada llamada mutante es UN paso de deshacer.
 5. **Entrega para personas**: escribe los SVG en `output/` con el texto exacto
-   de `vs_export_svg` y mantén `output/INDEX.md` (archivo → qué es, tools,
-   fecha). No intentes escribir binarios: van como `base64` en el informe.
+   de `vs_export_svg` y **ábrelos en un navegador**, probando en este orden hasta
+   el primero que funcione:
+   `brave-browser output/<archivo>.svg >/dev/null 2>&1 &` →
+   `google-chrome output/<archivo>.svg >/dev/null 2>&1 &` →
+   `xdg-open output/<archivo>.svg >/dev/null 2>&1 &`.
+   **No uses `xdg-open` el primero**: en este equipo abre la galería de imágenes.
+   No esperes a que se cierre; si los tres fallan, reporta la ruta igualmente.
+   Mantén `output/INDEX.md` **leyéndolo antes de reescribirlo** y conservando
+   las filas previas (añade la tuya). No intentes escribir binarios: van como
+   `base64` en el informe.
 6. **Entrega para agentes**: reporta siempre ids, `filename`, `mimeType` y
    `changed`; los ítems guardados quedan en `.data/library.json` (mismo formato
    que la UI, importable desde el panel de librería).
-7. **Cierre**: informe con las herramientas llamadas, qué cambió y las rutas de
-   los archivos escritos. Si el MCP no está disponible, dilo; no lo simules.
+7. **Cierre**: informe con las herramientas llamadas, qué cambió, las rutas de
+   los archivos escritos y si abriste el navegador. Si el MCP no está
+   disponible, dilo; no lo simules.

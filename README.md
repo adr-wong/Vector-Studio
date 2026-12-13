@@ -132,15 +132,17 @@ Una vez conectado basta pedirle al agente, por ejemplo:
 ### Demo
 
 [`demo/`](demo/) trae un agente de OpenCode ya conectado al servidor (permisos:
-`shell` en deny, `edit` deny salvo `output/`):
+`shell` y `edit` en deny, con excepciones para el navegador
+(`brave-browser`/`google-chrome`) y `output/**`):
 
 ```bash
 cd demo && opencode        # el agente "vector-studio-demo" sale por defecto
 ```
 
 Los resultados quedan en dos sitios: `demo/output/` (SVG + `INDEX.md`, para
-**personas**) y `demo/.data/` (`state.json` + `library.json`, para **agentes**).
-Detalle en [`demo/README.md`](demo/README.md).
+**personas** — el agente los abre en Brave/Chrome) y
+`demo/.data/` (`state.json` + `library.json`, para **agentes**). Detalle en
+[`demo/README.md`](demo/README.md).
 
 ### Datos
 
