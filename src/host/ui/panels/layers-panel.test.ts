@@ -5,7 +5,7 @@
  * two-way selection sync (panel → canvas and canvas → panel).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DocumentGraph } from '../../scene-graph/graph.js';
 import { Selection } from '../../scene-graph/selection.js';
 import type { SelectionChangeDetail } from '../../scene-graph/selection.js';
@@ -305,5 +305,130 @@ describe('layers panel — ▲/▼ reorder buttons (T-L3)', () => {
     // The group itself IS movable (as a whole): first row → ▲ off, ▼ on.
     expect(moveButton(groupId, 'up').disabled).toBe(true);
     expect(moveButton(groupId, 'down').disabled).toBe(false);
+  });
+});
+
+describe('layers panel — inline rename (T-L4)', () => {
+  /** Double-click a row (the listener is delegated on the list). */
+  function dblClick(id: string): void {
+    rowFor(id).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  }
+
+  /** The inline rename input of a row (throws when the editor is closed). */
+  function renameInput(id: string): HTMLInputElement {
+    const input = rowFor(id).querySelector<HTMLInputElement>('input.vs-layer-rename');
+    if (!input) throw new Error(`No rename input on row ${id}`);
+    return input;
+  }
+
+  /** Fire a key on the inline input (Enter / Escape). */
+  function press(input: HTMLInputElement, key: string): void {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  }
+
+  /** The visible label of a row. */
+  function label(id: string): string | null | undefined {
+    return rowFor(id).querySelector('.vs-layer-name')?.textContent;
+  }
+
+  it('double-click opens the input seeded with the current name (row content hidden)', () => {
+    const named = graph.addElement('rect');
+    expect(graph.setElementName(named.id, 'Marco exterior')).toBe(true);
+
+    dblClick(named.id);
+
+    const input = renameInput(named.id);
+    expect(input.value).toBe('Marco exterior');
+    expect(input.closest('.vs-layer-row')?.dataset.layerId).toBe(named.id);
+    expect(rowFor(named.id).querySelector('.vs-layer-main')?.getAttribute('style')).toContain(
+      'display: none',
+    );
+  });
+
+  it('double-click on an element WITHOUT a name opens an EMPTY input (never the short id)', () => {
+    const unnamed = graph.addElement('ellipse');
+
+    dblClick(unnamed.id);
+
+    expect(renameInput(unnamed.id).value).toBe('');
+  });
+
+  it('Enter commits: setElementName called with the raw value, label updates, ONE undo', () => {
+    const el = graph.addElement('rect');
+    const spy = vi.spyOn(graph, 'setElementName');
+    const before = graph.getHistory().undo;
+
+    dblClick(el.id);
+    const input = renameInput(el.id);
+    input.value = '  Cuadrado nuevo  ';
+    press(input, 'Enter');
+
+    // The panel passes the RAW draft; T-L1 validation/trim lives in the graph.
+    expect(spy).toHaveBeenCalledWith(el.id, '  Cuadrado nuevo  ');
+    expect(graph.getElement(el.id)!.name).toBe('Cuadrado nuevo');
+    expect(label(el.id)).toBe('Cuadrado nuevo');
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(rowFor(el.id).querySelector('input.vs-layer-rename')).toBeNull();
+  });
+
+  it('blur commits like Enter', () => {
+    const el = graph.addElement('rect');
+    const spy = vi.spyOn(graph, 'setElementName');
+    const before = graph.getHistory().undo;
+
+    dblClick(el.id);
+    const input = renameInput(el.id);
+    input.value = 'Nombre por blur';
+    input.dispatchEvent(new Event('blur'));
+
+    expect(spy).toHaveBeenCalledWith(el.id, 'Nombre por blur');
+    expect(graph.getElement(el.id)!.name).toBe('Nombre por blur');
+    expect(label(el.id)).toBe('Nombre por blur');
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('Escape cancels: label restored, NO mutation, NO undo', () => {
+    const el = graph.addElement('rect');
+    expect(graph.setElementName(el.id, 'Original')).toBe(true);
+    const spy = vi.spyOn(graph, 'setElementName');
+    const before = graph.getHistory().undo;
+
+    dblClick(el.id);
+    const input = renameInput(el.id);
+    input.value = 'borrador';
+    press(input, 'Escape');
+
+    expect(spy).not.toHaveBeenCalled();
+    expect(graph.getElement(el.id)!.name).toBe('Original');
+    expect(label(el.id)).toBe('Original');
+    expect(graph.getHistory().undo).toBe(before);
+    expect(rowFor(el.id).querySelector('input.vs-layer-rename')).toBeNull();
+  });
+
+  it('blank input clears the name: model field deleted, row falls back to the short id', () => {
+    const el = graph.addElement('rect');
+    expect(graph.setElementName(el.id, 'Temporal')).toBe(true);
+    const before = graph.getHistory().undo;
+
+    dblClick(el.id);
+    const input = renameInput(el.id);
+    expect(input.value).toBe('Temporal'); // seeded with the current name
+    input.value = '';
+    press(input, 'Enter');
+
+    expect(graph.getElement(el.id)!.name).toBeUndefined();
+    expect(label(el.id)).toBe(shortId(el.id));
+    expect(graph.getHistory().undo).toBe(before + 1); // clearing is an effective rename
+  });
+
+  it('reference rows are NOT renameable (no `name` this round — `Ref N` stays)', () => {
+    const ref = graph.addReferenceImage({ src: DATA_URL, width: 10, height: 10 });
+    const spy = vi.spyOn(graph, 'setElementName');
+
+    dblClick(ref.id);
+
+    expect(container.querySelector('input.vs-layer-rename')).toBeNull();
+    expect(label(ref.id)).toBe('Ref 1');
+    expect(spy).not.toHaveBeenCalled();
   });
 });

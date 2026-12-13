@@ -16,7 +16,10 @@
  *
  * T-L3 adds the ▲/▼ reorder buttons per row (disabled at the list extremes
  * and on group children, which are not individually reorderable this round);
- * T-L4 the double-click rename — that one does not exist yet.
+ * T-L4 adds the double-click rename: an inline input in the row, committed
+ * on Enter/blur via `setElementName` (validation lives in T-L1), Escape
+ * cancels with no mutation. Element rows only — `ReferenceImage` has no
+ * `name` this round (`Ref N` rows are not renameable).
  *
  * Strict TypeScript. No `any`.
  */
@@ -186,7 +189,94 @@ export class LayersPanel {
     this.graph.addEventListener('change', () => this.render());
     this.graph.addEventListener('selectionchange', () => this.render());
 
+    // T-L4: double-click → inline rename. Delegated on the list so it keeps
+    // working across the per-render row rebuilds (the row element a click
+    // landed on may already have been replaced by a selection re-render).
+    this.listEl.addEventListener('dblclick', (event) => this.onRowDoubleClick(event));
+
     this.render();
+  }
+
+  /**
+   * T-L4 entry: resolve the double-clicked row and open the inline editor.
+   * Reference rows are NOT renameable this round (`ReferenceImage` has no
+   * `name`; plan B2 — they keep their `Ref N` label), and double-clicking a
+   * ▲/▼ button only moves the row.
+   */
+  private onRowDoubleClick(event: MouseEvent): void {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('[data-layer-move]') !== null) return;
+    const rowEl = target.closest<HTMLElement>('.vs-layer-row');
+    if (!rowEl) return;
+    if (rowEl.dataset.layerKind !== 'element') return;
+    const id = rowEl.dataset.layerId;
+    if (id === undefined) return;
+    this.startRename(id, rowEl);
+  }
+
+  /**
+   * T-L4: hide the row content and append a focused `<input>` seeded with
+   * `element.name` (empty when the element has none — the short id is a
+   * display fallback, never a name). Commit (Enter / blur) → `setElementName`
+   * with the RAW value (T-L1 validates/normalizes); Escape → no mutation.
+   * Either way the row is rebuilt from the model, so the label reflects the
+   * outcome immediately (rename, clear, or restore).
+   */
+  private startRename(id: string, rowEl: HTMLElement): void {
+    if (rowEl.querySelector('[data-layer-rename]') !== null) return; // already editing
+    const element = this.graph.getElement(id);
+    if (!element) return;
+
+    for (const child of Array.from(rowEl.children)) {
+      if (child instanceof HTMLElement) child.style.display = 'none';
+    }
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'vs-layer-rename';
+    input.dataset.layerRename = id;
+    input.value = element.name ?? '';
+    input.setAttribute('aria-label', 'Layer name');
+    input.style.cssText = `
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 2px 4px;
+      border: 1px solid var(--vs-accent);
+      border-radius: var(--vs-radius);
+      background: var(--vs-surface);
+      color: var(--vs-text);
+      font: inherit;
+    `;
+
+    let done = false;
+    const finish = (commit: boolean): void => {
+      if (done) return;
+      done = true;
+      if (commit) this.graph.setElementName(id, input.value);
+      this.render(); // label from the model: renamed, cleared, or restored
+    };
+
+    // Enter commits, Escape cancels — neither may reach the window-level
+    // shortcuts (app.ts / canvas.ts, both with an input guard anyway).
+    input.addEventListener('keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
+      }
+    });
+    // Commit on blur (path-editor.ts:49-60 pattern) — one rename, one undo.
+    input.addEventListener('blur', () => finish(true));
+    // Clicks inside the editor must not re-select (and re-render) the row.
+    input.addEventListener('click', (event) => event.stopPropagation());
+
+    rowEl.appendChild(input);
+    input.focus();
   }
 
   /** Rebuild the list from the current document + selection. */
