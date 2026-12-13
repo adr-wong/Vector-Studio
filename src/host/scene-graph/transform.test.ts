@@ -150,6 +150,69 @@ describe('transform', () => {
     expect(next.ry).toBe(20);
   });
 
+  it('resizeElementProperties keeps a horizontal line horizontal (no 1 px slope)', () => {
+    const el = createElement('line');
+    el.properties.x1 = 50;
+    el.properties.y1 = 110;
+    el.properties.x2 = 150;
+    el.properties.y2 = 110;
+    // bbox height is 0 → the 1 px clamp must not tilt the line.
+    const next = resizeElementProperties(el, 130, 0);
+    expect(next.x1).toBe(50);
+    expect(next.y1).toBe(110);
+    expect(next.x2).toBe(180);
+    expect(next.y2).toBe(110);
+  });
+
+  it('resizeElementProperties keeps a vertical line vertical (no sideways jump)', () => {
+    const el = createElement('line');
+    el.properties.x1 = 100;
+    el.properties.y1 = 50;
+    el.properties.x2 = 100;
+    el.properties.y2 = 110;
+    // bbox width is 0 → the 1 px clamp must not push the line sideways.
+    const next = resizeElementProperties(el, 0, 70);
+    expect(next.x1).toBe(100);
+    expect(next.y1).toBe(50);
+    expect(next.x2).toBe(100);
+    expect(next.y2).toBe(120);
+  });
+
+  it('resizeElementProperties preserves the orientation of an inverted line', () => {
+    const el = createElement('line');
+    el.properties.x1 = 150;
+    el.properties.y1 = 110;
+    el.properties.x2 = 50;
+    el.properties.y2 = 50;
+    const next = resizeElementProperties(el, 90, 40);
+    expect(next.x1).toBe(150);
+    expect(next.y1).toBe(110);
+    // Still pointing up-left: x2 < x1 and y2 < y1, with the requested size.
+    expect(next.x2).toBe(60);
+    expect(next.y2).toBe(70);
+    expect(next.x2!).toBeLessThan(next.x1!);
+    expect(next.y2!).toBeLessThan(next.y1!);
+  });
+
+  it('resizeElementProperties never moves the opposite endpoint (x1,y1)', () => {
+    const cases = [
+      { x1: 50, y1: 110, x2: 150, y2: 110 }, // horizontal
+      { x1: 100, y1: 50, x2: 100, y2: 110 }, // vertical
+      { x1: 150, y1: 110, x2: 50, y2: 50 }, // inverted
+      { x1: 50, y1: 50, x2: 150, y2: 110 }, // default diagonal
+    ];
+    for (const c of cases) {
+      const el = createElement('line');
+      el.properties.x1 = c.x1;
+      el.properties.y1 = c.y1;
+      el.properties.x2 = c.x2;
+      el.properties.y2 = c.y2;
+      const next = resizeElementProperties(el, 200, 150);
+      expect(next.x1).toBe(c.x1);
+      expect(next.y1).toBe(c.y1);
+    }
+  });
+
   it('rotateElementProperties stores rotation', () => {
     const el = createElement('rect');
     const next = rotateElementProperties(el, 45);

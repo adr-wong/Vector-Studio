@@ -153,6 +153,55 @@ describe('DocumentGraph — resize / rotate element', () => {
   });
 });
 
+describe('DocumentGraph — set line endpoint (B1)', () => {
+  let g: DocumentGraph;
+  let id: string;
+  beforeEach(() => {
+    g = new DocumentGraph();
+    g.createDocument();
+    id = g.addElement('line').id; // default line (50,50) → (150,110)
+  });
+
+  it('moves only p1 and leaves p2 intact', () => {
+    expect(g.setLineEndpoint(id, 'p1', 10, 20)).toBe(true);
+    const p = g.getElement(id)!.properties;
+    expect(p.x1).toBe(10);
+    expect(p.y1).toBe(20);
+    expect(p.x2).toBe(150);
+    expect(p.y2).toBe(110);
+  });
+
+  it('moves only p2 and leaves p1 intact', () => {
+    expect(g.setLineEndpoint(id, 'p2', 300, 40)).toBe(true);
+    const p = g.getElement(id)!.properties;
+    expect(p.x1).toBe(50);
+    expect(p.y1).toBe(50);
+    expect(p.x2).toBe(300);
+    expect(p.y2).toBe(40);
+  });
+
+  it('refuses a locked line, an unknown id, and a non-line element', () => {
+    const rectId = g.addElement('rect').id;
+    expect(g.setLineEndpoint('nope', 'p1', 0, 0)).toBe(false);
+    expect(g.setLineEndpoint(rectId, 'p1', 0, 0)).toBe(false);
+    g.setElementLock(id, true);
+    expect(g.setLineEndpoint(id, 'p1', 0, 0)).toBe(false);
+    const p = g.getElement(id)!.properties;
+    expect(p.x1).toBe(50);
+    expect(p.y1).toBe(50);
+  });
+
+  it('pushes one undo entry that restores the previous endpoints', () => {
+    const before = g.getHistory().undo;
+    expect(g.setLineEndpoint(id, 'p2', 200, 200)).toBe(true);
+    expect(g.getHistory().undo).toBe(before + 1);
+    g.undo();
+    const p = g.getElement(id)!.properties;
+    expect(p.x2).toBe(150);
+    expect(p.y2).toBe(110);
+  });
+});
+
 describe('DocumentGraph — path/polygon resize & scale', () => {
   let g: DocumentGraph;
   let pathId: string;

@@ -545,6 +545,30 @@ export class DocumentGraph extends EventTarget {
     });
   }
 
+  /**
+   * Move a single line endpoint to an absolute document position (B1).
+   * The opposite endpoint is left exactly where it is. Returns false for a
+   * missing, locked, or non-line element. One undo entry per call (coalesced
+   * into the surrounding transaction when a gesture is open).
+   */
+  setLineEndpoint(id: string, endpoint: 'p1' | 'p2', x: number, y: number): boolean {
+    const element = this.getElement(id);
+    if (!element || element.locked || element.type !== 'line') return false;
+
+    return this.snapshotAndApply('set-geometry', (doc) => {
+      const target = doc.elements.find((e) => e.id === id)!;
+      const props = { ...target.properties };
+      if (endpoint === 'p1') {
+        props.x1 = x;
+        props.y1 = y;
+      } else {
+        props.x2 = x;
+        props.y2 = y;
+      }
+      target.properties = props;
+    });
+  }
+
   /** Set element visibility. */
   setElementVisibility(id: string, visible: boolean): boolean {
     const element = this.getElement(id);

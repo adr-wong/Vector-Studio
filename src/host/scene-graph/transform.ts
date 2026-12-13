@@ -391,8 +391,14 @@ export function resizeElementProperties(
     case 'line': {
       const x1 = p.x1 ?? 0;
       const y1 = p.y1 ?? 0;
-      p.x2 = x1 + width;
-      p.y2 = y1 + height;
+      // Preserve orientation instead of anchoring blindly on (x1, y1): the
+      // bbox width/height are absolute (min/max normalized), so a signed
+      // delta keeps an inverted line inverted, and an axis with zero extent
+      // (horizontal/vertical) stays put instead of gaining the 1 px clamp.
+      const dx = (p.x2 ?? 0) - x1;
+      const dy = (p.y2 ?? 0) - y1;
+      p.x2 = x1 + (dx === 0 ? 0 : Math.sign(dx) * width);
+      p.y2 = y1 + (dy === 0 ? 0 : Math.sign(dy) * height);
       break;
     }
     case 'image':
