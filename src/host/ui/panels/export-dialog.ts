@@ -45,6 +45,7 @@
 import type { DocumentGraph } from '../../scene-graph/graph.js';
 import type { Document } from '../../../shared/model.js';
 import { errorMessage } from '../../../shared/errors.js';
+import { isCssColor } from '../../../shared/color.js';
 import { downloadBlob, slugify } from '../download.js';
 import { serializeDocumentToSvg } from '../export.js';
 import { serializeDocumentToPdf } from '../pdf-export.js';
@@ -115,17 +116,6 @@ const INVALID_DIMENSIONS_MESSAGE =
 /** Whether the format runs through the raster pipeline (PNG / WebP / JPEG). */
 function isRasterFormat(format: ExportFormat): boolean {
   return format === 'png' || format === 'webp' || format === 'jpeg';
-}
-
-/** `#rgb` / `#rrggbb` / `#rrggbbaa`. */
-const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-
-/** `rgb()` / `rgba()` / `hsl()` / `hsla()` notations (whitespace tolerant). */
-const FUNCTIONAL_COLOR = /^(?:rgb|rgba|hsl|hsla)\(\s*[^()]+\s*\)$/;
-
-/** Whether `value` parses as a CSS colour the canvas/PDF writers understand. */
-function isCssColor(value: string): boolean {
-  return HEX_COLOR.test(value) || FUNCTIONAL_COLOR.test(value);
 }
 
 /** Parse an explicit dimension input: empty → `null`, else `Number(...)` (NaN fails downstream). */
