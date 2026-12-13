@@ -49,5 +49,8 @@ orchestrator_output.txt
 dump.sh
 .playwright-mcp/
 
+# Demo MCP (datos generados por el servidor del agente)
+demo/.data/
+
 # Python
 __pycache__/
