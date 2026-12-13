@@ -22,6 +22,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
+import { validateLibraryFile } from '../../shared/library.js';
 import type { LibraryItem, LibraryItemKind } from '../../shared/library.js';
 import type { LibraryService } from '../../host/library/library-service.js';
 import { DELETES, MUTATES, READ_ONLY, guard, mutating } from './define.js';
@@ -341,11 +342,21 @@ Example: { "file": { "format": "vector-studio-library", "version": 1, "exportedA
     },
     async (args) =>
       guard(async () => {
+        // Validate FIRST so an envelope problem is `invalid_input` with
+        // nothing imported; anything the store still refuses afterwards is a
+        // persistence failure (`internal`) — and it MAY have landed items
+        // (the store reports a partial merge), so `changed: true` there.
+        const validation = validateLibraryFile(args.file);
+        if (!validation.ok) {
+          throw new ToolError('invalid_input', validation.error, { subject: { type: 'library' } });
+        }
+
         const result = await session.library.importFile(args.file);
         if (!result.ok) {
-          // Validation failed (or the backend refused mid-merge): the store
-          // reports the exact problem and nothing further is imported.
-          throw new ToolError('invalid_input', result.error, { subject: { type: 'library' } });
+          throw new ToolError('internal', result.error, {
+            changed: true,
+            subject: { type: 'library' },
+          });
         }
         return mutated({
           imported: result.imported.length,
