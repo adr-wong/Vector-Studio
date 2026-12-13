@@ -12,6 +12,7 @@ Companion: this file holds the design decisions + task table. Scope/exit contrac
 
 | Asset | Location | Relevance to Phase 6 |
 |-------|----------|----------------------|
+| **Tool contract (82 tools / 8 groups)** | `docs/mcp-api.md` (commit `fee3005`) | THE specification for names, inputs, outputs, envelope, error catalog and parity matrix — implemented verbatim |
 | Document graph (CRUD/undo/SVG import) | `DocumentGraph` (src/host/scene-graph/graph.ts) | THE model every tool mutates; headless (no DOM: `EventTarget` only) |
 | Element factory + defaults | `createElement`, `ELEMENT_DEFAULTS` (src/shared/elements.ts) | `vs_element_add` uses the same factory as the UI button |
 | Selection | `Selection` (src/host/scene-graph/selection.ts) | Headless; feeds `LibraryService.saveSelectionAsShape` |
@@ -52,33 +53,53 @@ Spec 05 wants tool results "reflected in the same storage the UI uses". The UI's
 - **Documented deviation (spec-05 wording):** the *medium* differs (file vs browser storage) because Phase 0 fixed a client-only stack; the *data* is schema-identical and interchangeable through the existing library export/import files. Recorded in the phase file's verification notes at closure.
 - Autosave semantics mirror the UI: every successful mutation persists the working document under `vector-studio:document`.
 
-### D3 — Tool surface: 28 tools, `vs_` prefix, snake_case
+### D3 — Tool surface: **82 tools / 8 groups, exactly per [`docs/mcp-api.md`](../docs/mcp-api.md)**
 
-| Group | Tools |
-|-------|-------|
-| document | `vs_document_create`, `vs_document_get`, `vs_document_list` |
-| editing | `vs_element_add`, `vs_element_update`, `vs_element_transform`, `vs_element_group`, `vs_element_ungroup`, `vs_element_duplicate`, `vs_element_delete`, `vs_element_list` |
-| reference | `vs_reference_add`, `vs_reference_update`, `vs_reference_remove` |
-| animation | `vs_animation_add`, `vs_animation_update`, `vs_animation_remove`, `vs_animation_list` |
-| library | `vs_library_save`, `vs_library_list`, `vs_library_get`, `vs_library_search`, `vs_library_delete`, `vs_library_presets`, `vs_library_save_selection_as_shape`, `vs_library_export`, `vs_library_import` |
-| export | `vs_export_document` (svg / png / webp / jpeg / pdf) |
+The API contract for this phase was already committed (`fee3005`, 2026-12-13):
+**82 tools across 8 groups**, with its own parity matrix (§9) and the rule
+"the server's `tools/list` must match this document". It is the source of truth
+for names, inputs and outputs — this breakdown only fixes HOW they are built.
 
-- Scope guard: only rows present in the spec-05 function tables. Align/distribute, rename/duplicate/insert library items and ticket-025 "update" stay UI-only (not in spec 05).
-- Every tool takes optional `document_id` (defaults to the working document) so multi-handle documents behave per spec ("returns a new document handle").
+| Group | Count | Tools |
+|-------|-------|-------|
+| `document` | 10 | create, get, replace, clear, import_svg, undo, redo, history, begin_transaction, commit_transaction |
+| `element` | 28 | add, get, list, bounds, update, move, set_position, resize, scale, rotate, set_opacity, set_font, set_content, set_geometry, set_line_endpoint, set_visibility, set_locked, set_name, set_z_index, bring_to_front, send_to_back, move_z, remove, duplicate, group, ungroup, align, distribute |
+| `selection` | 7 | get, set, add, remove, toggle, select_reference, clear |
+| `reference` | 11 | list, get, add, update, set_visibility, set_locked, remove, clear, send_behind, bring_front, move_z |
+| `animation` | 5 | list, add, update, remove, apply_builtin_preset |
+| `library` | 15 | list, search, get, save_document, update_document, open, insert, rename, duplicate, delete, save_selection_as_shape, save_animation_preset, apply_preset, export, import |
+| `preset` | 3 | list_shapes, insert_shape, list_animations |
+| `export` | 3 | svg, raster, pdf |
 
-### D4 — Result envelope: success/error both structured, `changed` always present
+- **Single working document** (the contract's model = the UI's model): tools
+  take no `document_id`; `vs_document_create`/`replace`/`open` swap the working
+  document. The session keeps ONE `DocumentGraph` + autosave.
+- Scope guard: only what the contract's parity matrix lists; UI-only concerns
+  (panels, dialogs, downloads) stay out (§9 "Explicitly out of scope").
+- An inventory test parses the tool names out of `docs/mcp-api.md` and asserts
+  `tools/list` matches it exactly (spec-05 marker 1 + §10).
+
+### D4 — Result envelope & error catalog (per contract §2.2 / §7)
 
 ```jsonc
 // success
-{ "ok": true, "changed": true, "data": { … } }
+{ "ok": true, "changed": true,  "result": { /* tool-specific */ } }
+// accepted no-op (locked target the UI would silently skip)
+{ "ok": true, "changed": false, "reason": "locked" }
 // tool error (isError: true, text = same JSON)
-{ "ok": false, "changed": false, "error": { "code": "not-found", "message": "…" } }
+{ "ok": false, "changed": false, "error": { "code": "not_found", "message": "…", "subject": { "type": "element", "id": "el_…" } } }
 ```
 
-- Every mutating tool also reports the storage write: `data.persisted` (`false`
-  plus `data.persist_error` when the autosave failed) — `changed` says the graph
-  mutated, `persisted` says the file mirrors it. A failed autosave is NOT an
-  error result: the mutation is real and retrying the tool would duplicate it.
+- Codes: `not_found`, `invalid_input`, `unsupported`, `state_conflict`,
+  `locked`, `internal` (contract §7).
+- Validation runs **before** any mutation (zod `strictObject` at registration +
+  semantic checks in the handler) ⇒ malformed input ⇒ `changed: false`.
+- **Locked targets are not errors** when the UI would silently skip the
+  mutation: `ok: true, changed: false, reason: "locked"` (§7 rule 2).
+- **Autosave failure** is the one case where an error carries `changed: true`:
+  the graph mutation is real, only the storage write failed (`internal`) —
+  reporting `changed: false` would lie about state (§1 "always report whether
+  state changed").
 
 - Validation happens **before** any mutation (zod `strictObject` at registration + semantic checks inside the handler), so malformed input ⇒ `changed: false` and an untouched document.
 - `ToolError(code, message)` is the only throw path; the registrar converts it to the error envelope. Codes: `invalid-input`, `not-found`, `unsupported`, `conflict`, `internal`.
@@ -101,13 +122,13 @@ Spec 05 wants tool results "reflected in the same storage the UI uses". The UI's
 | # | Task | Files | Depends | Status |
 |---|------|-------|---------|--------|
 | **T1** | Phase docs: `phase-06-mcp-server.md` → `in progress`, this work breakdown | `plan/phase-06-mcp-server.md`, this file | — | done (2026-12-13) |
-| **T2** | Toolchain: deps, `tsconfig.mcp.json`, npm scripts (`mcp`, `typecheck:mcp`) | `package.json`, `tsconfig.mcp.json` | T1 | pending |
-| **T3** | Session + node storage: `VectorStudioSession`, `FileStateStore`, `FileLibraryBackend` | `src/mcp/session.ts`, `src/mcp/node-storage.ts` (+ tests) | T2 | pending |
-| **T4** | Document + editing tools (11) + parity tests | `src/mcp/tools/document.ts`, `src/mcp/tools/editing.ts`, `src/mcp/response.ts` (+ tests) | T3 | pending |
-| **T5** | Reference + animation tools (7) + parity tests | `src/mcp/tools/reference.ts`, `src/mcp/tools/animation.ts` (+ tests) | T4 | pending |
-| **T6** | Library tools (9) + parity tests | `src/mcp/tools/library.ts` (+ tests) | T4 | pending |
-| **T7** | Export tool (all 5 formats) + Node raster/PDF decoder | `src/mcp/tools/export.ts`, `src/mcp/raster.ts` (+ tests) | T4 | pending |
-| **T8** | Server assembly: `createVectorStudioMcpServer()` + stdio entry + adversarial suite | `src/mcp/server.ts` (+ tests) | T4–T7 | pending |
+| **T2** | Toolchain: deps, `tsconfig.mcp.json`, npm scripts (`mcp`, `typecheck:mcp`) | `package.json`, `tsconfig.mcp.json` | T1 | done (2026-12-13) |
+| **T3** | Session + node storage: `VectorStudioSession`, `FileStateStore`, `FileLibraryBackend`, envelope/response core | `src/mcp/session.ts`, `src/mcp/node-storage.ts`, `src/mcp/response.ts` (+ tests) | T2 | done (2026-12-13) |
+| **T4** | `document` + `element` groups (38 tools) + parity tests | `src/mcp/tools/{document,element}.ts`, `src/mcp/tools/{schemas,define}.ts`, `src/mcp/summary.ts` (+ tests) | T3 | in progress |
+| **T5** | `selection` + `reference` + `animation` groups (23 tools) + parity tests | `src/mcp/tools/{selection,reference,animation}.ts` (+ tests) | T4 | pending |
+| **T6** | `library` + `preset` groups (18 tools) + parity tests | `src/mcp/tools/{library,preset}.ts` (+ tests) | T4 | pending |
+| **T7** | `export` group (svg/raster/pdf) + Node raster/PDF decoder | `src/mcp/tools/export.ts`, `src/mcp/raster.ts` (+ tests) | T4 | pending |
+| **T8** | Server assembly: `createVectorStudioMcpServer()` + stdio entry + inventory/adversarial suites | `src/mcp/server.ts` (+ tests) | T4–T7 | pending |
 | **T9** | Verification & closure: smoke script, gates (lint/typecheck/tests), parity + error evidence, spec-05 markers, M6 row, phase Status → done | `scripts/mcp-smoke.ts`, `specs/05-mcp-server.md`, `specs/07-milestones.md`, `plan/phase-06-mcp-server.md` | T8 | pending |
 
 **Gates for every task:** `npm run lint` 0/0 · `npm run typecheck` 0 · `npm run typecheck:mcp` 0 · `npx tsc -p scripts` 0 · `npm test` green (baseline 718 tests / 26 files at phase entry). One commit per task.
