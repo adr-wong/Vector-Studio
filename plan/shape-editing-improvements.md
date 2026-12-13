@@ -1,7 +1,7 @@
 # Plan — Ajustes de formas: línea, polígono y path
 
 **Maps to:** spec 02 (SVG editor) · tickets **044** (línea), **045** (polígono), **046** (path) — `tickets/044-…`, `tickets/045-…`, `tickets/046-…`
-**Status:** `approved — B1 Opción 1, B2 (ii), B3 solo M4 — 2026-12-12 (human decision)`
+**Status:** `implemented (pending human acceptance) — T-S1…T-S5 done 2026-12-12`
 **Date:** 2026-12-12
 **Fuente:** petición del humano (2026-12-12, literal):
 > «Quiero hacer ajustes a algunas formas. Línea no me hace sentido que se ajuste como rectángulo o elipse dado que solo necesita 2 puntos. Lo otro: herramientas de dibujo para polígono y path, ya que no es intuitivo escribir los puntos manualmente. En path tocaría hacer un estudio de qué método sería el indicado para hacerlo user-friendly.»
@@ -232,3 +232,33 @@
 | `046` | mejora | media-alta | B3 — estudio §3 + fases 1-2 (T-S5/T-S6), fase 3 (T-S7) previa aprobación |
 
 Campos comunes: `fase_origen: formas-ajustes`, `fecha_creacion: 2026-12-12`, `etiquetas: ui,canvas`, `notas: Plan propuesto: plan/shape-editing-improvements.md (pendiente de aprobación humana)`.
+
+---
+
+## Verification evidence (2026-12-12)
+
+**Commits (`git log --oneline 5894772..e41663e`):**
+
+```
+e41663e feat(canvas): dibujo de path por clics M/L/Z (T-S5)
+ac57bac feat(canvas): teclado del modo dibujo con guarda de inputs (T-S4)
+2b46457 feat(canvas): modo de dibujo click-click para poligonos (T-S3)
+4c4d601 feat(canvas): handles de extremo para lineas con snap 45 (T-S2)
+dceea44 feat(canvas): setter de extremos de linea y snapAngle 45 (T-S1)
+```
+
+**Gates finales:** `tsc --noEmit` 0 errores · `npm run lint` 0 errors / 0 warnings · **843/843 tests en verde (29 archivos)** · Prettier OK.
+
+**Checks por tarea:**
+
+| # | Commit | Evidencia |
+|---|---|---|
+| **T-S1** | `dceea44` | `setLineEndpoint` + `snapAngle` 45° + semántica de resize de línea corregida (ancla fija, orientación preservada) · +17 tests |
+| **T-S2** | `4c4d601` | 2 handles de extremo en canvas + Shift snap · 7 tipos con caja de 8 intacta · smoke 18/18 (p1 fijo, snap 164.256°→180° distancia conservada, 1 undo) |
+| **T-S3** | `2b46457` | máquina de estados `draw-polygon` (click-click, segmento fantasma, cierre clic-primero/doble-click, cancel sin restos, 1 undo) · smoke 34/34 |
+| **T-S4** | `ac57bac` | teclado Enter/Esc/Supr con guarda de inputs · desactivación en cambio herramienta/selección · Supr borra borrador no la selección · smoke 45/45 |
+| **T-S5** | `e41663e` | modo `draw-path` con generador `buildPathData` (`M/L/Z`) + gate `validatePathData` antes del commit · motor compartido con polígono · textarea path-editor intacto · smoke (d exacto medido, undo único, validación rechaza basura) |
+
+**Fuera de alcance (siguen sin ejecutar):** **T-S6** (curvas estilo Figma), **T-S7** (edición de nodos — requiere aprobación de alcance previa, §8) y **T-S8** (drag-radius, sin aprobar).
+
+**Pendiente de revisión:** aceptación humana de los 3 flujos (línea/patrón/path).
