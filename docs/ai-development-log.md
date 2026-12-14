@@ -321,6 +321,9 @@ en `specs/07-milestones.md:92`. Nunca bloquea las fases 7 ni 9.
 - **Resultado:** aceptación y sign-off humano 2026-12-13 →
   `plan/phase-09-hardening-release.md` → `done (2026-12-13)`; M9 → **done** en
   `specs/07-milestones.md` (el hallazgo queda como ticket 049).
+- **Post-cierre 2026-12-13:** T027 (`1eb1b4e`, escala 1x–4x) y T029 (`031ccc1`,
+  ámbito de Distribuir) cerrados; T050 creado (issue #51, post-entrega) → 50
+  tickets (48 cerrados / 2 abiertos) y **1061 tests**.
 
 ---
 
@@ -333,15 +336,15 @@ Cada etapa del ciclo del curso tiene evidencia real en el repo:
 | Idea            | `specs/01-vision-and-scope.md` (visión, personas, alcance)              |
 | Descubrimiento  | `knowledge/` (solo lectura), `dump.sh` (`AGENTS.md` §2)                 |
 | Requerimientos  | `specs/01`…`specs/10` + `specs/README.md` (10 documentos)               |
-| Backlog         | `tickets/*.md` (49) + `scripts/tickets.py` + `tickets/README.md`        |
+| Backlog         | `tickets/*.md` (50) + `scripts/tickets.py` + `tickets/README.md`        |
 | UX/UI           | `plan/ui-redesign.md`, `ui-visual-layer.md`, `ui-visual-tasks-spec.md`  |
 | Arquitectura    | `plan/stack-addendum.md`, `document-model.md`, `folder-layout.md`       |
-| Desarrollo      | 38 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
+| Desarrollo      | 40 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
 | Code review     | `plan/phase-02-reference-images.md:49`, `phase-04-library-shapes.md:53` |
 | Testing         | `npm test`, `plan/phase-05-verification.md`, `scripts/mcp-smoke.ts`     |
 | Deployment      | `npm run build` → `dist/`; MCP vía `npm run mcp`; repo sin remote       |
 | Feedback        | Checklists de `pendiente-pruebas/` y `plan/pendiente-humano.md`         |
-| Mejoras         | Tickets abiertos 027/029/047; `plan/animation-improvements.md`          |
+| Mejoras         | Tickets abiertos 047/050; `plan/animation-improvements.md`              |
 
 Notas: en Code review vive además `evidencias/phase-07/review.md`; en Testing
 también `scripts/phase5-export-validation.ts`, `scripts/phase07-demo.ts`,
@@ -359,15 +362,15 @@ Todas ejecutadas el 2026-12-13 sobre el repo:
 
 | Métrica         | Comando y resultado                                                        |
 | --------------- | -------------------------------------------------------------------------- |
-| Commits totales | `git rev-list --count HEAD` → **104**                                      |
+| Commits totales | `git rev-list --count HEAD` → **108**                                      |
 | Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-13                           |
-| Prefijos        | feat 38 · docs 37 · refactor 6 · fix 7 · resto 16                          |
-| Tests           | `npm test` → **1050 / 43** todos verdes                                    |
+| Prefijos        | feat 40 · docs 37 · refactor 5 · fix 7 · resto 19                          |
+| Tests           | `npm test` → **1061 / 43** todos verdes                                    |
 | Typecheck       | `npm run typecheck` → 0 errores                                            |
 | Lint            | `npm run lint` → 0 errores / 0 avisos                                      |
 | Typecheck MCP   | `npx tsc -p tsconfig.mcp.json` → 0                                         |
 | Specs           | `ls specs/` → **10** (01–10) + README; markers 46/60                       |
-| Tickets         | `python3 scripts/tickets.py list` → **49 total: 46 cerrados / 3 abiertos** |
+| Tickets         | `python3 scripts/tickets.py list` → **50 total: 48 cerrados / 2 abiertos** |
 | Fases cerradas  | `grep 'Status' plan/phase-*.md` → **10 done** (1–7 + 4.5 + 4.6 + 9)        |
 | Hitos           | `specs/07-milestones.md` → **M0–M7 y M9 done**; M8 not started             |
 | Tools MCP       | `grep -c '^\| \`vs_' docs/mcp-api.md` → **82 / 8 grupos**                  |
@@ -375,12 +378,12 @@ Todas ejecutadas el 2026-12-13 sobre el repo:
 | Paridad demo    | `npm run phase07:compare` → GLOBAL idéntico (18 checks)                    |
 | Sesiones IA     | OpenCode `session_v2` → **220** (40 + 180 sub)                             |
 
-Notas: los prefijos suman 88 `feat`/`docs`/`refactor`/`fix` + 11 de
-`test`/`chore`/`style`/`build` y 5 commits sin prefijo convencional; los markers
+Notas: los prefijos suman 89 `feat`/`docs`/`refactor`/`fix` + 11 de
+`test`/`chore`/`style`/`build` y 8 commits sin prefijo convencional; los markers
 46/60 son el conteo al cierre de la Fase 9; en las 220 sesiones, `general` aparece
 149 veces y `orchestrator`/`quick-edit` 18 cada uno. El enunciado original del
 entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
-**46 / 3 de 49** (los tickets son locales y gitignored; cambian con el flujo).
+**48 / 2 de 50** (los tickets son locales y gitignored; cambian con el flujo).
 
 ---
 
