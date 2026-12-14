@@ -7,10 +7,11 @@ línea, path, polígono, texto, imagen, grupos), deshacer/rehacer por gesto,
 animar elementos con SMIL, usar imágenes de referencia, guardar documentos y
 formas en una librería local (IndexedDB) y exportar a archivo `.svg`.
 
-**Estado:** Fases 0–6 completadas (M1–M6: editor core, imágenes de referencia,
-animaciones, librería y formas, formatos de exportación y servidor MCP). El
-roadmap vive en [`plan/`](plan/) y las especificaciones numeradas en
-[`specs/`](specs/).
+**Estado:** Fases 0–7, 4.5, 4.6 y 9 completadas (hitos M0–M7 y M9: editor core,
+imágenes de referencia, animaciones, librería y formas, formatos de exportación,
+servidor MCP con 82 tools, demo end-to-end de agente y hardening/release). La
+Fase 8 (módulo WASM) es opcional y no se ejecutó. El roadmap vive en
+[`plan/`](plan/) y las especificaciones numeradas en [`specs/`](specs/).
 
 ## Requisitos
 
