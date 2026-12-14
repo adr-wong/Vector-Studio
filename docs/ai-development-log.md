@@ -322,8 +322,10 @@ en `specs/07-milestones.md:92`. Nunca bloquea las fases 7 ni 9.
   `plan/phase-09-hardening-release.md` → `done (2026-12-13)`; M9 → **done** en
   `specs/07-milestones.md` (el hallazgo queda como ticket 049).
 - **Post-cierre 2026-12-13:** T027 (`1eb1b4e`, escala 1x–4x) y T029 (`031ccc1`,
-  ámbito de Distribuir) cerrados; T050 creado (issue #51, post-entrega) → 50
-  tickets (48 cerrados / 2 abiertos) y **1061 tests**.
+  ámbito de Distribuir) cerrados; T050 creado (issue #51, post-entrega) → 51
+  tickets (49 cerrados / 2 abiertos) y **1064 tests**.
+- **T051 (issue #52) cerrado:** iconos del popover Align intercambiados (3 pares)
+  y huella óptica estándar 20×20 en los 9 iconos → commit `dd2f5e2`.
 
 ---
 
@@ -336,7 +338,7 @@ Cada etapa del ciclo del curso tiene evidencia real en el repo:
 | Idea            | `specs/01-vision-and-scope.md` (visión, personas, alcance)              |
 | Descubrimiento  | `knowledge/` (solo lectura), `dump.sh` (`AGENTS.md` §2)                 |
 | Requerimientos  | `specs/01`…`specs/10` + `specs/README.md` (10 documentos)               |
-| Backlog         | `tickets/*.md` (50) + `scripts/tickets.py` + `tickets/README.md`        |
+| Backlog         | `tickets/*.md` (51) + `scripts/tickets.py` + `tickets/README.md`        |
 | UX/UI           | `plan/ui-redesign.md`, `ui-visual-layer.md`, `ui-visual-tasks-spec.md`  |
 | Arquitectura    | `plan/stack-addendum.md`, `document-model.md`, `folder-layout.md`       |
 | Desarrollo      | 40 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
@@ -362,15 +364,15 @@ Todas ejecutadas el 2026-12-13 sobre el repo:
 
 | Métrica         | Comando y resultado                                                        |
 | --------------- | -------------------------------------------------------------------------- |
-| Commits totales | `git rev-list --count HEAD` → **108**                                      |
+| Commits totales | `git rev-list --count HEAD` → **110**                                      |
 | Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-13                           |
-| Prefijos        | feat 40 · docs 37 · refactor 5 · fix 7 · resto 19                          |
-| Tests           | `npm test` → **1061 / 43** todos verdes                                    |
+| Prefijos        | feat 40 · docs 38 · refactor 5 · fix 8 · resto 19                          |
+| Tests           | `npm test` → **1064 / 43** todos verdes                                    |
 | Typecheck       | `npm run typecheck` → 0 errores                                            |
 | Lint            | `npm run lint` → 0 errores / 0 avisos                                      |
 | Typecheck MCP   | `npx tsc -p tsconfig.mcp.json` → 0                                         |
 | Specs           | `ls specs/` → **10** (01–10) + README; markers 46/60                       |
-| Tickets         | `python3 scripts/tickets.py list` → **50 total: 48 cerrados / 2 abiertos** |
+| Tickets         | `python3 scripts/tickets.py list` → **51 total: 49 cerrados / 2 abiertos** |
 | Fases cerradas  | `grep 'Status' plan/phase-*.md` → **10 done** (1–7 + 4.5 + 4.6 + 9)        |
 | Hitos           | `specs/07-milestones.md` → **M0–M7 y M9 done**; M8 not started             |
 | Tools MCP       | `grep -c '^\| \`vs_' docs/mcp-api.md` → **82 / 8 grupos**                  |
@@ -383,7 +385,7 @@ Notas: los prefijos suman 89 `feat`/`docs`/`refactor`/`fix` + 11 de
 46/60 son el conteo al cierre de la Fase 9; en las 220 sesiones, `general` aparece
 149 veces y `orchestrator`/`quick-edit` 18 cada uno. El enunciado original del
 entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
-**48 / 2 de 50** (los tickets son locales y gitignored; cambian con el flujo).
+**49 / 2 de 51** (los tickets son locales y gitignored; cambian con el flujo).
 
 ---
 
