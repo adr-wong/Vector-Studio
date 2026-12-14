@@ -13,12 +13,12 @@ import type { Selection } from '../scene-graph/selection.js';
 import type { Element, ReferenceImage } from '../../shared/model.js';
 import { snapAngle } from '../../shared/geometry/snap-angle.js';
 import { serializePoints, type Point } from '../../shared/geometry/points.js';
-import { buildPathData } from '../../shared/geometry/path-generate.js';
 import { validatePathData } from '../../shared/geometry/path-data.js';
 import {
   parsePathModel,
   serializePathModel,
   type PathModel,
+  type PathNode,
   type PathNodeType,
 } from '../../shared/geometry/path-model.js';
 import { deleteNode } from '../../shared/geometry/path-ops.js';
@@ -39,6 +39,8 @@ const CLASSES = {
   marquee: 'vs-canvas-marquee',
   draw: 'vs-canvas-draw',
   drawGhost: 'vs-canvas-draw-ghost',
+  drawTangentLine: 'vs-canvas-draw-tangent-line',
+  drawTangentHandle: 'vs-canvas-draw-tangent-handle',
   pathHandle: 'vs-canvas-path-handle',
   pathTangentLine: 'vs-canvas-path-tangent-line',
 };
@@ -74,15 +76,23 @@ function samePathHover(a: PathHover, b: PathHover): boolean {
   return false;
 }
 
-/** A path node/tangent drag gesture (ticket 050 B2), captured at pointerdown
- * and owned by `CanvasRenderer.dragPath`. `start` is the press position in
+/** A path gesture (ticket 050 B2 + C1/T-S6), captured at pointerdown and
+ * owned by `CanvasRenderer.dragPath`. `start` is the press position in
  * document coords (feeds the click/drag threshold); `anchor` (node) is the
  * anchor at press time and doubles as the Shift snap origin; `nodeType`
  * (tangent) freezes the continuity class at press time so a mid-drag
- * reclassification can never switch the opposite-handle rule halfway; `moved`
- * flips to true once the threshold is exceeded — until then the gesture is
- * still a click. Mutually exclusive with dragHandleIndex / dragLineEndpoint /
- * dragRefId: a gesture sets at most one of them. */
+ * reclassification can never switch the opposite-handle rule halfway;
+ * `moved` flips to true once the threshold is exceeded — until then the
+ * gesture is still a click. Mutually exclusive with dragHandleIndex /
+ * dragLineEndpoint / dragRefId: a gesture sets at most one of them.
+ *
+ * `segment` (C1 / T-S6) drags a STRAIGHT stored segment into a curve:
+ * `originalD` is the press-time `d` (the Escape restore source and the base
+ * the preview is rebuilt from on every move) and `preview` holds the
+ * converted `PathModel` once the threshold is exceeded, `null` before — the
+ * document is only written by `endGesture` (pointerup) inside the transaction
+ * opened at pointerdown, so the drag costs ONE undo entry and Escape drops
+ * it with ZERO. */
 type PathDragGesture =
   | {
       kind: 'node';
@@ -100,7 +110,30 @@ type PathDragGesture =
       start: Point;
       nodeType: PathNodeType;
       moved: boolean;
+    }
+  | {
+      kind: 'segment';
+      elementId: string;
+      segmentIndex: number;
+      start: Point;
+      originalD: string;
+      preview: PathModel | null;
+      moved: boolean;
     };
+
+/** Press-drag gesture over the vertex just placed in a `draw-path` session
+ * (C1 / T-S6): `start` is the press point (the vertex sits exactly there)
+ * and feeds the click/drag threshold; `nodeIndex` is the vertex it may turn
+ * into a curved node; `moved` flips once the threshold is exceeded (the B2
+ * rule). Purely a draft-state gesture: it never touches the document or the
+ * history — the curve lives in `drawDraft` until the session is closed.
+ * Cleared by `endGesture` (pointerup / stale-press cleanup) and by
+ * `resetDrawState` (close/cancel). */
+type DrawCurveGesture = {
+  start: Point;
+  nodeIndex: number;
+  moved: boolean;
+};
 
 /** Whether either segment touching node `index` is an arc (ticket 050 B2).
  * Arcs keep their raw parameters for round-trip fidelity, so their nodes are
@@ -135,6 +168,25 @@ function syncCubicControls(model: PathModel, index: number): void {
  * the Path button. Both sessions share the same engine; only the geometry
  * committed on close differs (polygon `points` vs path `d` M/L/Z). */
 export type CanvasDrawMode = 'select' | 'draw-polygon' | 'draw-path';
+
+/** A fresh draft vertex: handles sitting on the anchor, class `corner` —
+ * the path-model rules `parsePathModel` would infer for a straight side. */
+function createDraftNode(x: number, y: number): PathNode {
+  return { anchor: { x, y }, inHandle: { x, y }, outHandle: { x, y }, type: 'corner' };
+}
+
+/** An empty draft: no nodes, no segments, open (the `Z` only exists once
+ * `closeDraw` serializes the session as closed). */
+function createDrawDraft(): PathModel {
+  return { nodes: [], segments: [], closed: false };
+}
+
+/** Whether a handle sits on its anchor (the path-model `HANDLE_EPS`,
+ * replicated here so canvas.ts does not depend on a model-internal
+ * constant — same rule as `PATH_HANDLE_EPS` below). */
+function isDegenerateHandle(handle: Point, anchor: Point): boolean {
+  return Math.hypot(handle.x - anchor.x, handle.y - anchor.y) <= PATH_HANDLE_EPS;
+}
 
 /** Screen-pixel tolerance for hitting a draft vertex (the first vertex, to
  * close). Converted to document units by dividing by the current zoom, so the
@@ -233,8 +285,17 @@ export class CanvasRenderer {
    * left click is routed to the draft: no selection, no marquee, no element
    * gestures — the document is only touched when the drawing is closed. */
   private drawMode: CanvasDrawMode = 'select';
-  /** Vertices recorded so far in the current drawing session (document coords). */
-  private drawPoints: Point[] = [];
+  /** Draft of the current drawing session (C1 / T-S6): a `PathModel` whose
+   * nodes are the recorded vertices and whose segments carry the curve data
+   * a press-drag recorded (`draw-path` only — a polygon draft is all lines).
+   * A plain click appends a `corner` node with a straight incoming side, so
+   * a flat session serializes to the exact same `M/L/Z` as before. */
+  private drawDraft: PathModel = createDrawDraft();
+  /** Press-drag over the vertex just placed in a `draw-path` session (C1 /
+   * T-S6), or null when idle: started by the draw branch of onPointerDown,
+   * driven by `updateDrawCurve` on pointermove, dropped by `endGesture` and
+   * by `resetDrawState`. Draft-state only — no document, no history. */
+  private drawCurveGesture: DrawCurveGesture | null = null;
   /** Last pointer position while drawing: the far end of the ghost segment.
    * null when the pointer is outside the canvas (no stale overlay). */
   private drawCursor: Point | null = null;
@@ -456,7 +517,8 @@ export class CanvasRenderer {
    * a new session always starts empty. No document change, no history entry. */
   private startDraw(mode: 'draw-polygon' | 'draw-path'): void {
     this.drawMode = mode;
-    this.drawPoints = [];
+    this.drawDraft = createDrawDraft();
+    this.drawCurveGesture = null;
     this.drawCursor = null;
     this.render();
   }
@@ -467,8 +529,11 @@ export class CanvasRenderer {
    *
    * With ≥3 vertices the drawing is created inside ONE transaction —
    * `addElement` + `setElementGeometry` coalesced → exactly one undo entry —
-   * and becomes the selection. Polygon mode commits `points`; path mode
-   * generates the `d` from the nodes and runs `validatePathData` BEFORE
+   * and becomes the selection. Polygon mode commits the vertex list as
+   * `points`; path mode serializes the draft `PathModel` closed (`M/L/Z`
+   * when every side is straight — byte-identical to the old point-list
+   * generator, same number formatter — and `M/C/L/Z` once a press-drag
+   * recorded a curve, C1/T-S6) and runs `validatePathData` BEFORE
    * committing (an invalid value discards the session like a cancel — the
    * document is never touched with a broken `d`). With fewer vertices the
    * session is discarded exactly like `cancelDraw`: no element, no history
@@ -476,15 +541,20 @@ export class CanvasRenderer {
    */
   closeDraw(): void {
     const mode = this.drawMode;
-    const vertices = this.drawPoints;
+    const draft = this.drawDraft;
     this.resetDrawState();
 
-    if (vertices.length >= 3) {
+    if (draft.nodes.length >= 3) {
       if (mode === 'draw-path') {
-        // T-S5: generate the straight-segment `d` and validate it before
-        // opening the transaction — a value that fails validatePathData
-        // never reaches the document.
-        const d = buildPathData(vertices);
+        // T-S5/T-S6: generate the `d` from the draft nodes + segments and
+        // validate it before opening the transaction — a value that fails
+        // validatePathData never reaches the document. The captured `draft`
+        // stays valid after the reset (it was replaced, not mutated).
+        const d = serializePathModel({
+          nodes: draft.nodes,
+          segments: draft.segments,
+          closed: true,
+        });
         if (validatePathData(d).ok) {
           this.graph.beginTransaction();
           const element = this.graph.addElement('path');
@@ -496,7 +566,7 @@ export class CanvasRenderer {
           this.selection.select(element.id);
         }
       } else {
-        const points = serializePoints(vertices);
+        const points = serializePoints(draft.nodes.map((node) => node.anchor));
         this.graph.beginTransaction();
         const element = this.graph.addElement('polygon');
         // Always succeeds here: a polygon with ≥3 finite vertices serializes to
@@ -519,10 +589,13 @@ export class CanvasRenderer {
     this.render();
   }
 
-  /** Drop all draft state and return to select mode (shared by close/cancel). */
+  /** Drop all draft state and return to select mode (shared by close/cancel):
+   * the draft `PathModel`, the press-drag curve gesture and the ghost cursor
+   * all go away together, so a cancelled session leaves zero leftovers. */
   private resetDrawState(): void {
     this.drawMode = 'select';
-    this.drawPoints = [];
+    this.drawDraft = createDrawDraft();
+    this.drawCurveGesture = null;
     this.drawCursor = null;
   }
 
@@ -536,10 +609,12 @@ export class CanvasRenderer {
    *    BEFORE the global shortcuts: `Escape` = cancel, `Enter` = close,
    *    `Supr`/`Backspace` = drop the LAST draft vertex — never the selected
    *    element (app.ts skips its delete branch in draw mode).
-   * 3. **With an active path node** (B3, capture phase — see below) `Supr`/
+   * 3. **During a segment drag** (C1 / T-S6) `Escape` cancels the gesture —
+   *    the press-time `d` stands and zero history entries are pushed.
+   * 4. **With an active path node** (B3, capture phase — see below) `Supr`/
    *    `Backspace` deletes that NODE and `Escape` drops it; the key never
    *    reaches app.ts, so the element is never deleted by accident.
-   * 4. **Outside a session with no active node** neither listener does
+   * 5. **Outside a session with no active node** neither listener does
    *    anything: undo/redo/delete keep living in app.ts exactly as before.
    */
   private bindKeyboardEvents(): void {
@@ -584,10 +659,14 @@ export class CanvasRenderer {
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       // Supr = borrar el ÚLTIMO borrador (nunca la selección); consume la
-      // tecla aunque el draft esté vacío.
+      // tecla aunque el draft esté vacío. The vertex takes its incoming
+      // segment with it (C1/T-S6), so the draft keeps `segments = nodes − 1`.
       e.preventDefault();
-      if (this.drawPoints.length > 0) {
-        this.drawPoints.pop();
+      const draft = this.drawDraft;
+      if (draft.nodes.length > 0) {
+        const hadIncoming = draft.nodes.length >= 2;
+        draft.nodes.pop();
+        if (hadIncoming) draft.segments.pop();
         this.render();
       }
       return;
@@ -635,7 +714,18 @@ export class CanvasRenderer {
     // 2. A draw session owns these keys (the bubble listener above handles
     //    them); path handles are never painted outside select mode anyway.
     if (this.drawMode !== 'select') return;
-    // 3. No active node → app.ts keeps the key byte-identically.
+    // 3. Segment drag (C1 / T-S6): THIS gesture listens for Escape —
+    //    cancelling must not require releasing the pointer first (the B2
+    //    node/tangent rule below deliberately leaves the key alone, but the
+    //    segment drag has nothing to lose by honouring it). The preview
+    //    never reached the document, so the press-time `d` stands and the
+    //    transaction closes with zero entries (see cancelSegmentGesture).
+    if (this.dragPath !== null && this.dragPath.kind === 'segment' && e.key === 'Escape') {
+      e.preventDefault();
+      this.cancelSegmentGesture();
+      return;
+    }
+    // 4. No active node → app.ts keeps the key byte-identically.
     const active = this.pathActiveNode;
     if (active === null) return;
     // Belt and braces: the active node only ever describes the CURRENT
@@ -782,7 +872,7 @@ export class CanvasRenderer {
     // Render elements and reference images interleaved in z-order (back to front).
     for (const item of this.buildPaintList()) {
       if (item.kind === 'element') {
-        const svgEl = this.elementToSvg(item.element);
+        const svgEl = this.elementToSvg(this.paintedElement(item.element));
         if (svgEl) {
           if (selectedIds.has(item.element.id)) {
             svgEl.classList.add(CLASSES.element);
@@ -818,19 +908,22 @@ export class CanvasRenderer {
       for (const id of this.selection.idsSnapshot) {
         const element = this.graph.getElement(id);
         if (!element) continue;
+        // C1/T-S6: a live segment-drag preview paints through the same
+        // substitution, so the box and the path handles follow the curve.
+        const painted = this.paintedElement(element);
         const isPrimary = id === primary;
         // B1 (Opción 1): a primary line gets its two endpoint handles instead
         // of the 8-box; every other type keeps the unchanged options below.
         const line =
-          isPrimary && element.type === 'line'
+          isPrimary && painted.type === 'line'
             ? {
-                x1: element.properties.x1 ?? 0,
-                y1: element.properties.y1 ?? 0,
-                x2: element.properties.x2 ?? 0,
-                y2: element.properties.y2 ?? 0,
+                x1: painted.properties.x1 ?? 0,
+                y1: painted.properties.y1 ?? 0,
+                x2: painted.properties.x2 ?? 0,
+                y2: painted.properties.y2 ?? 0,
               }
             : undefined;
-        this.drawSelectionBox(getElementBounds(element), {
+        this.drawSelectionBox(getElementBounds(painted), {
           color: isPrimary ? PRIMARY_SELECTION_COLOR : SECONDARY_SELECTION_COLOR,
           handles: isPrimary,
           line,
@@ -839,8 +932,8 @@ export class CanvasRenderer {
         // TOP of the unchanged 8-box (ticket 019 keeps painting it exactly as
         // before — this only ADDS). While a draw session is active the draft
         // owns the canvas, so no path handles are painted outside select mode.
-        if (isPrimary && element.type === 'path' && this.drawMode === 'select') {
-          this.drawPathHandles(element, PRIMARY_SELECTION_COLOR);
+        if (isPrimary && painted.type === 'path' && this.drawMode === 'select') {
+          this.drawPathHandles(painted, PRIMARY_SELECTION_COLOR);
         }
       }
     }
@@ -864,22 +957,68 @@ export class CanvasRenderer {
       this.viewport.appendChild(rect);
     }
 
-    // B2 (T-S3) + B3 (T-S5): drawing draft (polygon or path) — same rules as the marquee above
-    // (viewport coords, painted last, pointer-events none): the polyline is
-    // the vertices recorded so far and the ghost segment stretches from the
-    // last vertex to the pointer.
-    if (this.drawMode !== 'select' && this.drawPoints.length > 0) {
-      const draft = document.createElementNS(SVG_NS, 'polyline');
-      draft.setAttribute('points', this.drawPoints.map((p) => `${p.x},${p.y}`).join(' '));
-      draft.setAttribute('fill', 'none');
-      draft.setAttribute('stroke', PRIMARY_SELECTION_COLOR);
-      draft.setAttribute('stroke-width', '1');
-      draft.setAttribute('stroke-dasharray', '4,3');
-      draft.setAttribute('pointer-events', 'none');
-      draft.classList.add(CLASSES.draw);
-      this.viewport.appendChild(draft);
+    // B2 (T-S3) + B3 (T-S5) + C1 (T-S6): drawing draft (polygon or path) —
+    // same rules as the marquee above (viewport coords, painted last,
+    // pointer-events none): the recorded vertices, the ghost segment
+    // stretching from the last vertex to the pointer, and — once a press-drag
+    // recorded a curve — the draft painted as a real `path` plus the
+    // stretchable tangent of every curved node.
+    if (this.drawMode !== 'select' && this.drawDraft.nodes.length > 0) {
+      // T-S6: a straight-only draft keeps the historical polyline (byte-
+      // identical overlay); with a curve in play the same class carries a
+      // `path` so the curve and its controls are actually visible.
+      const curved = this.drawDraft.segments.some((segment) => segment.kind === 'cubic');
+      const draftEl: SVGElement = document.createElementNS(SVG_NS, curved ? 'path' : 'polyline');
+      if (curved) {
+        draftEl.setAttribute('d', serializePathModel(this.drawDraft));
+      } else {
+        draftEl.setAttribute(
+          'points',
+          this.drawDraft.nodes.map((node) => `${node.anchor.x},${node.anchor.y}`).join(' '),
+        );
+      }
+      draftEl.setAttribute('fill', 'none');
+      draftEl.setAttribute('stroke', PRIMARY_SELECTION_COLOR);
+      draftEl.setAttribute('stroke-width', '1');
+      draftEl.setAttribute('stroke-dasharray', '4,3');
+      draftEl.setAttribute('pointer-events', 'none');
+      draftEl.classList.add(CLASSES.draw);
+      this.viewport.appendChild(draftEl);
 
-      const last = this.drawPoints[this.drawPoints.length - 1];
+      // T-S6: the tirador of every curved draft node — connector line +
+      // small square per ACTIVE handle. Handles sitting on their anchor are
+      // never painted, so an all-straight draft renders exactly as before.
+      // During the press-drag the out handle coincides with the ghost below
+      // (the drag vector IS the cursor offset), the in one mirrors it.
+      for (const node of this.drawDraft.nodes) {
+        for (const handle of [node.inHandle, node.outHandle]) {
+          if (isDegenerateHandle(handle, node.anchor)) continue;
+          const line = document.createElementNS(SVG_NS, 'line');
+          line.setAttribute('x1', String(node.anchor.x));
+          line.setAttribute('y1', String(node.anchor.y));
+          line.setAttribute('x2', String(handle.x));
+          line.setAttribute('y2', String(handle.y));
+          line.setAttribute('stroke', PRIMARY_SELECTION_COLOR);
+          line.setAttribute('stroke-width', '1');
+          line.setAttribute('pointer-events', 'none');
+          line.classList.add(CLASSES.drawTangentLine);
+          this.viewport.appendChild(line);
+
+          const grip = document.createElementNS(SVG_NS, 'rect');
+          grip.setAttribute('x', String(handle.x - 3));
+          grip.setAttribute('y', String(handle.y - 3));
+          grip.setAttribute('width', '6');
+          grip.setAttribute('height', '6');
+          grip.setAttribute('fill', PRIMARY_SELECTION_COLOR);
+          grip.setAttribute('stroke', '#ffffff');
+          grip.setAttribute('stroke-width', '1');
+          grip.setAttribute('pointer-events', 'none');
+          grip.classList.add(CLASSES.drawTangentHandle);
+          this.viewport.appendChild(grip);
+        }
+      }
+
+      const last = this.drawDraft.nodes[this.drawDraft.nodes.length - 1].anchor;
       const cursor = this.drawCursor;
       if (cursor && (cursor.x !== last.x || cursor.y !== last.y)) {
         const ghost = document.createElementNS(SVG_NS, 'line');
@@ -1224,6 +1363,25 @@ export class CanvasRenderer {
     this.viewport.appendChild(handle);
   }
 
+  /**
+   * The element as the canvas PAINTS it (C1 / T-S6): while a segment drag
+   * previews a curve, the in-memory model replaces the document `d` for the
+   * path SHAPE, its selection box and its node/tangent overlay — full live
+   * feedback while the document (and the history) only change at pointerup,
+   * so a cancelled gesture never leaves a trace. Everywhere else — including
+   * every other element type and every gesture — it returns the element
+   * untouched, keeping all existing rendering byte-identical.
+   */
+  private paintedElement(element: Element): Element {
+    const gesture = this.dragPath;
+    if (gesture === null || gesture.kind !== 'segment') return element;
+    if (gesture.elementId !== element.id || gesture.preview === null) return element;
+    return {
+      ...element,
+      properties: { ...element.properties, d: serializePathModel(gesture.preview) },
+    };
+  }
+
   /* ------------------------------------------------------------------ */
   /* Pointer interaction                                                */
   /* ------------------------------------------------------------------ */
@@ -1358,8 +1516,18 @@ export class CanvasRenderer {
     // B2 (T-S3) + B3 (T-S5): in draw mode a left click only records a vertex (or closes
     // the drawing when it lands on the first one): no selection change, no
     // marquee, no move/resize — the click never touches the document.
+    // C1 (T-S6): a press that RECORDED a vertex may still become a curve
+    // drag (path mode only — a polygon has no tangents), so the draft keeps
+    // owning the press until its pointerup (see updateDrawCurve).
     if (this.drawMode !== 'select') {
-      this.onDrawClick(x, y);
+      const appended = this.onDrawClick(x, y);
+      if (appended && this.drawMode === 'draw-path') {
+        this.drawCurveGesture = {
+          start: { x, y },
+          nodeIndex: this.drawDraft.nodes.length - 1,
+          moved: false,
+        };
+      }
       return;
     }
 
@@ -1414,22 +1582,41 @@ export class CanvasRenderer {
       }
     }
 
-    // Path node/tangent overlay (ticket 050 B2): with a path as the PRIMARY
-    // selection, a press that lands on one of its overlay handles starts a
-    // node/tangent gesture. ROUTING ORDER (documented, ticket 050):
+    // Path node/tangent overlay (ticket 050 B2) + segment drag (C1 / T-S6):
+    // with a path as the PRIMARY selection, a press that lands on one of its
+    // overlay handles starts a node/tangent gesture, and a press that lands
+    // on a STRAIGHT stored segment starts the segment→curve drag.
+    // ROUTING ORDER (documented, ticket 050 + 050 C1):
     //   1. the 8-box above — a press whose target literally carries
     //      `data-handle-index` (ticket 019) starts the resize and never
     //      reaches this branch;
     //   2. THIS overlay branch — `hitTestPath` over the primary path in
     //      document coords, so it beats the body move (4) and the marquee
     //      (the empty-space branch of 4) exactly as the ticket demands;
+    //   2b. the segment branch — same hit, but only a stored `L` converts
+    //      (the implied Z edge / an arc / an existing cubic are rejected and
+    //      keep today's body-move behavior), and only when the path really
+    //      is the frontmost element at the point;
     //   3. the line endpoint handle (B1) — mutually exclusive by element
     //      type, it is a no-op for a path;
     //   4. the unchanged body hit test below.
-    // Segments only HOVER (B1): a press on the path body falls through to the
-    // plain body-move gesture, unchanged.
+    // Arc bodies and the implied closing edge are not convertible and only
+    // HOVER (B1): those presses fall through to the plain body-move gesture,
+    // unchanged.
     const primaryPathId = this.selection.primary;
     if (primaryPathId != null && this.tryStartPathGesture(primaryPathId, x, y)) return;
+    // Only a PLAIN press may become a segment drag: a modified click keeps
+    // today's selection semantics (shift extends / ctrl toggles — those
+    // never started a body MOVE either, see the modifier branch below).
+    if (
+      primaryPathId != null &&
+      !e.shiftKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      this.tryStartSegmentGesture(primaryPathId, x, y)
+    ) {
+      return;
+    }
 
     // Line endpoint handle (B1): start an endpoint gesture — only the
     // dragged endpoint will move (setLineEndpoint in onPointerMove), the
@@ -1546,27 +1733,45 @@ export class CanvasRenderer {
   }
 
   /**
+   * Shared prologue of the path gestures (B2 + C1/T-S6): the gates and the
+   * hit test every press on the PRIMARY path runs — element type + lock, `d`
+   * parse, `hitTestPath` — or `null` when the press cannot concern the path
+   * at all. Pure: the result feeds the gesture routing, never the document.
+   */
+  private hitTestPrimaryPath(
+    primaryId: string,
+    x: number,
+    y: number,
+  ): { element: Element; model: PathModel; hit: PathHit } | null {
+    const element = this.graph.getElement(primaryId);
+    if (!element || element.type !== 'path' || element.locked) return null;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return null;
+    const hit = hitTestPath(model, { x, y }, this.zoom);
+    if (hit === null) return null;
+    return { element, model, hit };
+  }
+
+  /**
    * Start a path node/tangent gesture (ticket 050 B2) when the document point
    * `(x, y)` lands on an overlay handle of the PRIMARY path — `hitTestPath`
    * reports a `node` or a `tangent` with the same tolerance and precedence the
    * hover uses, so what B1 highlights is exactly what B2 grabs. Returns true
    * when the gesture owns the press; false (non-path primary, locked element,
    * unparseable `d`, miss, or a SEGMENT press) leaves the caller's routing
-   * untouched — segments only hover and keep today's body-move gesture.
+   * untouched — segments fall through to `tryStartSegmentGesture` (C1) and,
+   * when that rejects them too, to today's body-move gesture.
    *
    * Like every other gesture the transaction is opened here and committed by
    * `endGesture`, so a press that never moves writes nothing and costs zero
    * undo entries (the transaction only pushes when something changed).
    */
   private tryStartPathGesture(primaryId: string, x: number, y: number): boolean {
-    const element = this.graph.getElement(primaryId);
-    if (!element || element.type !== 'path' || element.locked) return false;
-    const model = parsePathModel(String(element.properties.d ?? ''));
-    if (!model) return false;
-    const hit = hitTestPath(model, { x, y }, this.zoom);
-    if (hit === null || hit.kind === 'segment') return false;
-    const node = model.nodes[hit.nodeIndex];
+    const found = this.hitTestPrimaryPath(primaryId, x, y);
+    if (found === null || found.hit.kind === 'segment') return false;
+    const node = found.model.nodes[found.hit.nodeIndex];
     if (!node) return false;
+    const hit = found.hit;
 
     if (!this.inGesture) {
       this.graph.beginTransaction();
@@ -1597,15 +1802,74 @@ export class CanvasRenderer {
     return true;
   }
 
+  /**
+   * Start the segment→curve drag (ticket 050 C1 / T-S6) when the document
+   * point `(x, y)` lands on a STRAIGHT stored segment of the PRIMARY path.
+   * Returns true when the gesture owns the press; every rejection below
+   * leaves the caller's routing untouched, so the press keeps today's
+   * behavior (body move / marquee):
+   *
+   * - the implied `Z` closing edge — it stores no segment (the model keeps
+   *   it straight), so `segmentIndex` points past the segment list;
+   * - an ARC segment — read-only raw parameters, nothing to bend (B1 never
+   *   reports one either: arc bodies are not sampled);
+   * - an already-CUBIC segment — it is already a curve; B2 edits those
+   *   through its nodes/tiradores, this gesture must not re-derive them;
+   * - another element painting IN FRONT of the path — the body is not an
+   *   overlay (unlike the node/tangent handles, which paint on top of
+   *   everything), so the front-to-back hit test of step 4 still decides.
+   *
+   * The transaction opens here (B2 pattern) and `endGesture` writes the
+   * preview at pointerup: a press that never moves costs ZERO undo entries
+   * and a moved one costs exactly ONE.
+   */
+  private tryStartSegmentGesture(primaryId: string, x: number, y: number): boolean {
+    const found = this.hitTestPrimaryPath(primaryId, x, y);
+    if (found === null || found.hit.kind !== 'segment') return false;
+    const segment = found.model.segments[found.hit.segmentIndex];
+    if (!segment || segment.kind !== 'line') return false;
+    const front = this.findHitTarget(x, y);
+    if (front === null || front.kind !== 'element' || front.element.id !== primaryId) return false;
+
+    if (!this.inGesture) {
+      this.graph.beginTransaction();
+    }
+    this.inGesture = true;
+    this.isDragging = true;
+    this.pathHover = null; // no stale highlight while the gesture owns the pointer
+    this.pathActiveNode = null; // a segment press is not a node press (today: the body branch cleared it)
+    // A plain press on the body SELECTS the element (the body branch of
+    // onPointerDown, step 4): keep that observable behavior — a multi-
+    // selection collapses to this path exactly as it did before C1.
+    this.selection.select(primaryId);
+    this.dragPath = {
+      kind: 'segment',
+      elementId: primaryId,
+      segmentIndex: found.hit.segmentIndex,
+      start: { x, y },
+      originalD: String(found.element.properties.d ?? ''),
+      preview: null,
+      moved: false,
+    };
+    this.render();
+    return true;
+  }
+
   private onPointerMove(e: PointerEvent): void {
     // B2 (T-S3) + B3 (T-S5): while drawing, the pointer only drives the ghost segment
     // (hover, any button state) — no gesture and no document mutation.
+    // C1 (T-S6): with button 1 held it may also stretch the tangent of the
+    // vertex the press just recorded (draw-path only, see updateDrawCurve).
     if (this.drawMode !== 'select') {
       const { x, y } = this.screenToDoc(e.clientX, e.clientY);
-      if (!this.drawCursor || this.drawCursor.x !== x || this.drawCursor.y !== y) {
-        this.drawCursor = { x, y };
-        if (this.drawPoints.length > 0) this.render();
-      }
+      const curved = this.updateDrawCurve(x, y, e.buttons);
+      const cursorMoved = !this.drawCursor || this.drawCursor.x !== x || this.drawCursor.y !== y;
+      if (cursorMoved) this.drawCursor = { x, y };
+      // Repaint on a cursor change (the ghost) OR on a curve change: the
+      // first tangent can be applied while the cursor sits exactly where a
+      // previous hover already left drawCursor, and then no cursor change
+      // would ever repaint it.
+      if ((cursorMoved || curved) && this.drawDraft.nodes.length > 0) this.render();
       return;
     }
     if (!this.isDragging && this.marquee === null) {
@@ -1636,16 +1900,22 @@ export class CanvasRenderer {
       return;
     }
 
-    // Path node/tangent mode (ticket 050 B2): the grabbed anchor follows the
-    // pointer — with Shift snapped around the anchor captured at pointerdown,
-    // same rule as the line endpoint below — or only the grabbed tangent
-    // handle does, re-aligning the opposite one per the node's continuity
-    // class. Each applied change serializes the model and passes the
-    // validatePathData gate inside the transaction opened at pointerdown →
-    // one undo entry per gesture. Arc-adjacent nodes are rejected outright
-    // (arcs are read-only): no `d` change, no history entry.
+    // Path gestures (ticket 050 B2 + C1/T-S6): the grabbed node/tangent
+    // follows the pointer — with Shift snapped around the anchor captured at
+    // pointerdown, same rule as the line endpoint below — or only the grabbed
+    // tangent handle does, re-aligning the opposite one per the node's
+    // continuity class — or the straight SEGMENT bends into a curve whose
+    // midpoint tracks the cursor (segment drag, no snapping). Each applied
+    // change serializes the model and passes the validatePathData gate
+    // inside the transaction opened at pointerdown → one undo entry per
+    // gesture. Arc-adjacent nodes and non-straight segments are rejected
+    // outright (read-only): no `d` change, no history entry.
     if (this.dragPath !== null) {
-      this.movePathGesture(x, y, e.shiftKey);
+      if (this.dragPath.kind === 'segment') {
+        this.moveSegmentGesture(x, y);
+      } else {
+        this.movePathGesture(x, y, e.shiftKey);
+      }
       return;
     }
 
@@ -1861,7 +2131,9 @@ export class CanvasRenderer {
    */
   private movePathGesture(x: number, y: number, shiftKey: boolean): void {
     const gesture = this.dragPath;
-    if (gesture === null) return;
+    // The segment drag (C1/T-S6) is dispatched to moveSegmentGesture; this
+    // handler owns the node/tangent pair only.
+    if (gesture === null || gesture.kind === 'segment') return;
 
     if (!gesture.moved) {
       const threshold = PATH_DRAG_THRESHOLD_PX / this.zoom;
@@ -1941,6 +2213,89 @@ export class CanvasRenderer {
   }
 
   /**
+   * Drive the segment drag (C1 / T-S6) to the document point `(x, y)`.
+   * Below the click/drag threshold NOTHING happens: the press is still a
+   * click (no mutation, zero history entries — the B2 rule). Above it the
+   * STRAIGHT segment is converted to a cubic whose MIDPOINT lands EXACTLY
+   * on the cursor:
+   *
+   *   with fixed endpoints A, B and displacement `v`,
+   *   `c1 = A + v`, `c2 = B + v` give `B(0.5) = (A + 3c1 + 3c2 + B)/8 =
+   *   (A + B)/2 + (3/4)v = midpoint + (3/4)v`, so `v = (cursor −
+   *   midpoint)·(4/3)` makes `B(0.5) = cursor` — the factor 4/3 is what
+   *   compensates the 3/4 the cubic halves lose.
+   *
+   * The endpoints never move and keep their `type` (corner for a straight
+   * side — its opposite handle still sits on the anchor); only the handles
+   * the invariant demands are written: node i gets `outHandle = c1`, node
+   * i+1 gets `inHandle = c2` (c1/c2 are the rendering data, handles the
+   * editing surface — see path-model.ts).
+   *
+   * The result is a PREVIEW held by the gesture: the document is only
+   * written by `endGesture` at pointerup (inside the transaction opened at
+   * pointerdown), so the drag costs ONE undo entry and Escape can still
+   * drop it with ZERO. Nothing in the document fires a 'change' event, so
+   * the preview repaints explicitly here.
+   */
+  private moveSegmentGesture(x: number, y: number): void {
+    const gesture = this.dragPath;
+    if (gesture === null || gesture.kind !== 'segment') return;
+
+    if (!gesture.moved) {
+      const threshold = PATH_DRAG_THRESHOLD_PX / this.zoom;
+      if (Math.hypot(x - gesture.start.x, y - gesture.start.y) < threshold) return;
+      gesture.moved = true;
+    }
+
+    const element = this.graph.getElement(gesture.elementId);
+    if (!element || element.type !== 'path' || element.locked) return;
+    // Rebuilt from the press-time `d` on every move: the preview never
+    // depends on a previous frame, so the formula above is exact at any
+    // cursor position (and a locked/deleted element simply stops it).
+    const model = parsePathModel(gesture.originalD);
+    if (!model) return;
+    const segment = model.segments[gesture.segmentIndex];
+    const start = model.nodes[gesture.segmentIndex];
+    const end = model.nodes[gesture.segmentIndex + 1];
+    if (!segment || segment.kind !== 'line' || !start || !end) return;
+
+    const a = start.anchor;
+    const b = end.anchor;
+    const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const v = { x: ((x - midpoint.x) * 4) / 3, y: ((y - midpoint.y) * 4) / 3 };
+    const c1 = { x: a.x + v.x, y: a.y + v.y };
+    const c2 = { x: b.x + v.x, y: b.y + v.y };
+
+    model.segments[gesture.segmentIndex] = { kind: 'cubic', c1, c2 };
+    start.outHandle = { x: c1.x, y: c1.y }; // invariant: c1 mirrors the start node's out handle
+    end.inHandle = { x: c2.x, y: c2.y }; // invariant: c2 mirrors the end node's in handle
+    // `type` intentionally untouched: the endpoints keep the class they had
+    // (corner — the side that stayed straight still has its handle on the
+    // anchor, and classifyNode only looks at the handles anyway).
+    gesture.preview = model;
+    this.render();
+  }
+
+  /**
+   * Cancel the segment drag on Escape (C1 / T-S6): the preview is dropped
+   * WITHOUT being applied, the press-time `d` is written back (normally a
+   * no-op — the preview lives in memory and the document never changed;
+   * belt and braces for anything else that may have touched the element
+   * mid-gesture) and the gesture closes with ZERO history entries
+   * (`transactionChanged` never flipped). The overlay repaints explicitly:
+   * nothing in the document fired a 'change' event.
+   */
+  private cancelSegmentGesture(): void {
+    const gesture = this.dragPath;
+    if (gesture !== null && gesture.kind === 'segment') {
+      this.graph.setElementGeometry(gesture.elementId, { d: gesture.originalD });
+      this.dragPath = null; // drop the preview BEFORE endGesture: it must not apply
+    }
+    this.endGesture();
+    this.render();
+  }
+
+  /**
    * Write an edited path model back into the document (ticket 050 B2):
    * `serializePathModel` → `validatePathData` gate → `setElementGeometry({d})`
    * inside the open gesture transaction. A model that fails either step never
@@ -1963,17 +2318,102 @@ export class CanvasRenderer {
     return Math.hypot(x - v.x, y - v.y) <= tol;
   }
 
-  /** One click in draw mode: close when it lands on the first vertex, else append. */
-  private onDrawClick(x: number, y: number): void {
-    const first = this.drawPoints[0];
-    if (first && this.nearDrawVertex(x, y, first)) {
+  /**
+   * Turn the vertex recorded by the current press into a curved node
+   * (C1 / T-S6, Figma-style): once the pointer travels
+   * `PATH_DRAG_THRESHOLD_PX` (the B2 click/drag rule), the drag vector
+   * `delta = cursor − anchor` defines a SYMMETRIC tangent —
+   * `outHandle = anchor + delta`, `inHandle = anchor − delta` — and the
+   * segment ENTERING the node becomes a cubic: `c1` is the previous node's
+   * `outHandle` (its anchor when that node is a plain corner) and `c2` the
+   * new `inHandle`. Returns whether the draft actually changed, so the
+   * caller repaints on `true` even when the cursor itself did not move.
+   *
+   * The FIRST vertex has no incoming segment (and the implied `Z` closing
+   * edge always stays straight), so dragging it is a no-op. A press that
+   * never passes the threshold is a plain click: the vertex stays a
+   * `corner` with a straight side and the session serializes to `M/L/Z`
+   * byte-identically to before (all existing T-S5 tests).
+   */
+  private updateDrawCurve(x: number, y: number, buttons: number): boolean {
+    const gesture = this.drawCurveGesture;
+    if (gesture === null) return false;
+    // The pointerup was lost (released outside the window): hover moves
+    // (buttons=0) must stop editing the draft instead of stretching a
+    // tangent forever.
+    if ((buttons & 1) === 0) {
+      this.drawCurveGesture = null;
+      return false;
+    }
+    if (!gesture.moved) {
+      const threshold = PATH_DRAG_THRESHOLD_PX / this.zoom;
+      if (Math.hypot(x - gesture.start.x, y - gesture.start.y) < threshold) return false;
+      gesture.moved = true;
+    }
+
+    const draft = this.drawDraft;
+    const index = gesture.nodeIndex;
+    const node = draft.nodes[index];
+    const previous = draft.nodes[index - 1];
+    const incoming = draft.segments[index - 1]; // the side ENTERING this vertex
+    if (!node || !previous || !incoming) return false;
+
+    const anchor = node.anchor;
+    const delta = { x: x - anchor.x, y: y - anchor.y };
+    node.outHandle = { x: anchor.x + delta.x, y: anchor.y + delta.y };
+    node.inHandle = { x: anchor.x - delta.x, y: anchor.y - delta.y };
+    // Mirrored, equal-length handles around the anchor → `symmetric` under
+    // the path-model classification (what parsePathModel would infer later).
+    node.type = 'symmetric';
+    // The in-progress segment turns cubic; `c1` inherits the previous node's
+    // out handle (its anchor when that node is a corner).
+    draft.segments[index - 1] = {
+      kind: 'cubic',
+      c1: { x: previous.outHandle.x, y: previous.outHandle.y },
+      c2: { x: node.inHandle.x, y: node.inHandle.y },
+    };
+    return true;
+  }
+
+  /**
+   * One click in draw mode: close when it lands on the first vertex, else
+   * append a vertex. Returns whether a vertex was RECORDED — the draw-path
+   * caller uses it to arm the press-drag curve gesture (C1/T-S6) on exactly
+   * that vertex; a closing (or ignored) click returns false and arms nothing.
+   */
+  private onDrawClick(x: number, y: number): boolean {
+    const draft = this.drawDraft;
+    const first = draft.nodes[0];
+    if (first && this.nearDrawVertex(x, y, first.anchor)) {
       // ≥3 vertices → this click closes the drawing; with fewer the click is
       // ignored, so a duplicate of the first vertex is never appended.
-      if (this.drawPoints.length >= 3) this.closeDraw();
-      return;
+      if (draft.nodes.length >= 3) this.closeDraw();
+      return false;
     }
-    this.drawPoints.push({ x, y });
+    const previous = draft.nodes[draft.nodes.length - 1];
+    draft.nodes.push(createDraftNode(x, y));
+    if (previous) {
+      // T-S6 inheritance: a curved previous node hands its OUT handle over
+      // as `c1`, so the new incoming side is born a cubic and serializes as
+      // `C`. Our serializer normalizes every continuation to `C` instead of
+      // emitting `S` — and that is geometrically identical for the symmetric
+      // tangent a press-drag creates (in = anchor − delta, out =
+      // anchor + delta): the reflected control point of the previous `c2`
+      // about the anchor IS the out handle, i.e. exactly the `c1` an `S`
+      // would write. A plain corner hands its anchor over and the side stays
+      // a straight `L`.
+      draft.segments.push(
+        isDegenerateHandle(previous.outHandle, previous.anchor)
+          ? { kind: 'line' }
+          : {
+              kind: 'cubic',
+              c1: { x: previous.outHandle.x, y: previous.outHandle.y },
+              c2: { x, y },
+            },
+      );
+    }
     this.render();
+    return true;
   }
 
   /**
@@ -1986,18 +2426,32 @@ export class CanvasRenderer {
   private onDrawDoubleClick(e: MouseEvent): void {
     if (this.drawMode === 'select') return;
     const { x, y } = this.screenToDoc(e.clientX, e.clientY);
-    const last = this.drawPoints[this.drawPoints.length - 1];
-    if (last && this.drawPoints.length >= 2 && this.nearDrawVertex(x, y, last)) {
-      this.drawPoints.pop();
+    const draft = this.drawDraft;
+    const last = draft.nodes[draft.nodes.length - 1];
+    if (last && draft.nodes.length >= 2 && this.nearDrawVertex(x, y, last.anchor)) {
+      // The vertex takes its incoming segment with it (C1/T-S6): the guard
+      // above guarantees one exists (≥2 nodes), keeping `segments = nodes − 1`.
+      draft.nodes.pop();
+      draft.segments.pop();
     }
     this.closeDraw();
   }
 
-  /** Terminate the full gesture: commit the open transaction and reset all
-   * drag state to idle (idempotent). An active marquee is discarded without
-   * being applied (stale-gesture cleanup matches the other gestures; a
-   * normal release applies it in onPointerUp / the window safety net first). */
+  /** Terminate the full gesture: write a finished segment-drag preview (C1 /
+   * T-S6 — pointerup, the window safety net or a stale-press cleanup), then
+   * commit the open transaction and reset all drag state to idle (idempotent).
+   * A preview applied here lands inside the transaction opened at
+   * pointerdown, so the whole drag collapses into ONE undo entry — and a
+   * gesture whose preview was dropped by `cancelSegmentGesture` (Escape) has
+   * nothing to write, so its commit pushes ZERO. An active marquee is
+   * discarded without being applied (stale-gesture cleanup matches the other
+   * gestures; a normal release applies it in onPointerUp / the window safety
+   * net first). The draft press-drag gesture of a draw session ends here too. */
   private endGesture(): void {
+    const gesture = this.dragPath;
+    if (gesture !== null && gesture.kind === 'segment' && gesture.preview !== null) {
+      this.commitPathModel(gesture.elementId, gesture.preview);
+    }
     if (this.inGesture) {
       this.graph.commitTransaction();
       this.inGesture = false;
@@ -2011,6 +2465,7 @@ export class CanvasRenderer {
     this.dragStartBounds = null;
     this.dragLineEndpoint = null;
     this.dragPath = null;
+    this.drawCurveGesture = null;
     this.marquee = null;
   }
 

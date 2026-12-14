@@ -13,7 +13,7 @@ import { Selection } from '../scene-graph/selection.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { parsePoints } from '../../shared/geometry/points.js';
 import { parsePathModel } from '../../shared/geometry/path-model.js';
-import { validatePathData } from '../../shared/geometry/path-data.js';
+import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { CanvasRenderer } from './canvas.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
@@ -2665,5 +2665,451 @@ describe('CanvasRenderer — active path node shortcuts (ticket 050 B3)', () => 
     expect(graph.getHistory().undo).toBe(before + 1);
     expect(graph.getElement(pathId)).toBeDefined();
     expect(selection.idsSnapshot).toEqual([pathId]);
+  });
+});
+
+describe('CanvasRenderer — Figma-style curves while drawing (ticket 050 C1 / T-S6)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+
+  /** Pointerdown on the SVG — a press that may become a curve drag. */
+  function down(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointermove while the press owns the pointer (buttons=1). */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Hover without a button: drives the ghost segment only. */
+  function hover(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Pointerup on the SVG. */
+  function up(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Plain click = press + release at the same point (no movement). */
+  function click(x: number, y: number): void {
+    down(x, y);
+    up(x, y);
+  }
+
+  /** The draft overlay's `d` — a curved draft paints as a path (T-S6). */
+  function draftD(): string | null {
+    return viewport.querySelector('.vs-canvas-draw')?.getAttribute('d') ?? null;
+  }
+
+  /** The draft overlay's `points` — a straight draft paints as a polyline. */
+  function draftPoints(): string | null {
+    return viewport.querySelector('.vs-canvas-draw')?.getAttribute('points') ?? null;
+  }
+
+  /** The `d` of the path at `index` in paint order; fails when absent. */
+  function pathDAt(index: number): string {
+    const paths = graph.getElementsSortedByZ().filter((e) => e.type === 'path');
+    expect(paths.length).toBeGreaterThan(index);
+    return String(paths[index].properties.d ?? '');
+  }
+
+  /** Keydown on the body so it reaches the canvas window listeners (T-S4). */
+  function key(k: string): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ev);
+    return ev;
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('press + drag records a curved node: exact C in the final d, inherited C next, flat side stays L, ONE undo', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(100, 100); // node 0 — plain click
+    down(200, 100); // node 1 recorded AT the press point
+    move(210, 110); // past the 3 px threshold → symmetric tangent (10,10)
+
+    // Live preview (the ghost shows the curve + the stretching tirador): the
+    // draft is painted as a real path carrying the in-progress cubic.
+    expect(draftD()).toBe('M 100 100 C 100 100 190 90 200 100');
+    expect(draftPoints()).toBeNull(); // no polyline while the draft has a curve
+    // The ghost stretches from the vertex to the cursor — during the drag it
+    // IS the out tirador (outHandle = anchor + delta = cursor).
+    const ghost = viewport.querySelector('.vs-canvas-draw-ghost');
+    expect(ghost).not.toBeNull();
+    expect(ghost!.getAttribute('x1')).toBe('200');
+    expect(ghost!.getAttribute('y1')).toBe('100');
+    expect(ghost!.getAttribute('x2')).toBe('210');
+    expect(ghost!.getAttribute('y2')).toBe('110');
+    // The mirrored in tirador is drawn with its grip at inHandle (190,90).
+    const lines = viewport.querySelectorAll('.vs-canvas-draw-tangent-line');
+    expect(lines).toHaveLength(2);
+    expect(lines[0].getAttribute('x1')).toBe('200');
+    expect(lines[0].getAttribute('y1')).toBe('100');
+    expect(lines[0].getAttribute('x2')).toBe('190');
+    expect(lines[0].getAttribute('y2')).toBe('90');
+    const grips = viewport.querySelectorAll('.vs-canvas-draw-tangent-handle');
+    expect(grips).toHaveLength(2);
+    expect(grips[0].getAttribute('x')).toBe('187'); // 190 − 3 (6 px centered)
+    expect(grips[0].getAttribute('y')).toBe('87');
+    // The draft never touches the document or the history.
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+
+    up(210, 110);
+    click(300, 100); // node 2 — plain click AFTER the curved one
+    click(400, 100); // node 3 — plain click
+    key('Enter');
+
+    // The segment born from the curved node inherits its out handle → `C`
+    // (the serializer normalizes the smooth continuation to `C`, the same
+    // geometry an `S` would describe); the far side stays a straight `L`.
+    expect(pathDAt(0)).toBe(
+      'M 100 100 C 100 100 190 90 200 100 C 210 110 300 100 300 100 L 400 100 Z',
+    );
+    expect(validatePathData(pathDAt(0)).ok).toBe(true);
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(graph.getHistory().undo).toBe(before + 1); // the whole drawing = ONE entry
+    expect(draftD()).toBeNull(); // overlay gone with the mode
+
+    graph.undo();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('the first tangent repaints even when the cursor sits where a previous hover already left it', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    hover(210, 110); // ghost cursor parked at (210,110)
+    down(200, 100); // node 1 recorded at the press point
+    move(210, 110); // SAME document point as the parked cursor
+
+    // No cursor change happened, but the curve did — it must still paint.
+    expect(draftD()).toBe('M 100 100 C 100 100 190 90 200 100');
+    up(210, 110);
+    renderer.cancelDraw();
+  });
+
+  it('dragging the FIRST vertex creates no curve (no incoming segment; the session stays straight)', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    down(100, 100); // first vertex of the session
+    move(140, 140); // dragged well past the threshold — nothing to bend
+    up(140, 140);
+    click(200, 100);
+    click(200, 200);
+    key('Enter');
+
+    expect(pathDAt(0)).toBe('M 100 100 L 200 100 L 200 200 Z');
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('Escape after a curve gesture cancels the session: 0 elements, 0 entries, no overlay leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(100, 100);
+    down(200, 100);
+    move(210, 110); // the curved node really is in the draft...
+    expect(draftD()).not.toBeNull();
+
+    key('Escape');
+    up(210, 110); // the button is released after the cancel
+
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('.vs-canvas-draw')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-tangent-line')).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-tangent-handle')).toBeNull();
+
+    // The press-drag state went with it: a fresh session starts clean and
+    // straight (plain clicks stay byte-identical to the T-S5 behavior).
+    renderer.startPathDraw();
+    click(10, 10);
+    expect(draftPoints()).toBe('10,10');
+    renderer.cancelDraw();
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('a session of plain clicks after a curved one still serializes to the exact straight M/L/Z', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    down(200, 100);
+    move(210, 110);
+    up(210, 110);
+    click(300, 100);
+    key('Enter');
+    expect(pathDAt(0)).toContain('C'); // session 1 really carried a curve
+
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    key('Enter');
+
+    // Byte-identical to what T-S5 produced before curves existed.
+    expect(pathDAt(1)).toBe('M 100 100 L 200 100 L 200 200 Z');
+    expect(validatePathData(pathDAt(1)).ok).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+  });
+});
+
+describe('CanvasRenderer — dragging a straight segment into a curve (ticket 050 C1 / T-S6)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+
+  /** Pointerdown on the SVG — the press may land on a path segment. */
+  function down(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointermove while the press owns the pointer (buttons=1). */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointerup on the SVG. */
+  function up(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** The path's current `d` (fails the test when the element is gone). */
+  function pathD(): string {
+    const path = graph.getElement(pathId);
+    expect(path).toBeDefined();
+    return String(path!.properties.d ?? '');
+  }
+
+  /** The path as the canvas paints it right now (the T-S6 preview). */
+  function paintedD(): string | null {
+    return viewport.querySelector(`path[data-id="${pathId}"]`)?.getAttribute('d') ?? null;
+  }
+
+  /** Keydown on the body so it reaches the canvas window listeners. */
+  function key(k: string): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ev);
+    return ev;
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // Open path whose FIRST segment is a straight stored `L` (the second one
+    // stays straight too, so both rejections can be told apart from it).
+    pathId = graph.addElement('path').id;
+    graph.setElementGeometry(pathId, { d: 'M 50 110 L 150 110 L 250 110' });
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+
+    selection.select(pathId);
+    renderer.refresh();
+  });
+
+  it('dragging the straight segment makes B(0.5) follow the cursor exactly: 1 undo entry, handles mirror the controls', () => {
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    down(100, 110); // press on the segment (its midpoint)
+    move(107.5, 114.5); // past the 3 px threshold
+
+    // Live preview: the canvas paints the curve while the document still
+    // holds the straight `d` (the write happens at pointerup) and the open
+    // transaction means ZERO entries so far.
+    expect(paintedD()).toBe('M 50 110 C 60 116 160 116 150 110 L 250 110');
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+    // The invariant is visible in the overlay: node 0 writes outHandle = c1.
+    expect(viewport.querySelector('[data-path-tangent="0-out"]')).not.toBeNull();
+
+    up(107.5, 114.5);
+
+    const d = pathD();
+    expect(d).toBe('M 50 110 C 60 116 160 116 150 110 L 250 110');
+    expect(validatePathData(d).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1); // one gesture = one entry
+
+    const model = parsePathModel(d);
+    expect(model).not.toBeNull();
+    const segment = model!.segments[0];
+    if (segment.kind !== 'cubic') throw new Error('the straight segment did not become cubic');
+    // B(0.5) = (A + 3·c1 + 3·c2 + B)/8 lands EXACTLY on the cursor, because
+    // v = (cursor − midpoint)·(4/3) compensates the 3/4 the cubic halves lose.
+    const a = model!.nodes[0].anchor;
+    const b = model!.nodes[1].anchor;
+    const mid = {
+      x: (a.x + 3 * segment.c1.x + 3 * segment.c2.x + b.x) / 8,
+      y: (a.y + 3 * segment.c1.y + 3 * segment.c2.y + b.y) / 8,
+    };
+    expect(Math.hypot(mid.x - 107.5, mid.y - 114.5)).toBeLessThan(1e-6);
+    // The endpoints keep their type (corner) and mirror the controls.
+    expect(model!.nodes[0].type).toBe('corner');
+    expect(model!.nodes[1].type).toBe('corner');
+    expect(model!.nodes[0].outHandle).toEqual({ x: 60, y: 116 });
+    expect(model!.nodes[1].inHandle).toEqual({ x: 160, y: 116 });
+    // The other side of the path is untouched.
+    expect(model!.segments[1].kind).toBe('line');
+
+    // A single undo rolls the whole drag back.
+    graph.undo();
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('a press without moving — and one below the 3 px threshold — create ZERO entries and leave `d` untouched', () => {
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    down(100, 110);
+    up(100, 110);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+
+    down(100, 110);
+    move(101.5, 110); // 1.5 px — still a click
+    up(101.5, 110);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('Escape during the segment drag restores the press-time `d` and closes with ZERO entries (no leftovers)', () => {
+    const beforeUndo = graph.getHistory().undo;
+    const beforeRedo = graph.getHistory().redo;
+    const original = pathD();
+
+    down(100, 110);
+    move(107.5, 114.5);
+    expect(paintedD()).toContain('C'); // the preview really was on screen
+    const ev = key('Escape');
+
+    expect(ev.defaultPrevented).toBe(true); // the gesture consumed the key
+    expect(pathD()).toBe(original); // byte-identical document
+    expect(graph.getHistory().undo).toBe(beforeUndo);
+    expect(graph.getHistory().redo).toBe(beforeRedo); // zero entries in BOTH stacks
+
+    // The gesture is gone: releasing afterwards changes nothing...
+    up(107.5, 114.5);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(beforeUndo);
+
+    // ...and the next press starts a fresh drag (no stale state survived).
+    down(100, 110);
+    move(107.5, 114.5);
+    up(107.5, 114.5);
+    expect(pathD()).not.toBe(original);
+    expect(graph.getHistory().undo).toBe(beforeUndo + 1);
+  });
+
+  it('a press on an ARC segment (read-only) starts no gesture: byte-identical `d`, ZERO entries', () => {
+    graph.setElementGeometry(pathId, { d: 'M 50 110 A 50 50 0 0 1 150 110 L 250 110' });
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    down(100, 60); // top of the semicircular arc (B1 never samples arcs)
+    up(100, 60);
+
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it("dragging over an arc falls through to today's body move: the path translates, NO curve ever appears", () => {
+    graph.setElementGeometry(pathId, { d: 'M 50 110 A 50 50 0 0 1 150 110 L 250 110' });
+    renderer.refresh();
+    const original = pathD();
+    const before = graph.getHistory().undo;
+
+    down(100, 60);
+    move(110, 70); // past the threshold — still no segment gesture
+    up(110, 70);
+
+    // Exactly the pre-C1 body gesture (translatePathData is what
+    // moveElement applies), and the arc was never converted.
+    expect(pathD()).toBe(translatePathData(original, 10, 10));
+    expect(pathD().includes('C')).toBe(false);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('dragging an existing CUBIC segment never re-converts it (B2 owns curves): only the body move runs', () => {
+    graph.setElementGeometry(pathId, { d: 'M 50 110 C 50 40 150 40 150 110' });
+    renderer.refresh();
+    const original = pathD();
+    const before = graph.getHistory().undo;
+
+    down(100, 57.5); // ON the cubic (its t = 0.5 point)
+    move(110, 67.5);
+    up(110, 67.5);
+
+    // The controls were NOT re-derived toward the cursor: the press fell
+    // through to the unchanged body gesture (pure translation).
+    expect(pathD()).toBe(translatePathData(original, 10, 10));
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it("another element in front of the segment keeps today's front-to-back hit: it moves, the path does not", () => {
+    const rectId = graph.addElement('rect').id; // z above the path, covering the press point
+    renderer.refresh();
+    const original = pathD();
+    const before = graph.getHistory().undo;
+
+    down(100, 110); // on the path's straight segment, but UNDER the rect
+    move(110, 120);
+    up(110, 120);
+
+    expect(pathD()).toBe(original); // the segment gesture never started
+    expect(graph.getElement(rectId)!.properties.x).toBe(60); // today's body move won
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(selection.primary).toBe(rectId); // plain click still selects the front element
   });
 });
