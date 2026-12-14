@@ -6,13 +6,20 @@ prácticas que debes seguir al trabajar en este proyecto.
 
 ## 1. ANTES DE EMPEZAR — lee los tickets
 
+**Los tickets viven en GitHub Issues** → <https://github.com/adr-wong/Vector-Studio/issues>
+(prefijos `[T001]`–`[T049]`; 49 issues: 46 cerrados / 3 abiertos). Son la copia
+visible y el entregable del curso; los `.md` de [`tickets/`](tickets/) son la copia
+de trabajo local (gitignored). **Sincroniza siempre**: al crear un ticket → `gh issue create`;
+al cerrarlo → `gh issue close <n> --comment "<resolución>"`; renombrar/etiquetar → `gh issue edit`.
+Consulta rápida: `gh issue list -R adr-wong/Vector-Studio --state all --limit 100`.
+
 ```bash
 python3 scripts/tickets.py list            # ó: npm run tickets
 python3 scripts/tickets.py show 023        # detalle de un ticket
 python3 scripts/tickets.py search texto
 ```
 
-- `scripts/tickets.py` es la **única** fuente de verdad de tickets (la versión
+- `scripts/tickets.py` es el flujo local de trabajo con los tickets (la versión
   TypeScript fue eliminada en Fase 4.5). Los tickets viven en `tickets/*.md`
   (gitignored — flujo local).
 - **Trabaja sobre tickets abiertos** (`estado: abierto`); ciérralos en el
