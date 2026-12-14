@@ -538,8 +538,16 @@ export class CanvasRenderer {
    * document is never touched with a broken `d`). With fewer vertices the
    * session is discarded exactly like `cancelDraw`: no element, no history
    * entry, no leftovers.
+   *
+   * `open` (ticket 050 C3, driven by Shift+Enter) finishes a PATH session
+   * WITHOUT the final `Z`: `serializePathModel` only appends it when
+   * `closed` is true, so the resulting `d` is the open polyline. The flag
+   * only ever reaches the path branch — a polygon has no open/closed concept
+   * (its `points` is inherently closed), so it keeps committing exactly as
+   * before, and every other caller uses the default (`open = false`) → the
+   * plain-Enter `d` stays byte-identical.
    */
-  closeDraw(): void {
+  closeDraw(open = false): void {
     const mode = this.drawMode;
     const draft = this.drawDraft;
     this.resetDrawState();
@@ -550,10 +558,12 @@ export class CanvasRenderer {
         // validate it before opening the transaction — a value that fails
         // validatePathData never reaches the document. The captured `draft`
         // stays valid after the reset (it was replaced, not mutated).
+        // C3: `closed: !open` — Shift+Enter commits the OPEN path (no `Z`),
+        // a plain Enter the closed one, byte-identical to before.
         const d = serializePathModel({
           nodes: draft.nodes,
           segments: draft.segments,
-          closed: true,
+          closed: !open,
         });
         if (validatePathData(d).ok) {
           this.graph.beginTransaction();
@@ -607,8 +617,10 @@ export class CanvasRenderer {
    *    inside an input/textarea/select/contentEditable are never stolen.
    * 2. **While a draw session is active** the session keys are consumed
    *    BEFORE the global shortcuts: `Escape` = cancel, `Enter` = close,
-   *    `Supr`/`Backspace` = drop the LAST draft vertex — never the selected
-   *    element (app.ts skips its delete branch in draw mode).
+   *    `Shift+Enter` = finish a `draw-path` session OPEN — no final `Z`
+   *    (C3; ignored by the polygon, see `closeDraw`), `Supr`/`Backspace` =
+   *    drop the LAST draft vertex — never the selected element (app.ts skips
+   *    its delete branch in draw mode).
    * 3. **During a segment drag** (C1 / T-S6) `Escape` cancels the gesture —
    *    the press-time `d` stands and zero history entries are pushed.
    * 4. **With an active path node** (B3, capture phase — see below) `Supr`/
@@ -654,7 +666,14 @@ export class CanvasRenderer {
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      this.closeDraw();
+      // C3 (ticket 050): Shift+Enter finishes a draw-path session OPEN — the
+      // committed `d` carries no final `Z`. A plain Enter keeps closing it
+      // byte-identically, and the polygon ignores the modifier entirely (its
+      // `points` is inherently closed — see closeDraw). Discoverability: the
+      // canvas/tool-panel paint NO on-screen shortcut hint today, so this
+      // comment is the documentation for now — the full shortcut reference
+      // lands in ticket 050 D1.
+      this.closeDraw(e.shiftKey);
       return;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {

@@ -15,6 +15,7 @@ import { parsePoints } from '../../shared/geometry/points.js';
 import { parsePathModel } from '../../shared/geometry/path-model.js';
 import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { CanvasRenderer } from './canvas.js';
+import { hitTestPath } from './path-hits.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
 
@@ -3111,5 +3112,242 @@ describe('CanvasRenderer — dragging a straight segment into a curve (ticket 05
     expect(graph.getElement(rectId)!.properties.x).toBe(60); // today's body move won
     expect(graph.getHistory().undo).toBe(before + 1);
     expect(selection.primary).toBe(rectId); // plain click still selects the front element
+  });
+});
+
+describe('CanvasRenderer — open path finish with Shift+Enter (ticket 050 C3)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+
+  /** Plain click at document coords (identity CTM → client === doc). */
+  function click(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Press without release — arms the C1 curve gesture on the recorded node. */
+  function down(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointermove while the press owns the pointer (buttons=1). */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointerup on the SVG. */
+  function up(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /**
+   * Session keydown (T-S4) with optional modifiers — C3 needs `shiftKey` on
+   * Enter/Escape. Returns the event for `defaultPrevented` assertions (the
+   * session keys must consume the key).
+   */
+  function key(k: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    document.body.dispatchEvent(ev);
+    return ev;
+  }
+
+  /** The draft overlay (`points` for a straight draft, `d` once curved), or null. */
+  function draftOverlay(): SVGElement | null {
+    return viewport.querySelector('.vs-canvas-draw');
+  }
+
+  /** The `d` of the path at `index` in paint order; fails when absent. */
+  function pathDAt(index: number): string {
+    const paths = graph.getElementsSortedByZ().filter((e) => e.type === 'path');
+    expect(paths.length).toBeGreaterThan(index);
+    return String(paths[index].properties.d ?? '');
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('Shift+Enter finishes the session OPEN: exact `d` without Z, ONE undo, selected, no leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    click(100, 200);
+
+    const ev = key('Enter', { shiftKey: true });
+
+    expect(ev.defaultPrevented).toBe(true); // the key is consumed
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    // Byte-exact OPEN `d`: the same nodes/segments the closed test asserts,
+    // without the final ` Z`.
+    expect(pathDAt(0)).toBe('M 100 100 L 200 100 L 200 200 L 100 200');
+    expect(pathDAt(0).endsWith(' Z')).toBe(false);
+    expect(validatePathData(pathDAt(0)).ok).toBe(true);
+    // Selected + exactly ONE undo entry.
+    const path = graph.getElementsSortedByZ()[0];
+    expect(path.type).toBe('path');
+    expect(selection.idsSnapshot).toEqual([path.id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    // No leftovers: the draft overlay and the ghost are gone with the mode.
+    expect(draftOverlay()).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+
+    graph.undo();
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('Enter still closes with Z right after a Shift+Enter session (open + closed coexist)', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    key('Enter', { shiftKey: true });
+    expect(pathDAt(0)).toBe('M 100 100 L 200 100 L 200 200'); // open, no Z
+
+    // A fresh session closed with the PLAIN Enter keeps the historical `Z`
+    // (byte-identical to the pre-C3 behavior).
+    renderer.startPathDraw();
+    click(300, 300);
+    click(400, 300);
+    click(400, 400);
+    key('Enter');
+
+    expect(pathDAt(1)).toBe('M 300 300 L 400 300 L 400 400 Z');
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(draftOverlay()).toBeNull();
+  });
+
+  it('Escape cancels an open (unfinished) session: 0 elements, 0 entries, no leftovers', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(60, 60);
+    click(160, 60);
+    click(160, 160);
+
+    // Shift held does not change Escape: it still cancels cleanly.
+    const ev = key('Escape', { shiftKey: true });
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(0);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(draftOverlay()).toBeNull();
+    expect(viewport.querySelector('.vs-canvas-draw-ghost')).toBeNull();
+  });
+
+  it('a curved draft (C1) + Shift+Enter commits the OPEN `d` with C and no Z, ONE undo', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPathDraw();
+    click(100, 100); // node 0 — plain click
+    down(200, 100); // node 1 recorded AT the press point
+    move(210, 110); // past the 3 px threshold → symmetric tangent (10,10)
+    up(210, 110);
+    click(300, 100); // node 2 — inherits the curve (C)
+    click(400, 100); // node 3 — straight side (L)
+
+    key('Enter', { shiftKey: true });
+
+    // Exactly what the closed C1 test asserts, minus the final ` Z`.
+    expect(pathDAt(0)).toBe(
+      'M 100 100 C 100 100 190 90 200 100 C 210 110 300 100 300 100 L 400 100',
+    );
+    expect(pathDAt(0)).toContain('C');
+    expect(pathDAt(0).endsWith(' Z')).toBe(false);
+    expect(validatePathData(pathDAt(0)).ok).toBe(true);
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    expect(selection.idsSnapshot).toEqual([graph.getElementsSortedByZ()[0].id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftOverlay()).toBeNull();
+  });
+
+  it('the polygon ignores Shift+Enter: its `points` is byte-identical to plain Enter (decision: the key does not apply)', () => {
+    const before = graph.getHistory().undo;
+    renderer.startPolygonDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+
+    const ev = key('Enter', { shiftKey: true });
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getElementsSortedByZ()).toHaveLength(1);
+    const polygon = graph.getElementsSortedByZ()[0];
+    expect(polygon.type).toBe('polygon');
+    // A polygon has no open/closed concept: its vertex list IS the closed
+    // shape, so the C3 flag is meaningless here — same vertices as today.
+    expect(parsePoints(String(polygon.properties.points ?? '')).points).toEqual([
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+    ]);
+    expect(selection.idsSnapshot).toEqual([polygon.id]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(draftOverlay()).toBeNull();
+  });
+
+  it('the open path is selected, paints its B1 node handles, and hitTestPath offers no closing edge', () => {
+    renderer.startPathDraw();
+    click(100, 100);
+    click(200, 100);
+    click(200, 200);
+    click(100, 200);
+    key('Enter', { shiftKey: true });
+
+    // Selectable: it IS the selection, and its B1 overlay paints one square
+    // per node on top of the intact ticket-019 8-box.
+    const path = graph.getElementsSortedByZ()[0];
+    expect(selection.primary).toBe(path.id);
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(4);
+    expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(8);
+
+    // B1 hit test against the committed OPEN model: a point on the IMPLIED
+    // closing edge (100,200)→(100,100) reports nothing — that edge does not
+    // exist — while a real stored segment still hits.
+    const model = parsePathModel(String(path.properties.d ?? ''));
+    expect(model).not.toBeNull();
+    expect(model!.closed).toBe(false);
+    expect(hitTestPath(model!, { x: 100, y: 150 }, 1)).toBeNull();
+    expect(hitTestPath(model!, { x: 150, y: 100 }, 1)).toEqual({
+      kind: 'segment',
+      segmentIndex: 0,
+    });
+
+    // Same geometry with `closed: true` (B1's rule) DOES offer that edge as
+    // segment `nodes.length − 1` (3): the whole difference is the flag.
+    expect(hitTestPath({ ...model!, closed: true }, { x: 100, y: 150 }, 1)).toEqual({
+      kind: 'segment',
+      segmentIndex: 3,
+    });
   });
 });
