@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="600" viewBox="0 0 800 600">
+  <title>Untitled</title>
+  <desc>Exported by Vector Studio</desc>
+  <rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+    <rect id="el_mxl2d8sc_wgfcjjp" fill="#2563eb" stroke="#312e81" stroke-width="2" opacity="1" x="214.3632488683793" y="203.9980136159613" width="100.00000000000011" height="60.00000000000003"><animateTransform attributeName="transform" type="rotate" from="0 264.36324886837934 233.99801361596133" to="180 264.36324886837934 233.99801361596133" additive="sum" dur="2000ms" begin="0ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.25,0.1,0.25,1"/><animateTransform attributeName="transform" type="rotate" from="180 264.36324886837934 233.99801361596133" to="0 264.36324886837934 233.99801361596133" additive="sum" dur="2000ms" begin="2000ms" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.25,0.1,0.25,1"/></rect>
+</svg>
