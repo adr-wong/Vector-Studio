@@ -21,6 +21,7 @@ import {
   type PathModel,
   type PathNodeType,
 } from '../../shared/geometry/path-model.js';
+import { deleteNode } from '../../shared/geometry/path-ops.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { hitTestPath, type PathHit, type PathTangentSide } from './path-hits.js';
 
@@ -526,7 +527,8 @@ export class CanvasRenderer {
   }
 
   /**
-   * Session keyboard (plan B2 / T-S4). Priority order (plan §6):
+   * Session keyboard (plan B2 / T-S4) + active-node shortcuts (ticket 050 B3).
+   * Priority order (plan §6 + ticket 050):
    *
    * 1. **Input guard** (ticket 017 precedent, `app.ts` keydown): keys typed
    *    inside an input/textarea/select/contentEditable are never stolen.
@@ -534,11 +536,27 @@ export class CanvasRenderer {
    *    BEFORE the global shortcuts: `Escape` = cancel, `Enter` = close,
    *    `Supr`/`Backspace` = drop the LAST draft vertex — never the selected
    *    element (app.ts skips its delete branch in draw mode).
-   * 3. **Outside a session** this listener does nothing: undo/redo/delete
-   *    keep living in app.ts exactly as before.
+   * 3. **With an active path node** (B3, capture phase — see below) `Supr`/
+   *    `Backspace` deletes that NODE and `Escape` drops it; the key never
+   *    reaches app.ts, so the element is never deleted by accident.
+   * 4. **Outside a session with no active node** neither listener does
+   *    anything: undo/redo/delete keep living in app.ts exactly as before.
    */
   private bindKeyboardEvents(): void {
     window.addEventListener('keydown', (e) => this.onKeyDown(e));
+    // Ticket 050 B3: the active-node shortcuts run in the CAPTURE phase on
+    // purpose. app.ts's global keydown (undo/redo/delete, ticket 017)
+    // bubbles, and although this canvas is constructed BEFORE app.ts
+    // registers its handler (so the session listener above already runs
+    // first), two listeners on the SAME node both run unless one calls
+    // stopImmediatePropagation — registration order alone cannot guarantee
+    // precedence. Capture runs before every bubble listener of every node,
+    // and `onPathNodeKeyDown` calls `stopPropagation` when it acts, which
+    // halts the whole bubble phase (verified: a window-capture
+    // stopPropagation keeps window's own bubble listeners from running).
+    // With no active node the handler returns without touching the event,
+    // so app.ts's behavior stays byte-identical.
+    window.addEventListener('keydown', (e) => this.onPathNodeKeyDown(e), true);
   }
 
   /** Handle one keydown for the active drawing session (see the priority above). */
@@ -574,6 +592,124 @@ export class CanvasRenderer {
       }
       return;
     }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Active path node shortcuts (ticket 050 B3)                          */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * `Supr`/`Backspace` and `Escape` while a path node is ACTIVE (ticket 050
+   * B3), dispatched on `window` in the CAPTURE phase — see the registration
+   * in `bindKeyboardEvents` for why capture is what guarantees precedence
+   * over app.ts's element delete:
+   *
+   * - **Delete/Backspace** deletes the active NODE and is consumed in EVERY
+   *   case: with an active node the key must never fall through to app.ts's
+   *   element delete — not even when the operation is rejected (minimum node
+   *   count / adjacent arc) or when a live gesture owns the model. Those
+   *   paths swallow the key without mutating anything (documented decision:
+   *   a rejected or deferred delete costs zero history entries and can
+   *   never take the whole element with it).
+   * - **Escape** drops the active node while no gesture is in course. It is
+   *   `preventDefault`ed but NOT stopped: dialogs and menus keep their own
+   *   Escape behavior (only the active node goes away).
+   *
+   * Priority mirrors `onKeyDown`: input guard first, then the draw session
+   * (it owns these keys — T-S4), and only then the active node. With no
+   * active node — or a stale one whose element is no longer the primary
+   * selection — the event is left completely untouched.
+   */
+  private onPathNodeKeyDown(e: KeyboardEvent): void {
+    // 1. Input guard (ticket 017 precedent): keys typed in a field are
+    //    never stolen, so the text keeps editing normally.
+    const target = e.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+      return;
+    }
+    // 2. A draw session owns these keys (the bubble listener above handles
+    //    them); path handles are never painted outside select mode anyway.
+    if (this.drawMode !== 'select') return;
+    // 3. No active node → app.ts keeps the key byte-identically.
+    const active = this.pathActiveNode;
+    if (active === null) return;
+    // Belt and braces: the active node only ever describes the CURRENT
+    // primary path (`selectionchange` and `render` drop it otherwise), so a
+    // stale index can never edit another element — and since the selection
+    // really moved, app.ts must keep the key (it deletes the new selection).
+    if (active.elementId !== this.selection.primary) return;
+
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      // Consume BEFORE any further check: app.ts's element delete lives in
+      // the bubble phase and must never see this key.
+      e.preventDefault();
+      e.stopPropagation();
+      // A live gesture owns the model (open transaction, `nodeIndex` frozen
+      // at pointerdown): mutating mid-gesture would desync it, so the key is
+      // swallowed instead of falling through to the element delete.
+      if (this.inGesture) return;
+      this.deleteActivePathNode(active);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      // Same rule: while a gesture is in course the key is left alone (the
+      // gesture owns the pointer, not the keyboard).
+      if (this.inGesture) return;
+      e.preventDefault();
+      // Purely visual state: no document, no history, no selection change.
+      this.pathActiveNode = null;
+      this.render();
+    }
+  }
+
+  /**
+   * Delete the active path node as ONE discrete operation (ticket 050 B3):
+   * `deleteNode` → `serializePathModel` → `validatePathData` gate →
+   * `setElementGeometry({d})` wrapped in begin/commit — the same discrete
+   * transaction pattern as `closeDraw`, so the delete costs exactly ONE undo
+   * entry (a refused write pushes nothing: `commitTransaction` only records
+   * a change).
+   *
+   * `deleteNode` returning `null` (minimum node count, adjacent arc) or any
+   * gate failing mutate NOTHING — the caller already consumed the key, so
+   * the rejection is silent for the document, history and selection.
+   *
+   * On success the active node moves to the SANITIZED index (the node that
+   * took the deleted slot, clamped to the new last node) and the rest of the
+   * selection is untouched; a refused write leaves the active node pointing
+   * at the unchanged model.
+   */
+  private deleteActivePathNode(active: { elementId: string; nodeIndex: number }): void {
+    const element = this.graph.getElement(active.elementId);
+    if (!element || element.type !== 'path') return;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return;
+    const next = deleteNode(model, active.nodeIndex);
+    if (next === null) return; // rejected: minimum size / adjacent arc
+    const d = serializePathModel(next);
+    if (!validatePathData(d).ok) return; // never commit an invalid `d`
+
+    this.graph.beginTransaction();
+    const applied = this.graph.setElementGeometry(element.id, { d });
+    this.graph.commitTransaction();
+    if (!applied) return; // locked or effectively unchanged → the model stands
+
+    // Sanitized index: the node that took the deleted slot (or the new last
+    // node). `deleteNode` keeps ≥ 2 (open) / ≥ 3 (closed) nodes, so the
+    // clamped index always exists; clear the state if that ever stops
+    // holding.
+    const nodeIndex = Math.min(active.nodeIndex, next.nodes.length - 1);
+    this.pathActiveNode =
+      nodeIndex >= 0 && nodeIndex < next.nodes.length ? { elementId: element.id, nodeIndex } : null;
+    // Repaint AFTER the state update: the `change` event fired inside
+    // setElementGeometry already painted with the OLD active index.
+    this.render();
   }
 
   /* ------------------------------------------------------------------ */

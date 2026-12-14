@@ -7,7 +7,7 @@
  * so minimal identity stubs are installed on the prototype before each test.
  */
 
-import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
 import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
 import { getElementBounds } from '../scene-graph/transform.js';
@@ -2383,5 +2383,287 @@ describe('CanvasRenderer — path node/tangent drag + active node (ticket 050 B2
     graph.dispatchEvent(new CustomEvent('selectionchange'));
     renderer.refresh();
     expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+  });
+});
+
+describe('CanvasRenderer — active path node shortcuts (ticket 050 B3)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+  /** Disposer of the app.ts stand-in installed by `installAppKeyHandler`. */
+  let disposeAppKeyHandler: (() => void) | null = null;
+
+  /** Pointerdown on a specific target (an overlay handle or an element). */
+  function down(target: EventTarget, x: number, y: number): void {
+    target.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointerup on the SVG (the press target may be detached by a re-render). */
+  function up(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Plain click (down + up, no movement) on a target at document coords. */
+  function click(target: EventTarget, x: number, y: number): void {
+    down(target, x, y);
+    up(x, y);
+  }
+
+  /** Click overlay node `index` (re-queried: every render rebuilds the handles). */
+  function clickNode(index: number, x: number, y: number): void {
+    const handle = viewport.querySelector(`[data-path-node="${index}"]`);
+    expect(handle).not.toBeNull();
+    click(handle!, x, y);
+  }
+
+  /**
+   * Dispatch a keydown on `target` (default: the body) so it runs through the
+   * window listeners the canvas and app.ts install. Returns the event for
+   * `defaultPrevented` assertions.
+   */
+  function key(
+    k: string,
+    target: EventTarget = document.body,
+    init: KeyboardEventInit = {},
+  ): KeyboardEvent {
+    const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+
+  /**
+   * Replicate app.ts's global keydown (undo/redo/delete with the input and
+   * draw-mode guards, ticket 017) on window — registered AFTER the renderer,
+   * exactly like the composition root does (canvas at app.ts:84, keydown at
+   * app.ts:353). `seen` counts every invocation (proof of which phase the
+   * key reached) and `deletes` counts runs of the element-delete branch.
+   */
+  function installAppKeyHandler(): { seen: number; deletes: number } {
+    const state = { seen: 0, deletes: 0 };
+    const handler = (e: KeyboardEvent): void => {
+      state.seen += 1;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          if (renderer.getDrawMode() !== 'select') return;
+          const ids = selection.idsSnapshot;
+          if (ids.length > 0) {
+            // Whole-selection delete: one transaction → one undo (app.ts).
+            graph.beginTransaction();
+            for (const id of ids) {
+              graph.removeElement(id);
+            }
+            graph.commitTransaction();
+            selection.clear();
+            state.deletes += 1;
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', handler);
+    disposeAppKeyHandler = () => window.removeEventListener('keydown', handler);
+    return state;
+  }
+
+  /** The path's current `d` (fails the test when the element is gone). */
+  function pathD(): string {
+    const path = graph.getElement(pathId);
+    expect(path).toBeDefined();
+    return String(path!.properties.d ?? '');
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // 4-node OPEN path: every allowed delete stays above the minimum count.
+    pathId = graph.addElement('path').id;
+    graph.setElementGeometry(pathId, { d: 'M 50 110 L 150 40 L 250 110 L 150 180' });
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+
+    // The whole file shares ONE window and every renderer's listeners stay
+    // registered: an earlier block can leave a renderer holding an active
+    // node (or a live draw session), and that leftover would swallow this
+    // test's keys before this renderer sees them. One Escape drops every
+    // foreign active node and cancels every foreign draw session — each
+    // renderer clears ITS OWN state on the key — while this fresh renderer
+    // has none and stays untouched.
+    key('Escape');
+  });
+
+  afterEach(() => {
+    disposeAppKeyHandler?.();
+    disposeAppKeyHandler = null;
+  });
+
+  it('without an active node Supr keeps app.ts byte-identical: the ELEMENT is deleted', () => {
+    const app = installAppKeyHandler();
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    // Plain Supr: app.ts's delete branch sits behind ctrl/meta (ticket 017),
+    // so today nothing happens — and the canvas must not swallow the key
+    // either (the app handler still SEES it).
+    const plain = key('Delete');
+    expect(app.seen).toBe(1);
+    expect(plain.defaultPrevented).toBe(false);
+    expect(pathD()).toBe(original);
+    expect(graph.getElement(pathId)).toBeDefined();
+    expect(graph.getHistory().undo).toBe(before);
+
+    // Ctrl+Supr deletes the WHOLE selection in one transaction — the
+    // behavior that must survive B3 untouched when no node is active.
+    const ctrl = key('Delete', document.body, { ctrlKey: true });
+    expect(ctrl.defaultPrevented).toBe(false);
+    expect(app.deletes).toBe(1);
+    expect(graph.getElement(pathId)).toBeUndefined();
+    expect(selection.idsSnapshot).toEqual([]);
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('Delete with an active node removes THAT node in ONE undo entry, never app.ts', () => {
+    const app = installAppKeyHandler();
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(1, 150, 40); // anchor of node 1 → active
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+
+    // Ctrl+Supr is the combination app.ts uses to delete the ELEMENT: the
+    // capture listener must eat it and delete only the node.
+    const ev = key('Delete', document.body, { ctrlKey: true });
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(app.seen).toBe(0); // never reached the bubble phase (app.ts)
+    expect(app.deletes).toBe(0);
+    expect(pathD()).toBe('M 50 110 L 250 110 L 150 180'); // node 1 gone
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1); // exactly ONE entry
+    expect(graph.getElement(pathId)).toBeDefined(); // the element SURVIVES
+    expect(selection.idsSnapshot).toEqual([pathId]); // ... and stays selected
+    // The active node advanced to the sanitized index (1 = the node that
+    // took the deleted slot, anchor (250,110)).
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    // One undo rolls the whole delete back.
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('a rejected deleteNode still consumes Supr: identical `d`, zero entries, element intact', () => {
+    const app = installAppKeyHandler();
+    // Closed path at the minimum node count (2 < 3): deleteNode rejects
+    // every index (min-size gate).
+    graph.setElementGeometry(pathId, { d: 'M 50 110 C 50 40 150 40 150 110 Z' });
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const ev = key('Delete', document.body, { ctrlKey: true });
+
+    expect(ev.defaultPrevented).toBe(true); // swallowed → app.ts never sees it
+    expect(app.seen).toBe(0);
+    expect(app.deletes).toBe(0);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before); // ZERO entries
+    expect(graph.getElement(pathId)).toBeDefined();
+    expect(selection.idsSnapshot).toEqual([pathId]);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1); // stays active
+  });
+
+  it('input guard (ticket 017): Supr and Escape typed in a field touch nothing', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    const evDel = key('Delete', input, { ctrlKey: true });
+    const evEsc = key('Escape', input);
+
+    expect(evDel.defaultPrevented).toBe(false);
+    expect(evEsc.defaultPrevented).toBe(false);
+    expect(pathD()).toBe(original); // the node is NOT deleted
+    expect(graph.getHistory().undo).toBe(before);
+    expect(graph.getElement(pathId)).toBeDefined(); // the element is NOT deleted
+    expect(selection.idsSnapshot).toEqual([pathId]);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+
+    input.remove();
+  });
+
+  it('Escape drops the active node: visual state only (no document, history or selection change)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(2, 250, 110); // anchor of node 2 → active
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const ev = key('Escape');
+
+    expect(ev.defaultPrevented).toBe(true); // handled by the canvas
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0); // paint gone
+    expect(viewport.querySelector('[data-path-node="2"]')).not.toBeNull(); // overlay stays
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.idsSnapshot).toEqual([pathId]);
+
+    // With no active node Escape keeps doing nothing new (the draw-session
+    // Escape is covered by the existing T-S4 tests, untouched).
+    const idle = key('Escape');
+    expect(idle.defaultPrevented).toBe(false);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('Backspace deletes the active node too: the same single-entry operation', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(0, 50, 110);
+    const before = graph.getHistory().undo;
+
+    const ev = key('Backspace');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 150 40 L 250 110 L 150 180'); // node 0 + its edge dropped
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(graph.getElement(pathId)).toBeDefined();
+    expect(selection.idsSnapshot).toEqual([pathId]);
   });
 });
