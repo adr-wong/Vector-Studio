@@ -777,10 +777,10 @@
               <span class="dnum">1</span>
               <h3>Repo Git con historial</h3>
             </div>
-            <p class="metric">110 <small>commits</small> · 51 <small>issues</small></p>
+            <p class="metric">124 <small>commits</small> · 53 <small>issues</small></p>
             <ul>
               <li>Rama <b>master</b> (única en el remoto) — commits directos + <b>1 PR merged</b> (#49).</li>
-              <li>51 issues en GitHub sincronizados con <code>tickets/</code>: 49 cerrados · 2 abiertos.</li>
+              <li>53 issues en GitHub sincronizados con <code>tickets/</code>: 50 cerrados · 3 abiertos.</li>
               <li>Un commit por cambio lógico; fases cerradas con mensaje <code>docs(phaseN)</code>.</li>
             </ul>
             <div class="links">
@@ -838,7 +838,7 @@
               <span class="dnum">4</span>
               <h3>Pruebas automatizadas</h3>
             </div>
-            <p class="metric">1 064 <small>unitarias · 43 archivos</small></p>
+            <p class="metric">1 264 <small>unitarias · 48 archivos</small></p>
             <ul>
               <li><code>npm test</code> (Vitest + jsdom) en verde · typecheck y lint 0 errores.</li>
               <li>Bug hallado en la Fase 9 y corregido (ticket 049, fix <code>3cb0b7b</code>): +1 test de regresión.</li>
@@ -863,15 +863,15 @@
         <h2>Registro del flujo multiagente</h2>
         <p class="muted" style="font-size: 14.5px">
           Fuente: <a href="../../docs/ai-development-log.md">docs/ai-development-log.md</a>
-          (2026-12-13) · respaldo: specs/06-ai-development-workflow · specs/07-milestones ·
+          (2026-12-14) · respaldo: specs/06-ai-development-workflow · specs/07-milestones ·
           git log · orchestrator_output.txt
         </p>
 
         <div class="metrics-strip">
-          <div class="pill"><b>110</b><span>commits (24-nov → 13-dic)</span></div>
+          <div class="pill"><b>124</b><span>commits (24-nov → 14-dic)</span></div>
           <div class="pill"><b>M0–M7 · M9</b><span>9 hitos done · M8 (WASM) no ejecutada</span></div>
-          <div class="pill"><b>1064</b><span>pruebas · 43 archivos</span></div>
-          <div class="pill"><b>49/51</b><span>tickets cerrados</span></div>
+          <div class="pill"><b>1264</b><span>pruebas · 48 archivos</span></div>
+          <div class="pill"><b>50/53</b><span>tickets cerrados</span></div>
           <div class="pill"><b>219</b><span>sesiones OpenCode (40 + 179 sub)</span></div>
           <div class="pill"><b>3</b><span>revisiones con findings</span></div>
         </div>
@@ -918,7 +918,7 @@
             <tr>
               <td>documentation</td>
               <td>Mantiene specs, planes, README y docs en sincronía con el código.</td>
-              <td>38 commits docs(…) · cierres 2500bbd, b187101, aa22f30</td>
+              <td>41 commits docs(…) · cierres 2500bbd, b187101, aa22f30</td>
             </tr>
           </tbody>
         </table>
@@ -928,15 +928,15 @@
           <div class="step"><b>Idea</b><span>specs/01-vision-and-scope.md</span></div>
           <div class="step"><b>Descubrimiento</b><span>knowledge/ · plan/ui-visual-layer.md</span></div>
           <div class="step"><b>Requerimientos</b><span>specs/01–10 + README</span></div>
-          <div class="step"><b>Backlog</b><span>tickets/ (51) + scripts/tickets.py</span></div>
+          <div class="step"><b>Backlog</b><span>tickets/ (53) + scripts/tickets.py</span></div>
           <div class="step"><b>UX/UI</b><span>plan/ui-redesign.md · tickets 030–037</span></div>
           <div class="step"><b>Arquitectura</b><span>plan/stack-addendum · document-model</span></div>
-          <div class="step"><b>Desarrollo</b><span>40 commits feat(…) · src/host · src/mcp</span></div>
+          <div class="step"><b>Desarrollo</b><span>50 commits feat(…) · src/host · src/mcp</span></div>
           <div class="step"><b>Code review</b><span>phase-02:49 · phase-04:53 · review.md</span></div>
-          <div class="step"><b>Testing</b><span>npm test 1 064/43 · mcp:smoke · phase07</span></div>
+          <div class="step"><b>Testing</b><span>npm test 1 264/48 · mcp:smoke · phase07</span></div>
           <div class="step"><b>Deployment</b><span>npm run build → dist/ · npm run mcp</span></div>
           <div class="step"><b>Feedback</b><span>checklists pendiente-pruebas/01–08</span></div>
-          <div class="step"><b>Mejoras</b><span>tickets 047/050 · specs/10 (diferida)</span></div>
+          <div class="step"><b>Mejoras</b><span>tickets 047/052/053 · specs/10 (diferida)</span></div>
         </div>
         <p class="muted" style="font-size: 13.5px; margin-top: 8px">
           Fallos conservados como evidencia (Fase 7): S2 → 3 intentos con prompt corregido (9/9) ·
@@ -995,13 +995,15 @@
             <h3>Roadmap</h3>
             <ul class="roadmap">
               <li><span class="status done">cerradas</span> Fases 0–7, 4.5, 4.6 y 9 — M0–M7 y M9 <b>done</b> (editor, refs, animación, librería, export, MCP, demo, hardening)</li>
+              <li><span class="status done">cerrada</span> T050 — edición avanzada de path: nodos, segmentos, menú contextual, atajos y plantillas · 11 commits · smoke 79/79 · enmienda de alcance aprobada</li>
               <li><span class="status done">cerrada</span> T051 (issue #52) — iconos del popover Align corregidos (3 pares) y huella óptica 20×20 en los 9 iconos · commit <code>dd2f5e2</code></li>
+              <li><span class="status todo">backlog</span> T052 (grupos: fix parcial <code>1227a17</code>, sigue abierto) · T053 (manual de uso) · T047 — tickets abiertos</li>
               <li><span class="status todo">opcional</span> Fase 8 — módulo WASM vectorial (M8: <i>not started</i>, no ejecutada)</li>
             </ul>
             <div class="card" style="margin-top: 14px; font-size: 15.5px; line-height: 1.45">
               <b>Respuesta a la pregunta del curso:</b> el ciclo completo (specs → backlog →
               código → review → pruebas → demo) se aceleró con agentes, y la calidad se
-              sostuvo con las mismas compuertas para código IA: typecheck, lint, 1 064
+              sostuvo con las mismas compuertas para código IA: typecheck, lint, 1 264
               pruebas, revisiones con findings y aceptación humana por hito.
             </div>
           </div>

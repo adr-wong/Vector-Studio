@@ -25,6 +25,8 @@ Deliver a single web application that lets a user create and edit SVG graphics w
 
 - Conversion of raster images (PNG, JPG, etc.) to SVG — _tentative post-base candidate: auto-trace, see [10 — Auto-Trace (Tentative)](10-auto-trace-tentative.md); manual tracing over reference images is in scope._
 - Advanced vector editing (boolean operations, complex path manipulation beyond the path node editing listed in [02 — SVG Editor](02-svg-editor.md), mesh gradients, professional illustration tooling).
+  — _scope amendment approved by the human owner on 2026-12-14 (ticket 050,
+  [02](02-svg-editor.md) feature table)._
 - User accounts, authentication, cloud sync, or multi-user collaboration (file-based library export/import is in scope).
 
 ## Success criteria (conceptual)

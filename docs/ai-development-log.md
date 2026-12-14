@@ -1,7 +1,8 @@
 # AI Development Log — Vector Studio
 
 **Proyecto:** Vector Studio — editor de gráficos vectoriales (SVG) en el navegador,
-TypeScript estricto + Vite, sin frameworks. **Fecha de este registro:** 2026-12-13.
+TypeScript estricto + Vite, sin frameworks. **Fecha de este registro:** 2026-12-14
+(última actualización; el registro arrancó el 2026-12-13).
 **Alcance:** todo el desarrollo se ejecutó con flujos multiagente de IA (OpenCode)
 dirigidos por un humano; este documento es la evidencia de ese flujo (entregable del
 curso) y se apoya solo en fuentes verificables del repositorio.
@@ -71,7 +72,7 @@ runtime de OpenCode.
 | `test`          | Escribe y hace pasar los tests      | Re-delegado a `general` (log `:833`)    |
 | `debug`         | Causa raíz + parche mínimo          | Fix B2 → commit `965d5be`               |
 | `refactor`      | Refactor sin cambiar comportamiento | Fase 4.5: `1b5ea01`, `e8f9040`          |
-| `documentation` | Specs, planes y README al día       | 33 commits `docs(...)`                  |
+| `documentation` | Specs, planes y README al día       | 41 commits `docs(...)`                  |
 
 Detalle de la evidencia: el log maestro es
 [`orchestrator_output.txt`](../orchestrator_output.txt) (una sección por
@@ -321,11 +322,36 @@ en `specs/07-milestones.md:92`. Nunca bloquea las fases 7 ni 9.
 - **Resultado:** aceptación y sign-off humano 2026-12-13 →
   `plan/phase-09-hardening-release.md` → `done (2026-12-13)`; M9 → **done** en
   `specs/07-milestones.md` (el hallazgo queda como ticket 049).
-- **Post-cierre 2026-12-13:** T027 (`1eb1b4e`, escala 1x–4x) y T029 (`031ccc1`,
-  ámbito de Distribuir) cerrados; T050 creado (issue #51, post-entrega) → 51
-  tickets (49 cerrados / 2 abiertos) y **1064 tests**.
-- **T051 (issue #52) cerrado:** iconos del popover Align intercambiados (3 pares)
-  y huella óptica estándar 20×20 en los 9 iconos → commit `dd2f5e2`.
+- **Post-cierre (2026-12-13 → 2026-12-14):** T027 (`1eb1b4e`, escala 1x–4x) y
+  T029 (`031ccc1`, ámbito de Distribuir) cerrados; **T051 (issue #52) cerrado
+  ayer** — iconos del popover Align intercambiados (3 pares) y huella óptica
+  estándar 20×20 en los 9 iconos → commit `dd2f5e2`; T050 creado (issue #51,
+  post-entrega) y cerrado el 2026-12-14 (ver entrada siguiente). Estado
+  verificado el 2026-12-14: **53 tickets (50 cerrados / 3 abiertos)** y
+  **1264 tests**.
+
+### Post-cierre — T050 completo y backlog T050–T053 (2026-12-14)
+
+- **T050 · Edición avanzada de path — CERRADO/COMPLETADO (2026-12-14), 11
+  commits:** `26b30bf` (A1 modelo de nodos + serializador `d`), `64a1304` (A2
+  ops puras de nodo/segmento), `0f5662f` (B1 handles + hit-test), `71a2f16`
+  (B2 arrastre con 1 undo), `3513b24` (B3 Delete/Escape), `c4d5c0c` (C1 curvas
+  estilo Figma), `a84d379` (C3 polilínea abierta con Shift+Enter), `a56ca9e`
+  (D1a menú contextual de clic derecho), `2692d64` (D1b 7 atajos), `55f7374`
+  (D2 4 plantillas de path) y `6634fcd` (marker spec 02). Evidencia: checklist
+  `FIXES_PENDIENTES.txt`, `src/shared/geometry/path-model.ts`, `path-ops.ts`,
+  `src/host/ui/path-context-menu.ts`, smoke Playwright **79/79** en
+  `/tmp/opencode/t050-smoke/` (0 errores JS, red 100% localhost) y gates tsc 0
+  / lint 0/0 / **1264 tests**. Antes figuraba como «post-entrega».
+- **Enmienda de alcance de T050 (`d06e25c`) — aprobada por el humano el
+  2026-12-14:** spec 01 acota el out-of-scope («path node editing» queda en
+  alcance) y spec 02 añade 5 filas nuevas a la feature table + marker `[x]`;
+  el registro se hizo en los propios specs.
+- **T052 · Los grupos no propagan transformaciones a los hijos — ABIERTO, fix
+  parcial (`1227a17`):** «grupos propagan transformaciones a los hijos»
+  aplicado, pero el ticket sigue abierto (3 defectos; el markup inválido
+  `<group>` puede quedar pendiente) — sin inventar estado.
+- **T053 · Manual de uso faltante — ABIERTO** (nuevo; tarea, prioridad media).
 
 ---
 
@@ -338,15 +364,15 @@ Cada etapa del ciclo del curso tiene evidencia real en el repo:
 | Idea            | `specs/01-vision-and-scope.md` (visión, personas, alcance)              |
 | Descubrimiento  | `knowledge/` (solo lectura), `dump.sh` (`AGENTS.md` §2)                 |
 | Requerimientos  | `specs/01`…`specs/10` + `specs/README.md` (10 documentos)               |
-| Backlog         | `tickets/*.md` (51) + `scripts/tickets.py` + `tickets/README.md`        |
+| Backlog         | `tickets/*.md` (53) + `scripts/tickets.py` + `tickets/README.md`        |
 | UX/UI           | `plan/ui-redesign.md`, `ui-visual-layer.md`, `ui-visual-tasks-spec.md`  |
 | Arquitectura    | `plan/stack-addendum.md`, `document-model.md`, `folder-layout.md`       |
-| Desarrollo      | 40 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
+| Desarrollo      | 50 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
 | Code review     | `plan/phase-02-reference-images.md:49`, `phase-04-library-shapes.md:53` |
 | Testing         | `npm test`, `plan/phase-05-verification.md`, `scripts/mcp-smoke.ts`     |
 | Deployment      | `npm run build` → `dist/`; MCP vía `npm run mcp`; repo sin remote       |
 | Feedback        | Checklists de `pendiente-pruebas/` y `plan/pendiente-humano.md`         |
-| Mejoras         | Tickets abiertos 047/050; `plan/animation-improvements.md`              |
+| Mejoras         | Tickets abiertos 047/052/053; `plan/animation-improvements.md`          |
 
 Notas: en Code review vive además `evidencias/phase-07/review.md`; en Testing
 también `scripts/phase5-export-validation.ts`, `scripts/phase07-demo.ts`,
@@ -360,19 +386,20 @@ también `scripts/phase5-export-validation.ts`, `scripts/phase07-demo.ts`,
 
 ## 5. Métricas verificadas con comandos reales
 
-Todas ejecutadas el 2026-12-13 sobre el repo:
+Todas ejecutadas el 2026-12-14 sobre el repo:
 
 | Métrica         | Comando y resultado                                                        |
 | --------------- | -------------------------------------------------------------------------- |
-| Commits totales | `git rev-list --count HEAD` → **110**                                      |
-| Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-13                           |
-| Prefijos        | feat 40 · docs 38 · refactor 5 · fix 8 · resto 19                          |
-| Tests           | `npm test` → **1064 / 43** todos verdes                                    |
+| Commits totales | `git rev-list --count HEAD` → **124**                                      |
+| Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-14                           |
+| Prefijos        | feat 50 · docs 41 · fix 9 · refactor 5 · test 4 · chore 4 · resto 11       |
+| Tests           | `npm test` → **1264 / 48** todos verdes                                    |
 | Typecheck       | `npm run typecheck` → 0 errores                                            |
 | Lint            | `npm run lint` → 0 errores / 0 avisos                                      |
 | Typecheck MCP   | `npx tsc -p tsconfig.mcp.json` → 0                                         |
 | Specs           | `ls specs/` → **10** (01–10) + README; markers 46/60                       |
-| Tickets         | `python3 scripts/tickets.py list` → **51 total: 49 cerrados / 2 abiertos** |
+| Tickets         | `python3 scripts/tickets.py list` → **53 total: 50 cerrados / 3 abiertos** |
+| Issues (GitHub) | `gh issue list -R adr-wong/Vector-Studio --state all` → **50 C / 3 O**     |
 | Fases cerradas  | `grep 'Status' plan/phase-*.md` → **10 done** (1–7 + 4.5 + 4.6 + 9)        |
 | Hitos           | `specs/07-milestones.md` → **M0–M7 y M9 done**; M8 not started             |
 | Tools MCP       | `grep -c '^\| \`vs_' docs/mcp-api.md` → **82 / 8 grupos**                  |
@@ -380,12 +407,13 @@ Todas ejecutadas el 2026-12-13 sobre el repo:
 | Paridad demo    | `npm run phase07:compare` → GLOBAL idéntico (18 checks)                    |
 | Sesiones IA     | OpenCode `session_v2` → **220** (40 + 180 sub)                             |
 
-Notas: los prefijos suman 89 `feat`/`docs`/`refactor`/`fix` + 11 de
-`test`/`chore`/`style`/`build` y 8 commits sin prefijo convencional; los markers
-46/60 son el conteo al cierre de la Fase 9; en las 220 sesiones, `general` aparece
-149 veces y `orchestrator`/`quick-edit` 18 cada uno. El enunciado original del
-entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
-**49 / 2 de 51** (los tickets son locales y gitignored; cambian con el flujo).
+Notas: los prefijos suman 105 `feat`/`docs`/`refactor`/`fix` + 8 de
+`test`/`chore` + 3 de `style`/`build` y 8 commits sin prefijo convencional (124
+en total); los markers 46/60 son el conteo al cierre de la Fase 9; en las 220
+sesiones, `general` aparece 149 veces y `orchestrator`/`quick-edit` 18 cada uno.
+El enunciado original del entregable indicaba 44 cerrados / 4 abiertos: el
+conteo real verificado hoy es **50 / 3 de 53** (los tickets son locales y
+gitignored; cambian con el flujo).
 
 ---
 
@@ -460,6 +488,7 @@ entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
 | Skills instalados              | `.agents/skills/` + `skills-lock.json`                         |
 | Sesiones y modelos             | BD de OpenCode: tabla `session_v2`                             |
 | Commits por fase               | `git log --format='%h\|%ad\|%s' --date=short`                  |
+| Evidencia de T050 (path)       | `FIXES_PENDIENTES.txt` + smoke `/tmp/opencode/t050-smoke/`     |
 
 Detalle de la Fase 9: `evidencias/phase-09/success-criteria-record.md` (registro
 de los 7 criterios de éxito), `evidencias/phase-09/evidence-package.md` (índice
