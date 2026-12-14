@@ -48,5 +48,5 @@ Deliver a single web application that lets a user create and edit SVG graphics w
 ## Progress markers
 
 - [x] Scope approved and recorded in this document.
-- [ ] Out-of-scope items explicitly rejected during reviews (no feature creep).
-- [ ] Success criteria used as the acceptance baseline for later milestones.
+- [x] Out-of-scope items explicitly rejected during reviews (no feature creep). — out-of-scope audit Fase 9 sin violaciones (plan/phase-09-hardening-release.md §Verification evidence).
+- [x] Success criteria used as the acceptance baseline for later milestones. — success criteria demostrados en Fase 9 (evidencias/phase-09/success-criteria-record.md).

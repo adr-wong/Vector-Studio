@@ -1,7 +1,7 @@
 # UI Redesign — Tabbed Panels & Workspace Tabs
 
 **Maps to:** ticket 001 (reopen) · tickets 022 (future tab) · spec 02 (layout unspecified)
-**Status:** done (pending human acceptance) — T1–T6 implemented 2026-12-12
+**Status:** done (2026-12-13) — human acceptance recorded (T1–T6)
 **Requested:** 2026-12-09 by the human owner (informal)
 **Verdict:** VALID change, with conditions — see [Scope validity](#scope-validity).
 

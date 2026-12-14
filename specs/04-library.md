@@ -51,4 +51,4 @@ Persist created SVGs, user-made shapes, built-in shape presets, and reusable ani
 - [x] Built-in shape presets are browsable and insertable.
 - [x] Save selection as shape round-trips (save → insert reproduces geometry and styling).
 - [x] Export → import round-trip restores items on a clean library (backup/share scenario).
-- [ ] MCP tools reach parity with UI library operations. — Phase 6 (plan/phase-06-mcp-server.md owns MCP library tools; Phase 4 provides the mirrorable LibraryService layer).
+- [x] MCP tools reach parity with UI library operations. — Phase 6 closed 2026-12-13: `src/mcp/tools/library.test.ts` + `preset.test.ts` run the identical host call UI-side and MCP-side (see [05 — MCP Server](05-mcp-server.md)); Phase 4 provided the mirrorable LibraryService layer.

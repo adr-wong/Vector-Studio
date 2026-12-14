@@ -31,9 +31,9 @@ Use AI agents across the entire development lifecycle — requirements, design, 
 
 ## Progress markers
 
-- [ ] Spec sheet (this directory) produced with agent assistance and approved.
-- [ ] Every subsequent milestone records which agent activities were used.
-- [ ] At least one full implementation→review→test cycle executed with agent participation.
-- [ ] Agent review found and prevented at least one spec deviation (evidence retained).
-- [ ] Sample SVG assets created by an agent through MCP tools.
-- [ ] Documentation updated by agents in lockstep with each accepted milestone.
+- [x] Spec sheet (this directory) produced with agent assistance and approved. — M0 closed: "Specs approved by human owner (revision rounds complete); baseline committed to git" ([07 — Milestones](07-milestones.md), commit `b9b4283`).
+- [ ] Every subsequent milestone records which agent activities were used. — pending M8 decision (deferred).
+- [x] At least one full implementation→review→test cycle executed with agent participation. — Phase 2: agent code review REQUEST CHANGES → blocking findings fixed → re-verified with 303 tests ([plan/phase-02-reference-images.md](../plan/phase-02-reference-images.md)); Phase 4 repeats the cycle (0 BLOCKER, 12 findings fixed, 556 tests).
+- [x] Agent review found and prevented at least one spec deviation (evidence retained). — Phase-2 review found missing locked-reference guards and the fixes landed before phase acceptance ([plan/phase-02-reference-images.md](../plan/phase-02-reference-images.md)) = deviation prevented.
+- [x] Sample SVG assets created by an agent through MCP tools. — Phase 7 live agent run: 4/4 scenarios, SVGs + 7 session traces in `evidencias/phase-07/` ([plan/phase-07-agent-demo.md](../plan/phase-07-agent-demo.md)).
+- [x] Documentation updated by agents in lockstep with each accepted milestone. — every milestone-close commit touched `specs/` (`ddfad2b`→02/07, `88ce6c0`→02/07, `7c9bd6b`→03/07, `9ab128d`→04/07, `dfe1320`→09/07, `501c4da`→05/07, M7 close→05/07).

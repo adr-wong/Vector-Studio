@@ -1,7 +1,7 @@
 # Plan — Ajustes de formas: línea, polígono y path
 
 **Maps to:** spec 02 (SVG editor) · tickets **044** (línea), **045** (polígono), **046** (path) — `tickets/044-…`, `tickets/045-…`, `tickets/046-…`
-**Status:** `implemented (pending human acceptance) — T-S1…T-S5 done 2026-12-12`
+**Status:** `done (2026-12-13) — human acceptance recorded (T-S1…T-S5)`
 **Date:** 2026-12-12
 **Fuente:** petición del humano (2026-12-12, literal):
 > «Quiero hacer ajustes a algunas formas. Línea no me hace sentido que se ajuste como rectángulo o elipse dado que solo necesita 2 puntos. Lo otro: herramientas de dibujo para polígono y path, ya que no es intuitivo escribir los puntos manualmente. En path tocaría hacer un estudio de qué método sería el indicado para hacerlo user-friendly.»

@@ -1,7 +1,7 @@
 # Plan — Mejoras al sistema de animaciones (vaivén / columpio)
 
 **Maps to:** spec 03 (animations) · spec 04 (preset, solo Opción B) · ticket **043** (`tickets/043-…`) — el ticket 001 no aplica (es UX de diseño de plano, `tickets/001-…`).
-**Status:** `implemented (pending human acceptance) — T-A1…T-B2 done 2026-12-12`
+**Status:** `done (2026-12-13) — human acceptance recorded (T-A1…T-B2; ticket 043 already closed)`
 **Date:** 2026-12-12
 **Decisiones humanas (2026-12-12, literales):**
 - **Alcance: Opción B** (A: campo `alternate` + checkbox «Ida y vuelta» + SMIL `values` de 2 tramos en ambos pipelines · + pivot de rotación · + preset «Vaivén» en la librería)
