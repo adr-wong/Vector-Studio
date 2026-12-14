@@ -301,15 +301,26 @@ Trabajo de backlog sin romper las gates, todo con plan aprobado antes de ejecuta
 `plan/phase-08-wasm-module.md`: `not started · Optional`; M8 sigue `not started`
 en `specs/07-milestones.md:92`. Nunca bloquea las fases 7 ni 9.
 
-### Fase 9 — Hardening & Release Readiness · M9 — **en curso**
+### Fase 9 — Hardening & Release Readiness · M9 — **done** (2026-12-13)
 
-Otra sesión está cerrando esta fase ahora mismo; este registro **no toca** sus
-archivos. Evidencia visible del trabajo en curso (solo lectura): `git status`
-muestra `specs/02`, `specs/04` y `specs/06` con markers en edición, el script
-nuevo `scripts/phase09-success-criteria.ts` sin trackear y el paquete de
-evidencia `evidencias/phase-09/` (C1–C5 + `verification.json`). El archivo
-`plan/phase-09-hardening-release.md` aún dice `not started` y la fila M9 sigue
-`not started` en `specs/07-milestones.md:93` — se actualizarán en su cierre.
+- **Criterios de éxito 7/7 demostrados** — C3 (trazado manual con polígonos)
+  aceptado por el humano 2026-12-13; registro en
+  `evidencias/phase-09/success-criteria-record.md` y verificación máquina con
+  `scripts/phase09-success-criteria.ts` → `verification.json` (43/43 checks).
+- **Regresión completa verde** al cierre (lint 0/0, typecheck 0, 43 archivos);
+  performance sanity **WAIVED** porque la Fase 8 (WASM, opcional) no se ejecutó.
+- **Documentation sweep + auditoría de alcance:** 6 marcadores `[ ]`→`[x]` con
+  evidencia y 3 más al cierre (`specs/01`, `specs/06`); auditoría **SIN
+  violaciones** (auto-trace sigue tentative, spec 10).
+- **Hallazgo nuevo del ciclo:** ticket 049 — el export SVG omitía
+  `fill`/`stroke`/`opacity` en los elementos `<text>` → fix `3cb0b7b` + test de
+  regresión en `export.test.ts`, cerrado el mismo día.
+- **Commits de cierre:** `335ac6c` (script de criterios), `55cc888` (cierre de
+  fase), `213a79a` (muestras SVG usadas como evidencia del repro); paquete de
+  evidencia en `evidencias/phase-09/`.
+- **Resultado:** aceptación y sign-off humano 2026-12-13 →
+  `plan/phase-09-hardening-release.md` → `done (2026-12-13)`; M9 → **done** en
+  `specs/07-milestones.md` (el hallazgo queda como ticket 049).
 
 ---
 
@@ -322,7 +333,7 @@ Cada etapa del ciclo del curso tiene evidencia real en el repo:
 | Idea            | `specs/01-vision-and-scope.md` (visión, personas, alcance)              |
 | Descubrimiento  | `knowledge/` (solo lectura), `dump.sh` (`AGENTS.md` §2)                 |
 | Requerimientos  | `specs/01`…`specs/10` + `specs/README.md` (10 documentos)               |
-| Backlog         | `tickets/*.md` (48) + `scripts/tickets.py` + `tickets/README.md`        |
+| Backlog         | `tickets/*.md` (49) + `scripts/tickets.py` + `tickets/README.md`        |
 | UX/UI           | `plan/ui-redesign.md`, `ui-visual-layer.md`, `ui-visual-tasks-spec.md`  |
 | Arquitectura    | `plan/stack-addendum.md`, `document-model.md`, `folder-layout.md`       |
 | Desarrollo      | 38 commits `feat(...)`; árbol `src/host`, `src/shared`, `src/mcp`       |
@@ -346,30 +357,30 @@ también `scripts/phase5-export-validation.ts`, `scripts/phase07-demo.ts`,
 
 Todas ejecutadas el 2026-12-13 sobre el repo:
 
-| Métrica         | Comando y resultado                                              |
-| --------------- | ---------------------------------------------------------------- |
-| Commits totales | `git rev-list --count HEAD` → **96**                             |
-| Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-13                 |
-| Prefijos        | feat 38 · docs 33 · refactor 6 · fix 6 · resto 10                |
-| Tests           | `npm test` → **1049 / 43** todos verdes                          |
-| Typecheck       | `npm run typecheck` → 0 errores                                  |
-| Lint            | `npm run lint` → 0 errores / 0 avisos                            |
-| Typecheck MCP   | `npx tsc -p tsconfig.mcp.json` → 0                               |
-| Specs           | `ls specs/` → **10** (01–10) + README; markers 43/60             |
-| Tickets         | `python3 scripts/tickets.py list` → **45 cerrados / 3 abiertos** |
-| Fases cerradas  | `grep 'Status' plan/phase-*.md` → **9 done** (1–7 + 4.5 + 4.6)   |
-| Hitos           | `specs/07-milestones.md` → **M0–M7 done**; M8/M9 not started     |
-| Tools MCP       | `grep -c '^\| \`vs_' docs/mcp-api.md` → **82 / 8 grupos**        |
-| Smoke MCP       | `npm run mcp:smoke` → **15/15** (tools/list = contrato)          |
-| Paridad demo    | `npm run phase07:compare` → GLOBAL idéntico (18 checks)          |
-| Sesiones IA     | OpenCode `session_v2` → **220** (40 + 180 sub)                   |
+| Métrica         | Comando y resultado                                                        |
+| --------------- | -------------------------------------------------------------------------- |
+| Commits totales | `git rev-list --count HEAD` → **104**                                      |
+| Rango de fechas | `git log --date=short` → 2026-11-24 … 2026-12-13                           |
+| Prefijos        | feat 38 · docs 37 · refactor 6 · fix 7 · resto 16                          |
+| Tests           | `npm test` → **1050 / 43** todos verdes                                    |
+| Typecheck       | `npm run typecheck` → 0 errores                                            |
+| Lint            | `npm run lint` → 0 errores / 0 avisos                                      |
+| Typecheck MCP   | `npx tsc -p tsconfig.mcp.json` → 0                                         |
+| Specs           | `ls specs/` → **10** (01–10) + README; markers 46/60                       |
+| Tickets         | `python3 scripts/tickets.py list` → **49 total: 46 cerrados / 3 abiertos** |
+| Fases cerradas  | `grep 'Status' plan/phase-*.md` → **10 done** (1–7 + 4.5 + 4.6 + 9)        |
+| Hitos           | `specs/07-milestones.md` → **M0–M7 y M9 done**; M8 not started             |
+| Tools MCP       | `grep -c '^\| \`vs_' docs/mcp-api.md` → **82 / 8 grupos**                  |
+| Smoke MCP       | `npm run mcp:smoke` → **15/15** (tools/list = contrato)                    |
+| Paridad demo    | `npm run phase07:compare` → GLOBAL idéntico (18 checks)                    |
+| Sesiones IA     | OpenCode `session_v2` → **220** (40 + 180 sub)                             |
 
-Notas: los prefijos suman 86 `feat`/`docs`/`refactor`/`fix` + 10 de
-`test`/`chore`/`style`/`build`/otros; los markers 43/60 son una instantánea
-durante la Fase 9 (crece con su cierre); en las 220 sesiones, `general` aparece
+Notas: los prefijos suman 88 `feat`/`docs`/`refactor`/`fix` + 11 de
+`test`/`chore`/`style`/`build` y 5 commits sin prefijo convencional; los markers
+46/60 son el conteo al cierre de la Fase 9; en las 220 sesiones, `general` aparece
 149 veces y `orchestrator`/`quick-edit` 18 cada uno. El enunciado original del
 entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
-**45 / 3** (los tickets son locales y gitignored; cambian con el flujo).
+**46 / 3 de 49** (los tickets son locales y gitignored; cambian con el flujo).
 
 ---
 
@@ -426,24 +437,29 @@ entregable indicaba 44 cerrados / 4 abiertos: el conteo real verificado hoy es
 
 ## 7. Evidencia y trazabilidad
 
-| Qué demuestra                  | Dónde vive                                               |
-| ------------------------------ | -------------------------------------------------------- |
-| Log del orquestador            | `orchestrator_output.txt` (1626 líneas, solo lectura)    |
-| Estado y verificación de fases | `plan/phase-*.md` (`Status` + `Verification evidence`)   |
-| Ciclo de vida y reglas         | `plan/README.md` (gates y aceptación)                    |
-| Contrato del flujo AI          | `specs/06-ai-development-workflow.md`                    |
-| Hitos M0–M9                    | `specs/07-milestones.md` (evidencia por hito)            |
-| Especificaciones               | `specs/01`…`specs/10` + `specs/README.md`                |
-| Backlog de tickets             | `tickets/*.md` + `python3 scripts/tickets.py list`       |
-| Prueba humana                  | `pendiente-pruebas/01`…`08` + `plan/pendiente-humano.md` |
-| Contrato de las 82 tools       | `docs/mcp-api.md` + `src/mcp/inventory.test.ts`          |
-| Demo de agente                 | `demo/BRIEF.md`, `demo/AGENTS.md`, `demo/opencode.json`  |
-| Evidencia de la Fase 7         | `evidencias/phase-07/` (transcripts, SVGs, review)       |
-| Evidencia de la Fase 9         | `evidencias/phase-09/` + `phase09-success-criteria.ts`   |
-| Guía de roles y skills         | `AGENTS.md` (secciones 3, 5, 7)                          |
-| Skills instalados              | `.agents/skills/` + `skills-lock.json`                   |
-| Sesiones y modelos             | BD de OpenCode: tabla `session_v2`                       |
-| Commits por fase               | `git log --format='%h\|%ad\|%s' --date=short`            |
+| Qué demuestra                  | Dónde vive                                                     |
+| ------------------------------ | -------------------------------------------------------------- |
+| Log del orquestador            | `orchestrator_output.txt` (1626 líneas, solo lectura)          |
+| Estado y verificación de fases | `plan/phase-*.md` (`Status` + `Verification evidence`)         |
+| Ciclo de vida y reglas         | `plan/README.md` (gates y aceptación)                          |
+| Contrato del flujo AI          | `specs/06-ai-development-workflow.md`                          |
+| Hitos M0–M9                    | `specs/07-milestones.md` (evidencia por hito)                  |
+| Especificaciones               | `specs/01`…`specs/10` + `specs/README.md`                      |
+| Backlog de tickets             | `tickets/*.md` + `python3 scripts/tickets.py list`             |
+| Prueba humana                  | `pendiente-pruebas/01`…`08` + `plan/pendiente-humano.md`       |
+| Contrato de las 82 tools       | `docs/mcp-api.md` + `src/mcp/inventory.test.ts`                |
+| Demo de agente                 | `demo/BRIEF.md`, `demo/AGENTS.md`, `demo/opencode.json`        |
+| Evidencia de la Fase 7         | `evidencias/phase-07/` (transcripts, SVGs, review)             |
+| Evidencia de la Fase 9         | `evidencias/phase-09/` + `scripts/phase09-success-criteria.ts` |
+| Guía de roles y skills         | `AGENTS.md` (secciones 3, 5, 7)                                |
+| Skills instalados              | `.agents/skills/` + `skills-lock.json`                         |
+| Sesiones y modelos             | BD de OpenCode: tabla `session_v2`                             |
+| Commits por fase               | `git log --format='%h\|%ad\|%s' --date=short`                  |
+
+Detalle de la Fase 9: `evidencias/phase-09/success-criteria-record.md` (registro
+de los 7 criterios de éxito), `evidencias/phase-09/evidence-package.md` (índice
+del ciclo de vida, spec 06) y `scripts/phase09-success-criteria.ts` (verificación
+máquina → `verification.json`, 43/43 checks PASS).
 
 **Regla de este registro:** es un entregable de solo creación
 (`docs/ai-development-log.md`); ninguna otra fuente fue modificada para

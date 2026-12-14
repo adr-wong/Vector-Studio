@@ -777,10 +777,10 @@
               <span class="dnum">1</span>
               <h3>Repo Git con historial</h3>
             </div>
-            <p class="metric">96 <small>commits</small> · 48 <small>issues</small></p>
+            <p class="metric">104 <small>commits</small> · 49 <small>issues</small></p>
             <ul>
-              <li>Rama <b>master</b> (única en el remoto) — commits directos, 0 PRs.</li>
-              <li>48 issues en GitHub sincronizados con <code>tickets/</code>: 45 cerrados · 3 abiertos.</li>
+              <li>Rama <b>master</b> (única en el remoto) — commits directos + <b>1 PR merged</b> (#49).</li>
+              <li>49 issues en GitHub sincronizados con <code>tickets/</code>: 46 cerrados · 3 abiertos.</li>
               <li>Un commit por cambio lógico; fases cerradas con mensaje <code>docs(phaseN)</code>.</li>
             </ul>
             <div class="links">
@@ -838,9 +838,10 @@
               <span class="dnum">4</span>
               <h3>Pruebas automatizadas</h3>
             </div>
-            <p class="metric">1 049 <small>unitarias · 43 archivos</small></p>
+            <p class="metric">1 050 <small>unitarias · 43 archivos</small></p>
             <ul>
               <li><code>npm test</code> (Vitest + jsdom) en verde · typecheck y lint 0 errores.</li>
+              <li>Bug hallado en la Fase 9 y corregido (ticket 049, fix <code>3cb0b7b</code>): +1 test de regresión.</li>
               <li><b>Paridad MCP ↔ UI</b>: 25 casos doc/elemento + 9 de referencia + selección/animación/librería/preset.</li>
               <li><code>npm run mcp:smoke</code> → 15/15 sobre stdio real (tools/list = 82/8 grupos).</li>
             </ul>
@@ -863,14 +864,14 @@
         <p class="muted" style="font-size: 14.5px">
           Fuente: <a href="../../docs/ai-development-log.md">docs/ai-development-log.md</a>
           (2026-12-13) · respaldo: specs/06-ai-development-workflow · specs/07-milestones ·
-          git log · orchestrator_output.txt (1 626 líneas)
+          git log · orchestrator_output.txt (1 821 líneas)
         </p>
 
         <div class="metrics-strip">
-          <div class="pill"><b>96</b><span>commits (24-nov → 13-dic)</span></div>
-          <div class="pill"><b>M0–M7</b><span>8 hitos cerrados · M8/M9 no iniciados</span></div>
-          <div class="pill"><b>1 049</b><span>pruebas · 43 archivos</span></div>
-          <div class="pill"><b>45/48</b><span>tickets cerrados</span></div>
+          <div class="pill"><b>104</b><span>commits (24-nov → 13-dic)</span></div>
+          <div class="pill"><b>M0–M7 · M9</b><span>9 hitos done · M8 (WASM) no ejecutada</span></div>
+          <div class="pill"><b>1 050</b><span>pruebas · 43 archivos</span></div>
+          <div class="pill"><b>46/49</b><span>tickets cerrados</span></div>
           <div class="pill"><b>219</b><span>sesiones OpenCode (40 + 179 sub)</span></div>
           <div class="pill"><b>3</b><span>revisiones con findings</span></div>
         </div>
@@ -887,7 +888,7 @@
             <tr>
               <td>orchestrator</td>
               <td>Agente primario: descompone, delega en subagentes, verifica, reintenta y trackea el estado entre sesiones.</td>
-              <td>orchestrator_output.txt (1 626 líneas) · cierres de fase 501c4da, dfe1320</td>
+              <td>orchestrator_output.txt (1 821 líneas) · cierres de fase 501c4da, dfe1320</td>
             </tr>
             <tr>
               <td>general</td>
@@ -917,7 +918,7 @@
             <tr>
               <td>documentation</td>
               <td>Mantiene specs, planes, README y docs en sincronía con el código.</td>
-              <td>33 commits docs(…) · cierres 2500bbd, b187101, aa22f30</td>
+              <td>35 commits docs(…) · cierres 2500bbd, b187101, aa22f30</td>
             </tr>
           </tbody>
         </table>
@@ -927,12 +928,12 @@
           <div class="step"><b>Idea</b><span>specs/01-vision-and-scope.md</span></div>
           <div class="step"><b>Descubrimiento</b><span>knowledge/ · plan/ui-visual-layer.md</span></div>
           <div class="step"><b>Requerimientos</b><span>specs/01–10 + README</span></div>
-          <div class="step"><b>Backlog</b><span>tickets/ (48) + scripts/tickets.py</span></div>
+          <div class="step"><b>Backlog</b><span>tickets/ (49) + scripts/tickets.py</span></div>
           <div class="step"><b>UX/UI</b><span>plan/ui-redesign.md · tickets 030–037</span></div>
           <div class="step"><b>Arquitectura</b><span>plan/stack-addendum · document-model</span></div>
           <div class="step"><b>Desarrollo</b><span>38 commits feat(…) · src/host · src/mcp</span></div>
           <div class="step"><b>Code review</b><span>phase-02:49 · phase-04:53 · review.md</span></div>
-          <div class="step"><b>Testing</b><span>npm test 1 049/43 · mcp:smoke · phase07</span></div>
+          <div class="step"><b>Testing</b><span>npm test 1 050/43 · mcp:smoke · phase07</span></div>
           <div class="step"><b>Deployment</b><span>npm run build → dist/ · npm run mcp</span></div>
           <div class="step"><b>Feedback</b><span>checklists pendiente-pruebas/01–08</span></div>
           <div class="step"><b>Mejoras</b><span>tickets 027/029/047 · specs/10 (diferida)</span></div>
@@ -993,14 +994,13 @@
           <div>
             <h3>Roadmap</h3>
             <ul class="roadmap">
-              <li><span class="status done">cerradas</span> Fases 0–7 (M0–M7: editor, refs, animación, librería, export, MCP, demo)</li>
-              <li><span class="status todo">opcional</span> Fase 8 — módulo WASM vectorial (M8: <i>not started</i>)</li>
-              <li><span class="status todo">en curso</span> Fase 9 — hardening &amp; release readiness (M9)</li>
+              <li><span class="status done">cerradas</span> Fases 0–7, 4.5, 4.6 y 9 — M0–M7 y M9 <b>done</b> (editor, refs, animación, librería, export, MCP, demo, hardening)</li>
+              <li><span class="status todo">opcional</span> Fase 8 — módulo WASM vectorial (M8: <i>not started</i>, no ejecutada)</li>
             </ul>
             <div class="card" style="margin-top: 14px; font-size: 15.5px; line-height: 1.45">
               <b>Respuesta a la pregunta del curso:</b> el ciclo completo (specs → backlog →
               código → review → pruebas → demo) se aceleró con agentes, y la calidad se
-              sostuvo con las mismas compuertas para código IA: typecheck, lint, 1 049
+              sostuvo con las mismas compuertas para código IA: typecheck, lint, 1 050
               pruebas, revisiones con findings y aceptación humana por hito.
             </div>
           </div>
