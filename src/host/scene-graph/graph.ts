@@ -77,6 +77,14 @@ function referenceImagesChanged(
   return false;
 }
 
+/**
+ * Scope of a distribute operation (ticket T029):
+ * - `'selection'` (default): repartes within the selected elements (the
+ *   outermost selected centers — Phase 4.6 behavior, unchanged).
+ * - `'page'`: repartes across the whole document (page) bounds.
+ */
+export type DistributeScope = 'selection' | 'page';
+
 export class DocumentGraph extends EventTarget {
   private document: Document;
   private undoStack: HistoryEntry[] = [];
@@ -968,23 +976,51 @@ export class DocumentGraph extends EventTarget {
     return true;
   }
 
-  /** Distribute elements evenly along an axis. */
-  distributeElements(ids: string[], axis: 'horizontal' | 'vertical'): boolean {
+  /**
+   * Distribute elements evenly along an axis.
+   *
+   * `scope` (ticket T029) picks the area the reparto spans:
+   * - `'selection'` (default): the outermost selected CENTERS — the Phase
+   *   4.6 behavior, unchanged.
+   * - `'page'`: the whole document (0..width/height), inset by half the
+   *   largest selected element along the axis so the extreme elements stay
+   *   fully inside the page.
+   */
+  distributeElements(
+    ids: string[],
+    axis: 'horizontal' | 'vertical',
+    scope: DistributeScope = 'selection',
+  ): boolean {
     const elements = ids.map((id) => this.getElement(id)).filter((e): e is Element => !!e);
     if (elements.length < 3) return false;
 
     const boxes = elements.map((e) => getElementBounds(e));
+    // Anchor span of the reparto: first → last target CENTER.
+    const horizontal = axis === 'horizontal';
+    let anchorStart: number;
+    let anchorEnd: number;
+    if (scope === 'page') {
+      const pageSpan = horizontal ? this.document.width : this.document.height;
+      const inset = Math.min(
+        Math.max(...boxes.map((b) => (horizontal ? b.width : b.height))) / 2,
+        pageSpan / 2,
+      );
+      anchorStart = inset;
+      anchorEnd = pageSpan - inset;
+    } else {
+      const centers = boxes.map((b) => (horizontal ? b.centerX : b.centerY));
+      anchorStart = Math.min(...centers);
+      anchorEnd = Math.max(...centers);
+    }
+    const step = (anchorEnd - anchorStart) / (boxes.length - 1);
+
     this.snapshotAndApply('reorder-element', (doc) => {
       if (axis === 'horizontal') {
-        // Sort by center X, distribute centers evenly between first and last.
+        // Sort by center X, distribute centers evenly across the anchor span.
         const indexed = boxes.map((b, i) => ({ index: i, cx: b.centerX }));
         indexed.sort((a, b) => a.cx - b.cx);
-        const first = indexed[0];
-        const last = indexed[indexed.length - 1];
-        const span = last.cx - first.cx;
-        const step = span / (indexed.length - 1);
         for (let i = 0; i < indexed.length; i++) {
-          const targetCx = first.cx + step * i;
+          const targetCx = anchorStart + step * i;
           const el = doc.elements.find((e) => e.id === elements[indexed[i].index].id);
           if (!el) continue;
           const props = { ...el.properties };
@@ -1018,12 +1054,8 @@ export class DocumentGraph extends EventTarget {
       } else {
         const indexed = boxes.map((b, i) => ({ index: i, cy: b.centerY }));
         indexed.sort((a, b) => a.cy - b.cy);
-        const first = indexed[0];
-        const last = indexed[indexed.length - 1];
-        const span = last.cy - first.cy;
-        const step = span / (indexed.length - 1);
         for (let i = 0; i < indexed.length; i++) {
-          const targetCy = first.cy + step * i;
+          const targetCy = anchorStart + step * i;
           const el = doc.elements.find((e) => e.id === elements[indexed[i].index].id);
           if (!el) continue;
           const props = { ...el.properties };

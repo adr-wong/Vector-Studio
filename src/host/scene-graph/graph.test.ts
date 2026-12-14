@@ -586,6 +586,65 @@ describe('DocumentGraph — align / distribute', () => {
     expect(g.alignElements([ids[0]], 'left')).toBe(false);
     expect(g.distributeElements([ids[0], ids[1]], 'horizontal')).toBe(false);
   });
+
+  /* --- Ticket T029: distribute scope ('selection' default | 'page') --- */
+
+  it('explicit "selection" scope is identical to omitting it (T029)', () => {
+    const run = (scope?: 'selection' | 'page'): number[] => {
+      g.setElementPosition(ids[0], 0, 0);
+      g.setElementPosition(ids[1], 60, 50);
+      g.setElementPosition(ids[2], 300, 100);
+      g.distributeElements(ids, 'horizontal', scope);
+      return ids.map((id) => g.getElement(id)!.properties.x ?? 0);
+    };
+    // Uneven spacing (centers 50 / 110 / 350) so selection-scope moves them.
+    expect(run('selection')).toEqual(run(undefined));
+    expect(run('selection')).toEqual([0, 150, 300]);
+  });
+
+  it('scope "page" spreads the centers across the whole document (T029)', () => {
+    // Default page is 800×600; default rect is 100×60 → inset 50 / 30.
+    g.distributeElements(ids, 'horizontal', 'page');
+    const xs = ids.map((id) => g.getElement(id)!.properties.x ?? 0);
+    expect(xs).toEqual([0, 350, 700]); // centers 50 / 400 / 750, inside 800
+
+    g.distributeElements(ids, 'vertical', 'page');
+    const ys = ids.map((id) => g.getElement(id)!.properties.y ?? 0);
+    expect(ys).toEqual([0, 270, 540]); // centers 30 / 300 / 570, inside 600
+  });
+
+  it('scope "page" differs from the default selection scope (T029)', () => {
+    g.distributeElements(ids, 'horizontal');
+    const selectionScope = ids.map((id) => g.getElement(id)!.properties.x ?? 0);
+
+    g.setElementPosition(ids[0], 0, 0);
+    g.setElementPosition(ids[1], 100, 50);
+    g.setElementPosition(ids[2], 200, 100);
+    g.distributeElements(ids, 'horizontal', 'page');
+    const pageScope = ids.map((id) => g.getElement(id)!.properties.x ?? 0);
+
+    // Selection: already-even centers stay put. Page: spread over 800pt.
+    expect(selectionScope).toEqual([0, 100, 200]);
+    expect(pageScope).toEqual([0, 350, 700]);
+    expect(pageScope).not.toEqual(selectionScope);
+  });
+
+  it('scope "page" insets by the LARGEST element so it stays fully on the page (T029)', () => {
+    g.resizeElement(ids[0], 40, 20);
+    g.resizeElement(ids[1], 100, 60);
+    g.resizeElement(ids[2], 160, 100);
+    g.setElementPosition(ids[0], 0, 0); // center 20
+    g.setElementPosition(ids[1], 100, 0); // center 150
+    g.setElementPosition(ids[2], 300, 0); // center 380
+
+    g.distributeElements(ids, 'horizontal', 'page');
+
+    // Inset = max width / 2 = 80 → anchors 80..720 (step 320).
+    const boxes = ids.map((id) => getElementBounds(g.getElement(id)!));
+    expect(boxes.map((b) => b.centerX)).toEqual([80, 400, 720]);
+    expect(boxes[0].left).toBeGreaterThanOrEqual(0);
+    expect(boxes[2].right).toBe(800); // the widest rect ends exactly at the edge
+  });
 });
 
 describe('DocumentGraph — group / ungroup', () => {

@@ -246,6 +246,78 @@ describe('ToolPanel — arrange section: align / distribute (Phase 4.6 B1+B2)', 
   });
 });
 
+describe('ToolPanel — distribute scope: selection vs page (ticket T029)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let root: HTMLElement;
+  let ids: string[];
+
+  /** Re-dispatch the app's selection → graph forward (see app.ts wiring). */
+  const notifySelection = (): void => {
+    graph.dispatchEvent(new CustomEvent('selectionchange'));
+  };
+
+  const x = (id: string): number => graph.getElement(id)?.properties.x ?? 0;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument(); // default page: 800×600
+    ids = [graph.addElement('rect').id, graph.addElement('rect').id, graph.addElement('rect').id];
+    // Default rect is 100×60; evenly spaced centers → selection scope is a no-op.
+    graph.setElementPosition(ids[0], 0, 0);
+    graph.setElementPosition(ids[1], 100, 50);
+    graph.setElementPosition(ids[2], 200, 100);
+
+    selection = new Selection();
+    selection.set(ids);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    root = new ToolPanel({ container }, graph, selection).getElement();
+  });
+
+  it('offers a Selección/Página toggle defaulting to Selección (aria-pressed)', () => {
+    const sel = button(root, 'Selección');
+    const page = button(root, 'Página');
+
+    expect(sel.getAttribute('aria-pressed')).toBe('true');
+    expect(page.getAttribute('aria-pressed')).toBe('false');
+
+    page.click();
+    expect(sel.getAttribute('aria-pressed')).toBe('false');
+    expect(page.getAttribute('aria-pressed')).toBe('true');
+
+    sel.click();
+    expect(sel.getAttribute('aria-pressed')).toBe('true');
+    expect(page.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('the default (Selección) scope keeps the selection-space behavior', () => {
+    button(root, 'Distribuir horizontal').click();
+
+    // Centers 50/150/250 are already even inside the selection → unchanged.
+    expect(ids.map((id) => x(id) + 50)).toEqual([50, 150, 250]);
+  });
+
+  it('switching the scope to Página distributes across the whole page', () => {
+    button(root, 'Página').click();
+    button(root, 'Distribuir horizontal').click();
+
+    // 800pt page, 100-wide rects → inset 50 → centers 50/400/750.
+    expect(ids.map((id) => x(id))).toEqual([0, 350, 700]);
+  });
+
+  it('the scope toggle itself is not gated by the selection (only Distribuir is)', () => {
+    selection.set([]);
+    notifySelection();
+
+    expect(button(root, 'Distribuir horizontal').disabled).toBe(true);
+    expect(button(root, 'Distribuir vertical').disabled).toBe(true);
+    expect(button(root, 'Selección').disabled).toBe(false);
+    expect(button(root, 'Página').disabled).toBe(false);
+  });
+});
+
 describe('ToolPanel — Polygon button draw-mode hook (plan B2 / T-S3)', () => {
   let graph: DocumentGraph;
   let selection: Selection;

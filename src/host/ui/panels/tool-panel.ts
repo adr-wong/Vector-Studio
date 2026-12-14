@@ -4,7 +4,7 @@
  * Strict TypeScript. No `any`.
  */
 
-import type { DocumentGraph } from '../../scene-graph/graph.js';
+import type { DistributeScope, DocumentGraph } from '../../scene-graph/graph.js';
 import type { Selection } from '../../scene-graph/selection.js';
 import { ADDABLE_ELEMENT_TYPES } from '../../../shared/elements.js';
 
@@ -485,6 +485,47 @@ export class ToolPanel {
     });
 
     // Distribute: horizontal + vertical (the graph needs ≥3 elements).
+    //
+    // Distribute scope (ticket T029): selection space (default) vs the whole
+    // page. Local popover state — it survives open/close (same DOM node) but
+    // is not persisted between sessions; only the two Distribuir buttons read
+    // it. The active option is marked with `aria-pressed` + the existing
+    // `.vs-btn--outline` variant (no new styles).
+    let distributeScope: DistributeScope = 'selection';
+
+    const scopeLabel = document.createElement('div');
+    scopeLabel.className = 'vs-section-title';
+    scopeLabel.textContent = 'Ámbito';
+    popover.appendChild(scopeLabel);
+
+    const scopeRow = document.createElement('div');
+    scopeRow.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 6px;';
+    popover.appendChild(scopeRow);
+
+    const scopeButtons: Array<{ scope: DistributeScope; btn: HTMLButtonElement }> = [];
+    const setScope = (next: DistributeScope): void => {
+      distributeScope = next;
+      for (const entry of scopeButtons) {
+        const active = entry.scope === next;
+        entry.btn.setAttribute('aria-pressed', String(active));
+        entry.btn.classList.toggle('vs-btn--outline', active);
+      }
+    };
+    for (const scope of ['selection', 'page'] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'vs-btn';
+      b.textContent = scope === 'selection' ? 'Selección' : 'Página';
+      b.title =
+        scope === 'selection'
+          ? 'Distribuir en el espacio de la selección'
+          : 'Distribuir en toda la página';
+      b.addEventListener('click', () => setScope(scope));
+      scopeButtons.push({ scope, btn: b });
+      scopeRow.appendChild(b);
+    }
+    setScope('selection'); // default: selection scope
+
     const distributeBtns = document.createElement('div');
     distributeBtns.style.cssText = 'display: grid; grid-template-columns: 1fr; gap: 6px;';
     popover.appendChild(distributeBtns);
@@ -493,7 +534,11 @@ export class ToolPanel {
       'Distribuir horizontal',
       'Distribuir horizontalmente (mín. 3 elementos)',
       () => {
-        this.graph.distributeElements([...this.selection.idsSnapshot], 'horizontal');
+        this.graph.distributeElements(
+          [...this.selection.idsSnapshot],
+          'horizontal',
+          distributeScope,
+        );
       },
     );
     makeArrangeBtn(
@@ -501,7 +546,7 @@ export class ToolPanel {
       'Distribuir vertical',
       'Distribuir verticalmente (mín. 3 elementos)',
       () => {
-        this.graph.distributeElements([...this.selection.idsSnapshot], 'vertical');
+        this.graph.distributeElements([...this.selection.idsSnapshot], 'vertical', distributeScope);
       },
     );
 
