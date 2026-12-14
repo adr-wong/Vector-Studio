@@ -246,6 +246,178 @@ describe('ToolPanel — arrange section: align / distribute (Phase 4.6 B1+B2)', 
   });
 });
 
+describe('ToolPanel — Align popover icons: correct glyph + ONE standard footprint (T051)', () => {
+  /** label → the guide stroke that MUST render on that icon (semantics). */
+  const ALIGN_GUIDES: Record<string, string> = {
+    'Izq.': 'M2 2v20', // vertical line on the LEFT edge → align left
+    Centro: 'M12 2v20', // vertical line in the MIDDLE → horizontal centering
+    'Der.': 'M22 22V2', // vertical line on the RIGHT edge → align right
+    Arriba: 'M22 2H2', // horizontal line on the TOP edge → align top
+    Medio: 'M2 12h20', // horizontal line in the MIDDLE → vertical centering
+    Abajo: 'M22 22H2', // horizontal line on the BOTTOM edge → align bottom
+  };
+
+  /** The standard footprint (T051): centered 20×20 box of the 24×24 viewBox. */
+  const STANDARD_BOX = { x0: 2, y0: 2, x1: 22, y1: 22 };
+
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    const ids = [graph.addElement('rect').id, graph.addElement('rect').id];
+    selection = new Selection();
+    selection.set(ids);
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    root = new ToolPanel({ container }, graph, selection).getElement();
+  });
+
+  /** The popover's 9 icons: the `Align ▾` trigger + 6 align + 2 distribute. */
+  const popoverIcons = (): SVGSVGElement[] =>
+    Array.from(root.querySelectorAll('.vs-align-wrap svg'));
+
+  it('renders each align icon with ITS guide stroke and none of the other five', () => {
+    for (const [label, guide] of Object.entries(ALIGN_GUIDES)) {
+      const svg = button(root, label).querySelector('svg');
+      if (!svg) throw new Error(`no svg in button "${label}"`);
+      const markup = svg.outerHTML;
+      expect(markup, `"${label}" guide`).toContain(`d="${guide}"`);
+      for (const [other, otherGuide] of Object.entries(ALIGN_GUIDES)) {
+        if (other === label) continue;
+        expect(markup, `"${label}" must not carry "${other}"'s guide`).not.toContain(
+          `d="${otherGuide}"`,
+        );
+      }
+    }
+  });
+
+  it('all 9 popover icons declare the shared 16×16 shell (toolbar standard)', () => {
+    const icons = popoverIcons();
+    expect(icons).toHaveLength(9); // trigger + 6 align + 2 distribute
+    for (const svg of icons) {
+      expect(svg.getAttribute('width')).toBe('16');
+      expect(svg.getAttribute('height')).toBe('16');
+      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+    }
+  });
+
+  it('all 9 popover icons occupy the SAME centered 20×20 box (T051)', () => {
+    for (const svg of popoverIcons()) {
+      expect(declaredFootprint(svg)).toEqual(STANDARD_BOX);
+    }
+  });
+});
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * jsdom does not implement SVGGraphicsElement.getBBox, so the footprint is
+ * computed from the DECLARED coordinates instead (equivalent measurement):
+ * every `d` command is walked to absolute space (rects contribute their
+ * declared box), and the corner arcs (a/A) and cubics (c/C) of these glyphs
+ * are quarter/rounded segments that stay inside the endpoint box — so the
+ * result equals the browser's real getBBox (cross-checked with Playwright in
+ * the T051 smoke: the 9 real bboxes are identical 20×20).
+ */
+function declaredFootprint(svg: SVGSVGElement): Box {
+  const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const add = (x: number, y: number): void => {
+    box.x0 = Math.min(box.x0, x);
+    box.y0 = Math.min(box.y0, y);
+    box.x1 = Math.max(box.x1, x);
+    box.y1 = Math.max(box.y1, y);
+  };
+
+  for (const shape of Array.from(svg.children)) {
+    const tag = shape.tagName.toLowerCase();
+    if (tag === 'rect') {
+      const x = Number(shape.getAttribute('x') ?? 0);
+      const y = Number(shape.getAttribute('y') ?? 0);
+      add(x, y);
+      add(x + Number(shape.getAttribute('width')), y + Number(shape.getAttribute('height')));
+    } else if (tag === 'path') {
+      const d = shape.getAttribute('d');
+      if (d) pathBox(d, add);
+    } else {
+      throw new Error(`unsupported icon shape "${tag}" (add it to declaredFootprint)`);
+    }
+  }
+  return box;
+}
+
+/** Walk one path `d` (M/L/H/V/C/A, abs+rel) feeding every point to `add`. */
+function pathBox(d: string, add: (x: number, y: number) => void): void {
+  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) ?? [];
+  const isLetter = (t: string): boolean => /^[a-z]$/i.test(t);
+  let i = 0;
+  let x = 0;
+  let y = 0;
+  let cmd = '';
+  const num = (): number => Number(tokens[i++]);
+
+  while (i < tokens.length) {
+    if (isLetter(tokens[i])) {
+      cmd = tokens[i];
+      i += 1;
+    }
+    if (cmd === '') throw new Error(`icon path without a command: "${d}"`);
+    const upper = cmd.toUpperCase();
+    const rel = cmd !== upper;
+    if (upper === 'Z') {
+      add(x, y);
+      cmd = '';
+    } else if (upper === 'M' || upper === 'L') {
+      const nx = num();
+      const ny = num();
+      x = rel ? x + nx : nx;
+      y = rel ? y + ny : ny;
+      add(x, y);
+      if (upper === 'M') cmd = rel ? 'l' : 'L'; // implicit lineto
+    } else if (upper === 'H') {
+      x = rel ? x + num() : num();
+      add(x, y);
+    } else if (upper === 'V') {
+      y = rel ? y + num() : num();
+      add(x, y);
+    } else if (upper === 'C') {
+      const c1x = num();
+      const c1y = num();
+      const c2x = num();
+      const c2y = num();
+      const nx = num();
+      const ny = num();
+      add(rel ? x + c1x : c1x, rel ? y + c1y : c1y);
+      add(rel ? x + c2x : c2x, rel ? y + c2y : c2y);
+      x = rel ? x + nx : nx;
+      y = rel ? y + ny : ny;
+      add(x, y);
+    } else if (upper === 'A') {
+      num(); // rx
+      num(); // ry
+      num(); // x-axis-rotation
+      num(); // large-arc-flag
+      num(); // sweep-flag
+      const nx = num();
+      const ny = num();
+      add(x, y); // corner arcs stay inside the endpoint box (see docstring)
+      x = rel ? x + nx : nx;
+      y = rel ? y + ny : ny;
+      add(x, y);
+    } else {
+      throw new Error(`unsupported path command "${cmd}" in "${d}"`);
+    }
+  }
+}
+
 describe('ToolPanel — distribute scope: selection vs page (ticket T029)', () => {
   let graph: DocumentGraph;
   let selection: Selection;
