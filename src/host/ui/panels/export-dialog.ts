@@ -311,12 +311,14 @@ export class ExportDialog {
       btn.id = `vs-export-scale-${factor}`;
       btn.dataset.scale = String(factor);
       btn.textContent = `${factor}x`;
-      btn.setAttribute('aria-pressed', factor === this.scale ? 'true' : 'false');
-      btn.style.cssText = BTN_STYLE;
+      // Ticket 027: state comes from the `.vs-btn` variants (no inline style —
+      // it would beat the stylesheet); `syncScaleButtons` flips outline/primary.
+      btn.className = 'vs-btn vs-btn--outline';
       btn.addEventListener('click', () => this.setScale(factor));
       scaleRow.appendChild(btn);
       this.scaleButtons.set(factor, btn);
     }
+    this.syncScaleButtons();
     rasterPanel.appendChild(scaleRow);
 
     const sizeRow = document.createElement('div');
@@ -517,14 +519,27 @@ export class ExportDialog {
     this.refreshValidity();
   }
 
+  /**
+   * Ticket 027: visible state of the scale selector — `aria-pressed` plus the
+   * `.vs-btn--primary` variant (its background is the reserved accent token
+   * `--vs-accent`, per ticket 037's colour discipline) on the active factor;
+   * the remaining buttons keep `.vs-btn--outline`.
+   */
+  private syncScaleButtons(): void {
+    for (const [factor, btn] of this.scaleButtons) {
+      const active = factor === this.scale;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('vs-btn--primary', active);
+      btn.classList.toggle('vs-btn--outline', !active);
+    }
+  }
+
   /** Pick a scale factor; explicit size inputs are cleared so it applies. */
   private setScale(scale: RasterScale): void {
     this.scale = scale;
     this.widthInput.value = '';
     this.heightInput.value = '';
-    for (const [factor, btn] of this.scaleButtons) {
-      btn.setAttribute('aria-pressed', factor === scale ? 'true' : 'false');
-    }
+    this.syncScaleButtons();
     this.refreshValidity();
   }
 

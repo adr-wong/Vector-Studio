@@ -366,6 +366,51 @@ describe('ExportDialog', () => {
     });
   });
 
+  describe('feedback visual del selector de escala (ticket 027)', () => {
+    /** Active state of one scale button: `.vs-btn` variant + `aria-pressed`. */
+    function scaleState(factor: number): {
+      primary: boolean;
+      outline: boolean;
+      pressed: string | null;
+    } {
+      const btn = q(`#vs-export-scale-${factor}`);
+      return {
+        primary: btn.classList.contains('vs-btn--primary'),
+        outline: btn.classList.contains('vs-btn--outline'),
+        pressed: btn.getAttribute('aria-pressed'),
+      };
+    }
+
+    it('estado inicial: 1x activo con la variante de acento y aria-pressed=true', () => {
+      expect(scaleState(1)).toEqual({ primary: true, outline: false, pressed: 'true' });
+      for (const factor of [2, 3, 4]) {
+        expect(scaleState(factor)).toEqual({ primary: false, outline: true, pressed: 'false' });
+      }
+    });
+
+    it('el estado sale de las clases .vs-btn, no de un estilo inline que lo taparía', () => {
+      for (const factor of [1, 2, 3, 4]) {
+        const btn = q<HTMLButtonElement>(`#vs-export-scale-${factor}`);
+        expect(btn.classList.contains('vs-btn')).toBe(true);
+        expect(btn.style.cssText).toBe('');
+      }
+    });
+
+    it('al elegir otra escala el feedback visual y aria-pressed se trasladan', () => {
+      graph.addElement('rect');
+      dialog.open(opener);
+      selectFormat('png');
+
+      q<HTMLButtonElement>('#vs-export-scale-3').click();
+      expect(scaleState(3)).toEqual({ primary: true, outline: false, pressed: 'true' });
+      expect(scaleState(1)).toEqual({ primary: false, outline: true, pressed: 'false' });
+
+      q<HTMLButtonElement>('#vs-export-scale-4').click();
+      expect(scaleState(4)).toEqual({ primary: true, outline: false, pressed: 'true' });
+      expect(scaleState(3)).toEqual({ primary: false, outline: true, pressed: 'false' });
+    });
+  });
+
   describe('teclado y foco', () => {
     it('al abrir mueve el foco al diálogo y Esc lo cierra devolviendo el foco', () => {
       dialog.open(opener);
