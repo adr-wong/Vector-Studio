@@ -61,4 +61,4 @@ Provide a single-page editing surface where a user can create a new SVG document
 - [x] Reference images are excluded from exports by default.
 - [x] UI-produced documents are byte-equivalent in meaning to MCP-produced documents (same document model).
 - [x] Path `d` and polygon `points` can be edited from the property inspector with validation.
-- [ ] Path nodes and curves can be edited directly on the canvas (scope amendment, ticket 050).
+- [x] Path nodes and curves can be edited directly on the canvas (scope amendment, ticket 050).
