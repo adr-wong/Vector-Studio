@@ -1,0 +1,32 @@
+# T050 — Edicion avanzada de path (tickets/050-mejora-edicion-avanzada-de-path.md)
+# Regla: una tarea solo se marca [x] tras VERIFICAR archivos modificados + gates en verde.
+# Gates por tarea: npm run typecheck (0) · npm run lint (0/0) · npm test (verde) · 1 commit logico.
+
+[x] T00. Commits de la sesion anterior (ticket 052 D1-D3) -> 1227a17 · gates tsc 0 / lint 0/0 / 1088 tests
+[x] T01. Enmienda de alcance: specs/02 (5 filas + marker) + specs/01 (out-of-scope acotado) -> d06e25c · prettier OK · verificado en disco · PENDIENTE aprobacion humana
+[x] T02. A1 · path-model.ts + path-model.test.ts (353+395 lineas, 24 tests) -> 26b30bf · gates tsc 0 / lint 0/0 / 1112 tests / prettier OK · verificado en disco
+[x] T03. A2 · path-ops.ts + path-ops.test.ts (644+785 lineas, 36 tests, 8 ops puras) -> 64a1304 · gates tsc 0 / lint 0/0 / 1148 tests / prettier OK · verificado en disco
+[x] T04. B1 · path-hits.ts (hit-test puro tangent>nodo>segmento, 8px/zoom) + canvas.ts (handles por nodo/tiradores/data-path-* + hover) -> 0f5662f · gates tsc 0 / lint 0/0 / 1165 tests / prettier OK · verificado en disco
+[x] T05. B2 · dragPath (node|tangent) + pathActiveNode en canvas.ts: arrastre con transaccion 1 undo / 0 sin movimiento, Shift snap 45, restricciones smooth/symmetric, arcos rechazados -> 71a2f16 · gates tsc 0 / lint 0/0 / 1173 tests / prettier OK · verificado en disco
+[x] T06. B3 · listener CAPTURE en canvas (app.ts intacto): Supr/Backspace borra nodo activo (1 undo; rechazo = 0 mutaciones), Escape limpia nodo activo, guarda inputs -> 3513b24 · gates tsc 0 / lint 0/0 / 1179 tests / prettier OK · verificado en disco
+# == HITO B COMPLETO (B1+B2+B3) ==
+[x] T07. C1 · curvas Figma: drawDraft=PathModel (clic+arrastre -> C con herencia), gesture kind 'segment' (v=(cursor-mid)*4/3, B(0.5)=cursor, Esc 0 entradas) -> c4d5c0c · gates tsc 0 / lint 0/0 / 1191 tests / prettier OK · smoke Playwright 0 errores · verificado en disco
+[x] T08. C3 · closeDraw(open) + Shift+Enter = path sin Z (Enter/dblclick/primero intactos, poligono sin cambio) -> a84d379 · gates tsc 0 / lint 0/0 / 1197 tests / prettier OK · verificado en disco
+# == HITO C COMPLETO (C1+C3) ==
+[x] T09a. D1a · path-context-menu.ts (spec pura + clamp viewport) + rutado contextmenu con guard de pan + acciones via transaccion 1 undo (0 en null) + tooltips con comando SVG/atajo + CSS aditivo en layout.ts -> a56ca9e · gates tsc 0 / lint 0/0 / 1223 tests / prettier OK · verificado en disco
+[x] T09b. D1b · 7 atajos (1/2/3 A D O R) en listener capture con guardas B3 + pathMenu, colisiones 0 en todo el repo, consumo solo si aplica -> 2692d64 · gates tsc 0 / lint 0/0 / 1236 tests / prettier OK · verificado en disco
+# == HITO D1 COMPLETO (D1a+D1b) ==
+[ ] T10. D2 · plantillas de formas comunes de path (rect redondeado, estrella, corazon, flecha) reutilizando SHAPE_PRESETS + menu Formas, sin comandos A para que sean plenamente editables
+[x] T10. D2 · 4 presets path (rounded-rect Q / star L / heart C / arrow L, sin A) en categoria 'path' + seleccion al insertar solo para path -> 55f7374 · gates tsc 0 / lint 0/0 / 1264 tests / prettier OK · verificado en disco
+[x] T11a. F1 · smoke Playwright: 79/79 PASS · 0 errores consola · red 100% localhost · x2 identico · evidencia /tmp/opencode/t050-smoke/
+[x] T11b. F2 · marker spec 02 [x] (6634fcd) + ticket 050 cerrado (estado/fecha/resolucion/causa_raiz/verificacion/notas) · YAML valido
+[x] T11c. F3 · gates finales tsc 0 / lint 0/0 / 1264 tests + orchestrator_output.txt + notify-send
+# == T050 COMPLETADO Y VERIFICADO (13 commits, 2026-12-14) ==
+
+# FUERA de alcance de esta ronda (registrar como tickets propios al cierre):
+# - Rejilla y guias de alineacion en tiempo real (snapping generico del canvas; el propio criterio 050 los marca "opcionales")
+# - Ticket 047 (nodos movibles del poligono): queda abierto y reutilizara la infra de 050 despues (sin duplicar arrastre)
+# - D4 animaciones de grupo (ticket 052, decidido por el humano: documentado, no bloquea)
+# - DEUDA/BUGS documentados por subagentes (no tocados, candidatos a ticket):
+#   * pathBounds en path-data.ts: posible bbox de arco inflado mal (radios crudos vs rx/ry inflados de arcToCenter cuando lambda>1)
+#   * path-ops.ts duplica classifyNode (privado en path-model.ts) — exportarlo si A1 lo necesita
