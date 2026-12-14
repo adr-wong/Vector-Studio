@@ -12,6 +12,7 @@ import { DocumentGraph } from '../scene-graph/graph.js';
 import { Selection } from '../scene-graph/selection.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { parsePoints } from '../../shared/geometry/points.js';
+import { parsePathModel } from '../../shared/geometry/path-model.js';
 import { validatePathData } from '../../shared/geometry/path-data.js';
 import { CanvasRenderer } from './canvas.js';
 
@@ -2075,5 +2076,312 @@ describe('CanvasRenderer — path node/tangent handles + hover (ticket 050 B1)',
     renderer.refresh();
     expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(2);
     expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(0);
+  });
+});
+
+describe('CanvasRenderer — path node/tangent drag + active node (ticket 050 B2)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+
+  /** Pointerdown on a specific target (an overlay handle or an element). */
+  function down(target: EventTarget, x: number, y: number): void {
+    target.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+  }
+
+  /** Pointermove while the gesture owns the pointer (buttons=1). */
+  function move(x: number, y: number, init: PointerEventInit = {}): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 1, ...init }),
+    );
+  }
+
+  /** Pointerup on the SVG: the press target may already be detached by the
+   * re-render the gesture triggered, so the release always goes to the svg
+   * (the same split the line-endpoint tests use). */
+  function up(x: number, y: number, init: PointerEventInit = {}): void {
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0, ...init }),
+    );
+  }
+
+  /** Plain click (down + up, no movement) on a target at document coords. */
+  function click(target: EventTarget, x: number, y: number): void {
+    down(target, x, y);
+    up(x, y);
+  }
+
+  /** Click overlay node `index` (re-queried every time: every render rebuilds
+   * the handles, so a stale reference would be detached before the pointerup). */
+  function clickNode(index: number, x: number, y: number): void {
+    const handle = viewport.querySelector(`[data-path-node="${index}"]`);
+    expect(handle).not.toBeNull();
+    click(handle!, x, y);
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // Default path (spec 02:21): `M 50 110 C 50 40 150 40 150 110 Z` →
+    // 2 nodes + 1 cubic segment, closed.
+    pathId = graph.addElement('path').id;
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('dragging a node moves the anchor AND its two handles by the same delta: live d, exactly one undo entry', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = String(graph.getElement(pathId)!.properties.d); // untouched start
+
+    const node = viewport.querySelector('[data-path-node="0"]');
+    expect(node).not.toBeNull();
+    down(node!, 50, 110); // anchor of node 0
+
+    // LIVE update on the very first pointermove — and still ZERO entries,
+    // because the transaction opened at pointerdown is still open.
+    move(65, 120);
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(
+      'M 65 120 C 65 50 150 40 150 110 Z',
+    );
+    expect(graph.getHistory().undo).toBe(before);
+
+    move(80, 130);
+    up(80, 130);
+
+    // Anchor (50,110) → (80,130) = delta (30,20) applied to the anchor AND
+    // both handles (the curve is carried, not deformed).
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(
+      'M 80 130 C 80 60 150 40 150 110 Z',
+    );
+    expect(graph.getHistory().undo).toBe(before + 1); // one gesture = one entry
+
+    // A single undo rolls the whole gesture back.
+    graph.undo();
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('pointerdown + pointerup on a node without moving creates no history entry (ticket 021)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = String(graph.getElement(pathId)!.properties.d);
+
+    const node = viewport.querySelector('[data-path-node="0"]');
+    expect(node).not.toBeNull();
+    down(node!, 50, 110);
+    up(50, 110);
+
+    expect(graph.getHistory().undo).toBe(before);
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(original);
+  });
+
+  it('Shift snaps the dragged node to 45° around its press-time anchor, preserving the distance', () => {
+    selection.select(pathId);
+    renderer.refresh();
+
+    const node = viewport.querySelector('[data-path-node="0"]');
+    expect(node).not.toBeNull();
+    down(node!, 50, 110);
+    // Raw pointer (150,160) from the press anchor (50,110) ≈ 26.6° → 45°.
+    move(150, 160, { shiftKey: true });
+    up(150, 160, { shiftKey: true });
+
+    const model = parsePathModel(String(graph.getElement(pathId)!.properties.d));
+    expect(model).not.toBeNull();
+    const anchor = model!.nodes[0].anchor;
+    const dx = anchor.x - 50;
+    const dy = anchor.y - 110;
+    expect((Math.atan2(dy, dx) * 180) / Math.PI).toBeCloseTo(45, 9);
+    // The `d` serializer rounds to 4 decimals, so the distance comes back
+    // with that same quantization error (1e-4 scale).
+    expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(100, 50), 3);
+    // Concrete coordinates (snapAngle(50,110 → 150,160) at 45°, 4-decimal d).
+    expect(anchor.x).toBeCloseTo(129.0569, 3);
+    expect(anchor.y).toBeCloseTo(189.0569, 3);
+    // The handles ride along with the same delta.
+    expect(model!.nodes[0].outHandle.x).toBeCloseTo(129.0569, 3);
+    expect(model!.nodes[0].outHandle.y).toBeCloseTo(119.0569, 3);
+  });
+
+  it('dragging a tangent moves only that handle; a smooth node stays collinear with its opposite length preserved', () => {
+    // 3-node path whose middle node is SMOOTH: in (150,40), out (150,160) —
+    // collinear, lengths 70 vs 50.
+    const smoothD = 'M 50 110 C 50 40 150 40 150 110 C 150 160 250 180 250 110';
+    graph.setElementGeometry(pathId, { d: smoothD });
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+
+    const tangent = viewport.querySelector('[data-path-tangent="1-out"]');
+    expect(tangent).not.toBeNull();
+    down(tangent!, 150, 160);
+    move(200, 160);
+    up(200, 160);
+
+    const d = String(graph.getElement(pathId)!.properties.d);
+    // The cubic really changed (c1 of segment 1 = the dragged handle) AND the
+    // incoming control of the same node was re-aligned by the smooth rule.
+    expect(d).toBe('M 50 110 C 50 40 100.5025 60.5025 150 110 C 200 160 250 180 250 110');
+    expect(graph.getHistory().undo).toBe(before + 1);
+
+    const model = parsePathModel(d);
+    expect(model).not.toBeNull();
+    const node = model!.nodes[1];
+    const vin = { x: node.inHandle.x - node.anchor.x, y: node.inHandle.y - node.anchor.y };
+    const vout = { x: node.outHandle.x - node.anchor.x, y: node.outHandle.y - node.anchor.y };
+    // Collinear: cross product ≈ 0.
+    expect(Math.abs(vin.x * vout.y - vin.y * vout.x)).toBeLessThan(1e-6);
+    // Smooth keeps the opposite length (70) while the dragged side follows.
+    expect(Math.hypot(vin.x, vin.y)).toBeCloseTo(70, 4);
+    expect(vout.x).toBeCloseTo(50, 6);
+    expect(vout.y).toBeCloseTo(50, 6);
+    // The anchor itself never moves while a tangent is dragged.
+    expect(node.anchor.x).toBeCloseTo(150, 9);
+    expect(node.anchor.y).toBeCloseTo(110, 9);
+  });
+
+  it('dragging a tangent of a symmetric node keeps both handle lengths equal', () => {
+    // Middle node SYMMETRIC: in (150,40), out (150,180) — collinear, both 70.
+    const symmetricD = 'M 50 110 C 50 40 150 40 150 110 C 150 180 250 180 250 110';
+    graph.setElementGeometry(pathId, { d: symmetricD });
+    selection.select(pathId);
+    renderer.refresh();
+
+    const tangent = viewport.querySelector('[data-path-tangent="1-out"]');
+    expect(tangent).not.toBeNull();
+    down(tangent!, 150, 180);
+    move(200, 130);
+    up(200, 130);
+
+    const d = String(graph.getElement(pathId)!.properties.d);
+    expect(d).toBe('M 50 110 C 50 40 100 90 150 110 C 200 130 250 180 250 110');
+
+    const model = parsePathModel(d);
+    expect(model).not.toBeNull();
+    const node = model!.nodes[1];
+    const vin = { x: node.inHandle.x - node.anchor.x, y: node.inHandle.y - node.anchor.y };
+    const vout = { x: node.outHandle.x - node.anchor.x, y: node.outHandle.y - node.anchor.y };
+    expect(Math.hypot(vin.x, vin.y)).toBeCloseTo(Math.hypot(vout.x, vout.y), 4); // equal lengths
+    expect(Math.abs(vin.x * vout.y - vin.y * vout.x)).toBeLessThan(1e-6); // mirrored
+  });
+
+  it('a node adjacent to an arc refuses the drag: `d` untouched, no history entry', () => {
+    // Node 0 and node 1 touch the arc (read-only in B1/B2).
+    const arcD = 'M 50 110 A 50 50 0 0 1 150 110 C 150 40 250 40 250 110';
+    graph.setElementGeometry(pathId, { d: arcD });
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = String(graph.getElement(pathId)!.properties.d);
+    expect(validatePathData(original).ok).toBe(true);
+
+    const node = viewport.querySelector('[data-path-node="0"]');
+    expect(node).not.toBeNull();
+    down(node!, 50, 110);
+    move(90, 150); // well past the drag threshold — still rejected
+    up(90, 150);
+
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(original);
+    expect(graph.getHistory().undo).toBe(before); // rejected gesture = 0 entries
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0); // it was a drag, not a click
+  });
+
+  it('a click on a node marks it active; a click on another node switches it (visual state only)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="0"][data-path-active]')).not.toBeNull();
+
+    clickNode(1, 150, 110);
+    expect(viewport.querySelector('[data-path-node="0"][data-path-active]')).toBeNull();
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+    // Only nodes are marked: tangents never become active.
+    expect(viewport.querySelectorAll('[data-path-tangent][data-path-active]')).toHaveLength(0);
+
+    // Purely visual: no history entry, `d` and selection untouched.
+    expect(graph.getHistory().undo).toBe(before);
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(
+      'M 50 110 C 50 40 150 40 150 110 Z',
+    );
+    expect(selection.idsSnapshot).toEqual([pathId]);
+  });
+
+  it('the active node is dropped by a click on the body, on empty space, on another element and by a selection change', () => {
+    const rectId = graph.addElement('rect').id;
+    // Park the rect far away: it must only be clicked on purpose (a default
+    // rect at (50,50,100,60) would sit in front of the path body and win the
+    // hit test).
+    graph.moveElement(rectId, 550, 450);
+    selection.select(pathId);
+    renderer.refresh();
+
+    // 1. Click on the BODY of the path (its implied closing edge runs through
+    //    y = 110) → the active node is dropped.
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const pathEl = viewport.querySelector('path');
+    expect(pathEl).not.toBeNull();
+    click(pathEl!, 100, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+
+    // 2. Click on EMPTY space (a plain click keeps its old selection-clearing
+    //    behavior, so the selection is restored below).
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    click(svg, 400, 300); // clear of the path (44..156 × 34..116) and the rect
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    selection.select(pathId);
+    renderer.refresh();
+
+    // 3. Click on ANOTHER element (the rect parked at (600,500)-(700,560)).
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const rectEl = viewport.querySelector(`[data-id="${rectId}"]`);
+    expect(rectEl).not.toBeNull();
+    click(rectEl!, 650, 530);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+
+    // 4. SELECTION CHANGE away from the path drops the state for good —
+    //    re-selecting the path must NOT resurrect it.
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    selection.select(rectId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+
+    // 5. The selectionchange forward from app.ts drops it even when the
+    //    primary path stays the same: a later repaint must not resurrect it.
+    clickNode(0, 50, 110);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    graph.dispatchEvent(new CustomEvent('selectionchange'));
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
   });
 });

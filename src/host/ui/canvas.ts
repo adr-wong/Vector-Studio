@@ -15,7 +15,12 @@ import { snapAngle } from '../../shared/geometry/snap-angle.js';
 import { serializePoints, type Point } from '../../shared/geometry/points.js';
 import { buildPathData } from '../../shared/geometry/path-generate.js';
 import { validatePathData } from '../../shared/geometry/path-data.js';
-import { parsePathModel } from '../../shared/geometry/path-model.js';
+import {
+  parsePathModel,
+  serializePathModel,
+  type PathModel,
+  type PathNodeType,
+} from '../../shared/geometry/path-model.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { hitTestPath, type PathHit, type PathTangentSide } from './path-hits.js';
 
@@ -68,6 +73,62 @@ function samePathHover(a: PathHover, b: PathHover): boolean {
   return false;
 }
 
+/** A path node/tangent drag gesture (ticket 050 B2), captured at pointerdown
+ * and owned by `CanvasRenderer.dragPath`. `start` is the press position in
+ * document coords (feeds the click/drag threshold); `anchor` (node) is the
+ * anchor at press time and doubles as the Shift snap origin; `nodeType`
+ * (tangent) freezes the continuity class at press time so a mid-drag
+ * reclassification can never switch the opposite-handle rule halfway; `moved`
+ * flips to true once the threshold is exceeded — until then the gesture is
+ * still a click. Mutually exclusive with dragHandleIndex / dragLineEndpoint /
+ * dragRefId: a gesture sets at most one of them. */
+type PathDragGesture =
+  | {
+      kind: 'node';
+      elementId: string;
+      nodeIndex: number;
+      start: Point;
+      anchor: Point;
+      moved: boolean;
+    }
+  | {
+      kind: 'tangent';
+      elementId: string;
+      nodeIndex: number;
+      side: PathTangentSide;
+      start: Point;
+      nodeType: PathNodeType;
+      moved: boolean;
+    };
+
+/** Whether either segment touching node `index` is an arc (ticket 050 B2).
+ * Arcs keep their raw parameters for round-trip fidelity, so their nodes are
+ * read-only: moving one would silently rewrite an arc endpoint. */
+function isArcAdjacent(model: PathModel, index: number): boolean {
+  return (
+    (index > 0 && model.segments[index - 1].kind === 'arc') ||
+    (index < model.segments.length && model.segments[index].kind === 'arc')
+  );
+}
+
+/** Re-sync the cubic rendering data of the segments touching node `index`
+ * with its handles — the path-model invariant: `c1` mirrors the start node's
+ * `outHandle`, `c2` the end node's `inHandle` (handles are the editing
+ * surface, c1/c2 the rendering data). The implied closing edge of a closed
+ * path and arcs carry no control points → untouched. */
+function syncCubicControls(model: PathModel, index: number): void {
+  const node = model.nodes[index];
+  if (!node) return;
+  if (index < model.segments.length) {
+    const next = model.segments[index];
+    if (next.kind === 'cubic') next.c1 = { x: node.outHandle.x, y: node.outHandle.y };
+  }
+  if (index > 0) {
+    const previous = model.segments[index - 1];
+    if (previous.kind === 'cubic') previous.c2 = { x: node.inHandle.x, y: node.inHandle.y };
+  }
+}
+
 /** Interaction mode (plan B2 / T-S3 + B3 fase 1 / T-S5): the default
  * selector, or a click-by-click drawing session entered from the Polygon or
  * the Path button. Both sessions share the same engine; only the geometry
@@ -78,6 +139,18 @@ export type CanvasDrawMode = 'select' | 'draw-polygon' | 'draw-path';
  * close). Converted to document units by dividing by the current zoom, so the
  * feel is identical at every zoom level. */
 const DRAW_VERTEX_TOLERANCE_PX = 8;
+
+/** Screen-pixel distance a press on a path overlay handle must travel to
+ * count as a drag (ticket 050 B2). Below it the press is a CLICK: it never
+ * mutates the document and, on a node, that node becomes the active one on
+ * pointerup. Converted to document units by dividing by the zoom, exactly
+ * like every other canvas tolerance. */
+const PATH_DRAG_THRESHOLD_PX = 3;
+
+/** Distance under which a tangent handle counts as sitting on its anchor
+ * (the `HANDLE_EPS` of path-model.ts / path-hits.ts, replicated here so
+ * canvas.ts does not depend on a model-internal constant). */
+const PATH_HANDLE_EPS = 1e-9;
 
 /** Minimal axis-aligned bounds used for selection boxes and hit tests. */
 interface Bounds {
@@ -172,6 +245,22 @@ export class CanvasRenderer {
    * history or the selection. */
   private pathHover: PathHover = null;
 
+  /** Path gesture in progress (ticket 050 B2): the node or tangent handle
+   * grabbed on the PRIMARY path's overlay, or null when idle. Started by the
+   * overlay branch of onPointerDown (between the 8-box check and the body hit
+   * test), driven by onPointerMove and closed by endGesture. Mutually
+   * exclusive with dragHandleIndex / dragLineEndpoint / dragRefId — a gesture
+   * sets at most one of them. */
+  private dragPath: PathDragGesture | null = null;
+
+  /** Active path node (ticket 050 B2 → B3 shortcuts + D1 menu): the node whose
+   * press never passed the drag threshold, or null when idle. Purely visual
+   * UI state (same contract as pathHover): it never mutates the document, the
+   * history or the selection, it only changes what `drawPathHandles` paints
+   * (`data-path-active`), and it is dropped when the selection moves to
+   * another element or a press lands outside the overlay. */
+  private pathActiveNode: { elementId: string; nodeIndex: number } | null = null;
+
   private onElementSelect: ((id: string) => void) | null = null;
 
   constructor(options: CanvasRendererOptions, graph: DocumentGraph, selection: Selection) {
@@ -218,6 +307,9 @@ export class CanvasRenderer {
     // itself never changes the selection) → deactivate the mode without
     // leftovers instead of just repainting.
     this.graph.addEventListener('selectionchange', () => {
+      // Ticket 050 B2: any selection change drops the active path node — it
+      // only ever describes the path that was selected when it was clicked.
+      this.pathActiveNode = null;
       if (this.drawMode !== 'select') {
         this.cancelDraw();
         return;
@@ -523,6 +615,12 @@ export class CanvasRenderer {
     // change into another element (visual state only, no history entry).
     if (this.pathHover !== null && this.pathHover.elementId !== this.selection.primary) {
       this.pathHover = null;
+    }
+    // Ticket 050 B2: the active path node belongs to the CURRENT primary path
+    // too (same rule as the hover above): a selection change drops it instead
+    // of leaving a stale index painted on another element.
+    if (this.pathActiveNode !== null && this.pathActiveNode.elementId !== this.selection.primary) {
+      this.pathActiveNode = null;
     }
 
     // Clear viewport but keep the group.
@@ -865,10 +963,12 @@ export class CanvasRenderer {
    *   drag handles.
    *
    * The hovered target (see `pathHover`) grows by 2 px and is tagged with
-   * `data-path-hover` — purely visual. The `data-*` attributes are the
-   * routing contract for B2's pointerdown; `onPointerDown` is unchanged in B1
-   * (these squares deliberately carry NO `data-handle-index`, so a press on
-   * them keeps today's plain body-move gesture).
+   * `data-path-hover` — purely visual. The ACTIVE node (see `pathActiveNode`,
+   * ticket 050 B2: the node of the last click that never became a drag) paints
+   * inverted — white body, colored outline — and is tagged with
+   * `data-path-active`, also purely visual. The `data-*` attributes are the
+   * routing contract for B2's pointerdown; `onPointerDown` routes them after
+   * the 8-box check (a press on them never carries `data-handle-index`).
    */
   private drawPathHandles(element: Element, color: string): void {
     const model = parsePathModel(String(element.properties.d ?? ''));
@@ -877,6 +977,10 @@ export class CanvasRenderer {
       this.pathHover !== null && this.pathHover.elementId === element.id
         ? this.pathHover.hit
         : null;
+    const active =
+      this.pathActiveNode !== null && this.pathActiveNode.elementId === element.id
+        ? this.pathActiveNode.nodeIndex
+        : -1;
 
     const nodeSize = 8; // same as the bbox handles (screen px)
     const tangentSize = 6; // drag handles are deliberately smaller
@@ -939,6 +1043,7 @@ export class CanvasRenderer {
         color,
         nodeHovered,
         { 'data-path-node': String(i) },
+        active === i,
       );
     });
   }
@@ -946,8 +1051,10 @@ export class CanvasRenderer {
   /**
    * One square handle of the path overlay: white outline like the bbox
    * handles, tagged with the `data-path-node` / `data-path-tangent` attribute
-   * B2 will route on, plus `data-path-hover` when it is the hovered one
-   * (visual only — this method never touches the document).
+   * B2 routes on, plus `data-path-hover` when it is the hovered one and
+   * `data-path-active` (+ inverted colors) when it is the active node
+   * (ticket 050 B2) — all visual only: this method never touches the
+   * document.
    */
   private appendPathHandle(
     x: number,
@@ -956,6 +1063,7 @@ export class CanvasRenderer {
     color: string,
     hovered: boolean,
     attrs: Record<string, string>,
+    active = false,
   ): void {
     const handle = document.createElementNS(SVG_NS, 'rect');
     handle.setAttribute('x', String(x - size / 2));
@@ -971,6 +1079,11 @@ export class CanvasRenderer {
       handle.setAttribute(name, value);
     }
     if (hovered) handle.setAttribute('data-path-hover', 'true');
+    if (active) {
+      handle.setAttribute('data-path-active', 'true');
+      handle.setAttribute('fill', '#ffffff');
+      handle.setAttribute('stroke', color);
+    }
     handle.classList.add(CLASSES.pathHandle);
     this.viewport.appendChild(handle);
   }
@@ -1165,6 +1278,23 @@ export class CanvasRenderer {
       }
     }
 
+    // Path node/tangent overlay (ticket 050 B2): with a path as the PRIMARY
+    // selection, a press that lands on one of its overlay handles starts a
+    // node/tangent gesture. ROUTING ORDER (documented, ticket 050):
+    //   1. the 8-box above — a press whose target literally carries
+    //      `data-handle-index` (ticket 019) starts the resize and never
+    //      reaches this branch;
+    //   2. THIS overlay branch — `hitTestPath` over the primary path in
+    //      document coords, so it beats the body move (4) and the marquee
+    //      (the empty-space branch of 4) exactly as the ticket demands;
+    //   3. the line endpoint handle (B1) — mutually exclusive by element
+    //      type, it is a no-op for a path;
+    //   4. the unchanged body hit test below.
+    // Segments only HOVER (B1): a press on the path body falls through to the
+    // plain body-move gesture, unchanged.
+    const primaryPathId = this.selection.primary;
+    if (primaryPathId != null && this.tryStartPathGesture(primaryPathId, x, y)) return;
+
     // Line endpoint handle (B1): start an endpoint gesture — only the
     // dragged endpoint will move (setLineEndpoint in onPointerMove), the
     // opposite one stays fixed. Must run BEFORE the hit test below, since
@@ -1191,6 +1321,8 @@ export class CanvasRenderer {
 
     if (hit?.kind === 'ref') {
       // Unlocked visible reference: select + prepare move gesture.
+      // Ticket 050 B2: a press outside the path overlay drops the active node.
+      this.pathActiveNode = null;
       this.selection.selectReference(hit.ref.id);
       if (!this.inGesture) {
         this.graph.beginTransaction();
@@ -1200,6 +1332,10 @@ export class CanvasRenderer {
       this.dragRefId = hit.ref.id;
       this.dragStart = { x, y };
     } else if (hit?.kind === 'element') {
+      // Ticket 050 B2: pressing the body (of this path or of any other
+      // element, locked included) drops the active node — only a press that
+      // lands on a NODE keeps/promotes it (see tryStartPathGesture).
+      this.pathActiveNode = null;
       if (!hit.element.locked) {
         // Modifier-click (Phase 4.6 A1): shift extends the selection,
         // ctrl/meta toggles. A plain click keeps the replace-selection path
@@ -1238,6 +1374,8 @@ export class CanvasRenderer {
       // e.button !== 0), and handles / elements / reference images all return
       // earlier. So a marquee can only ever start on a left-button press over
       // empty space — no gesture-state restructuring needed.
+      // Ticket 050 B2: empty space drops the active path node too.
+      this.pathActiveNode = null;
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
         this.selection.clear();
       }
@@ -1269,6 +1407,58 @@ export class CanvasRenderer {
     if (!model) return null;
     const hit = hitTestPath(model, { x, y }, this.zoom);
     return hit === null ? null : { elementId: primaryId, hit };
+  }
+
+  /**
+   * Start a path node/tangent gesture (ticket 050 B2) when the document point
+   * `(x, y)` lands on an overlay handle of the PRIMARY path — `hitTestPath`
+   * reports a `node` or a `tangent` with the same tolerance and precedence the
+   * hover uses, so what B1 highlights is exactly what B2 grabs. Returns true
+   * when the gesture owns the press; false (non-path primary, locked element,
+   * unparseable `d`, miss, or a SEGMENT press) leaves the caller's routing
+   * untouched — segments only hover and keep today's body-move gesture.
+   *
+   * Like every other gesture the transaction is opened here and committed by
+   * `endGesture`, so a press that never moves writes nothing and costs zero
+   * undo entries (the transaction only pushes when something changed).
+   */
+  private tryStartPathGesture(primaryId: string, x: number, y: number): boolean {
+    const element = this.graph.getElement(primaryId);
+    if (!element || element.type !== 'path' || element.locked) return false;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return false;
+    const hit = hitTestPath(model, { x, y }, this.zoom);
+    if (hit === null || hit.kind === 'segment') return false;
+    const node = model.nodes[hit.nodeIndex];
+    if (!node) return false;
+
+    if (!this.inGesture) {
+      this.graph.beginTransaction();
+    }
+    this.inGesture = true;
+    this.isDragging = true;
+    this.pathHover = null; // no stale highlight while the gesture owns the pointer
+    this.dragPath =
+      hit.kind === 'node'
+        ? {
+            kind: 'node',
+            elementId: primaryId,
+            nodeIndex: hit.nodeIndex,
+            start: { x, y },
+            anchor: { x: node.anchor.x, y: node.anchor.y },
+            moved: false,
+          }
+        : {
+            kind: 'tangent',
+            elementId: primaryId,
+            nodeIndex: hit.nodeIndex,
+            side: hit.side,
+            start: { x, y },
+            nodeType: node.type,
+            moved: false,
+          };
+    this.render();
+    return true;
   }
 
   private onPointerMove(e: PointerEvent): void {
@@ -1307,6 +1497,19 @@ export class CanvasRenderer {
       this.marquee.currentX = x;
       this.marquee.currentY = y;
       this.render();
+      return;
+    }
+
+    // Path node/tangent mode (ticket 050 B2): the grabbed anchor follows the
+    // pointer — with Shift snapped around the anchor captured at pointerdown,
+    // same rule as the line endpoint below — or only the grabbed tangent
+    // handle does, re-aligning the opposite one per the node's continuity
+    // class. Each applied change serializes the model and passes the
+    // validatePathData gate inside the transaction opened at pointerdown →
+    // one undo entry per gesture. Arc-adjacent nodes are rejected outright
+    // (arcs are read-only): no `d` change, no history entry.
+    if (this.dragPath !== null) {
+      this.movePathGesture(x, y, e.shiftKey);
       return;
     }
 
@@ -1435,6 +1638,9 @@ export class CanvasRenderer {
 
   private onPointerUp(_e: PointerEvent): void {
     this.applyMarquee();
+    // Ticket 050 B2: a press that never passed the drag threshold was a click
+    // → promote the pressed node to active before the gesture is torn down.
+    this.finishPathGesture();
     this.endGesture();
   }
 
@@ -1479,6 +1685,136 @@ export class CanvasRenderer {
       for (const id of touched) this.selection.toggle(id);
     }
     this.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Path node/tangent gestures (ticket 050 B2)                         */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Close the path gesture from the svg-level pointerup (ticket 050 B2): a
+   * press on a NODE that never passed the drag threshold was a CLICK, so that
+   * node becomes the active one (state for the B3 shortcuts and the D1 menu);
+   * a drag and a tangent press leave the active node untouched. Visual state
+   * only — no document, no history, no selection. The safety paths (release
+   * on window, buttons=0 re-entry, next pointerdown) close the gesture
+   * through `endGesture` alone, so a pointer that got lost never promotes a
+   * node the user did not really click.
+   */
+  private finishPathGesture(): void {
+    const gesture = this.dragPath;
+    if (gesture === null || gesture.kind !== 'node' || gesture.moved) return;
+    this.pathActiveNode = { elementId: gesture.elementId, nodeIndex: gesture.nodeIndex };
+    this.render();
+  }
+
+  /**
+   * Drive the active path gesture to the document point `(x, y)` (ticket 050
+   * B2). Below the click/drag threshold NOTHING happens: the press is still a
+   * click (no mutation, candidate for the active node). Above it the model is
+   * edited in memory, serialized and written with `setElementGeometry({d})`
+   * inside the transaction opened at pointerdown — so the whole gesture
+   * collapses into ONE undo entry, and a press that never moves writes
+   * nothing at all (zero entries: `commitTransaction` only pushes when
+   * something actually changed).
+   *
+   * The `d` written here is the only path from the gesture to the document:
+   * `serializePathModel` → `validatePathData` gate → graph (which validates
+   * again), so an invalid value can never reach the document — and since the
+   * inspector's textarea listens to the document, it follows live.
+   */
+  private movePathGesture(x: number, y: number, shiftKey: boolean): void {
+    const gesture = this.dragPath;
+    if (gesture === null) return;
+
+    if (!gesture.moved) {
+      const threshold = PATH_DRAG_THRESHOLD_PX / this.zoom;
+      if (Math.hypot(x - gesture.start.x, y - gesture.start.y) < threshold) return;
+      gesture.moved = true;
+    }
+
+    const element = this.graph.getElement(gesture.elementId);
+    if (!element || element.type !== 'path' || element.locked) return;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return;
+    const node = model.nodes[gesture.nodeIndex];
+    if (!node) return;
+
+    if (gesture.kind === 'node') {
+      // Arc-adjacent nodes refuse the drag: moving the anchor would rewrite
+      // the arc's endpoint (arcs keep their raw parameters for round-trip
+      // fidelity). Rejected → no `d` change, no history entry.
+      if (isArcAdjacent(model, gesture.nodeIndex)) return;
+      // Shift snaps the POINTER around the anchor captured at pointerdown —
+      // identical rule to the line endpoint and the polygon vertex: distance
+      // preserved, direction on a multiple of 45°. Never applied to tangents.
+      const target = shiftKey ? snapAngle(gesture.anchor, { x, y }) : { x, y };
+      const dx = target.x - node.anchor.x;
+      const dy = target.y - node.anchor.y;
+      if (dx === 0 && dy === 0) return;
+      // The anchor AND both handles move by the same delta: the node drags its
+      // handles along, the curve keeps its shape (only the tangent LENGTHS and
+      // directions relative to the rest of the path stay put).
+      node.anchor = { x: target.x, y: target.y };
+      node.inHandle = { x: node.inHandle.x + dx, y: node.inHandle.y + dy };
+      node.outHandle = { x: node.outHandle.x + dx, y: node.outHandle.y + dy };
+      syncCubicControls(model, gesture.nodeIndex);
+      this.commitPathModel(gesture.elementId, model);
+      return;
+    }
+
+    // Tangent: ONLY the grabbed handle moves (never snapped — the 45° rule
+    // belongs to anchors). The opposite handle follows the continuity class
+    // frozen at pointerdown: corner = free, smooth = re-aligned collinear
+    // keeping its own length, symmetric = mirrored with equal length.
+    // An arc never reaches this branch: hitTestPath only reports ACTIVE
+    // handles and an arc node keeps both of its handles on its anchor (B1),
+    // so the dragged side is always a cubic — nothing here can write an arc.
+    const dragged = { x, y };
+    const anchor = node.anchor;
+    if (gesture.side === 'out') {
+      node.outHandle = dragged;
+    } else {
+      node.inHandle = dragged;
+    }
+    syncCubicControls(model, gesture.nodeIndex); // the dragged side's control point
+
+    if (gesture.nodeType !== 'corner') {
+      const vx = dragged.x - anchor.x;
+      const vy = dragged.y - anchor.y;
+      const length = Math.hypot(vx, vy);
+      if (length > PATH_HANDLE_EPS) {
+        const opposite = gesture.side === 'out' ? node.inHandle : node.outHandle;
+        const oppositeLength =
+          gesture.nodeType === 'symmetric'
+            ? length
+            : Math.hypot(opposite.x - anchor.x, opposite.y - anchor.y);
+        const realigned = {
+          x: anchor.x - (vx / length) * oppositeLength,
+          y: anchor.y - (vy / length) * oppositeLength,
+        };
+        if (gesture.side === 'out') {
+          node.inHandle = realigned;
+        } else {
+          node.outHandle = realigned;
+        }
+        syncCubicControls(model, gesture.nodeIndex);
+      }
+    }
+    this.commitPathModel(gesture.elementId, model);
+  }
+
+  /**
+   * Write an edited path model back into the document (ticket 050 B2):
+   * `serializePathModel` → `validatePathData` gate → `setElementGeometry({d})`
+   * inside the open gesture transaction. A model that fails either step never
+   * reaches the document, so a drag can never leave an invalid `d` behind
+   * (`setElementGeometry` re-validates as a second line of defense).
+   */
+  private commitPathModel(elementId: string, model: PathModel): void {
+    const d = serializePathModel(model);
+    if (!validatePathData(d).ok) return;
+    this.graph.setElementGeometry(elementId, { d });
   }
 
   /* ------------------------------------------------------------------ */
@@ -1538,6 +1874,7 @@ export class CanvasRenderer {
     this.dragHandleIndex = null;
     this.dragStartBounds = null;
     this.dragLineEndpoint = null;
+    this.dragPath = null;
     this.marquee = null;
   }
 
