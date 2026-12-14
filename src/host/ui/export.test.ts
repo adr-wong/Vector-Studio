@@ -303,9 +303,36 @@ describe('SvgExporter — SMIL opacity animations', () => {
       `<rect id="${rect.id}" fill="#ff0000" stroke="#312e81" stroke-width="2" opacity="0.8" x="10" y="10" width="100" height="60"/>`,
     );
     expect(svg).toContain(
-      `<text id="${text.id}" x="50" y="50" font-family="sans-serif" font-size="24">Hi &amp; &lt;bye&gt;</text>`,
+      `<text id="${text.id}" fill="#000000" stroke="none" stroke-width="1" opacity="1" x="50" y="50" font-family="sans-serif" font-size="24">Hi &amp; &lt;bye&gt;</text>`,
     );
     expect(svg).not.toContain('<animate');
+  });
+
+  it('emits fill/stroke/stroke-width/opacity on <text> (ticket 049)', () => {
+    const g = new DocumentGraph();
+    g.createDocument({ width: 200, height: 150, title: 'Text Style' });
+    const text = g.addElement('text');
+    g.restyleElement(text.id, {
+      content: 'Styled',
+      fill: '#ff00ff',
+      stroke: '#00ff00',
+      'stroke-width': 3,
+      opacity: 0.4,
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'square',
+    });
+
+    const line = elementLine(new SvgExporter(g).serialize(), text.id);
+    expect(line).toContain('fill="#ff00ff"');
+    expect(line).toContain('stroke="#00ff00"');
+    expect(line).toContain('stroke-width="3"');
+    expect(line).toContain('opacity="0.4"');
+    expect(line).toContain('stroke-linejoin="round"');
+    expect(line).toContain('stroke-linecap="square"');
+    // Still well-formed XML with the content intact.
+    const doc = new DOMParser().parseFromString(new SvgExporter(g).serialize(), 'image/svg+xml');
+    expect(doc.getElementsByTagName('parsererror').length).toBe(0);
+    expect(doc.getElementsByTagName('text')[0]?.textContent).toBe('Styled');
   });
 
   it('exports a legacy document whose elements have no animations field', () => {

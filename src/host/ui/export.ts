@@ -222,11 +222,15 @@ function elementToSvgString(element: Element, includeAnimations: boolean): strin
     : '';
 
   if (element.type === 'text') {
+    // Same paint attributes as every other tag (ticket 049): the preview
+    // (canvas.ts `elementToSvg`) sets fill/stroke/stroke-width/opacity plus
+    // linejoin/linecap on ALL elements, text included.
+    const paint = ` fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}"${joinAttr}${capAttr}`;
     if (animateChildren === '') {
-      return `<text id="${id}"${locked}${vis} ${geom}</text>`;
+      return `<text id="${id}"${locked}${vis}${paint} ${geom}</text>`;
     }
     // geom no longer embeds a closer; animate children go before the single closer.
-    return `<text id="${id}"${locked}${vis} ${geom}${animateChildren}</text>`;
+    return `<text id="${id}"${locked}${vis}${paint} ${geom}${animateChildren}</text>`;
   }
   const openTag = `<${tag} id="${id}"${locked}${vis}${transform} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" opacity="${opacity}"${joinAttr}${capAttr} ${geom}`;
   if (animateChildren === '') {
