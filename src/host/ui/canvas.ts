@@ -640,10 +640,12 @@ export class CanvasRenderer {
   private elementToSvg(element: Element): SVGElement | null {
     const { type, properties } = element;
     const p = properties;
-    const el = document.createElementNS(
-      SVG_NS,
-      type === 'path' ? 'path' : type === 'polygon' ? 'polygon' : type,
-    );
+    // Ticket 052 D2: `group` must create the real SVG <g> — createElementNS
+    // with 'group' would emit an unknown <group> element (export.ts already
+    // maps it).
+    const tag =
+      type === 'path' ? 'path' : type === 'polygon' ? 'polygon' : type === 'group' ? 'g' : type;
+    const el = document.createElementNS(SVG_NS, tag);
     el.setAttribute('data-id', element.id);
     el.style.cursor = element.locked ? 'not-allowed' : 'pointer';
 

@@ -1882,3 +1882,27 @@ describe('CanvasRenderer — path drawing mode (plan B3 fase 1 / T-S5)', () => {
     expect(draftPoints()).toBeNull();
   });
 });
+
+describe('CanvasRenderer — ticket 052 D2: a group renders as <g>', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let container: HTMLDivElement;
+  let renderer: CanvasRenderer;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+  });
+
+  it('the group node has tagName "g" (not the unknown <group>)', () => {
+    const group = graph.addElement('group');
+    renderer.refresh();
+    const node = container.querySelector(`[data-id="${group.id}"]`);
+    expect(node).not.toBeNull();
+    expect(node!.tagName).toBe('g');
+  });
+});

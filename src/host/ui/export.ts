@@ -196,7 +196,12 @@ function elementToSvgString(element: Element, includeAnimations: boolean): strin
       break;
     case 'group':
       tag = 'g';
-      geom = `transform="translate(${p.x ?? 0},${p.y ?? 0})"`;
+      // Ticket 052 D3: emit ONE `transform` attribute (XML forbids a
+      // duplicate — `rotate(...)` above would clash with the translate).
+      // The node renders empty, so its rotation is already baked into the
+      // children: only the translate is needed (matches canvas/preview).
+      transform = ` transform="translate(${p.x ?? 0},${p.y ?? 0})"`;
+      geom = '';
       break;
     default: {
       // Exhaustiveness guard: `element.type` narrows to `never` only when

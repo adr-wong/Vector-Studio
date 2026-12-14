@@ -1334,3 +1334,28 @@ describe('SvgExporter — «Ida y vuelta» (alternate) SMIL — plan/animation-i
     },
   );
 });
+
+describe('SvgExporter — ticket 052 D3: a rotated group exports ONE transform attribute', () => {
+  it('the <g> tag has a single transform and the SVG parses as XML (no duplicate attribute)', () => {
+    const g = new DocumentGraph();
+    g.createDocument();
+    const a = g.addElement('rect');
+    g.setElementPosition(a.id, 10, 10);
+    const b = g.addElement('rect');
+    g.setElementPosition(b.id, 110, 10);
+    const groupId = g.groupElements([a.id, b.id])!;
+    expect(g.rotateElement(groupId, 45)).toBe(true);
+
+    const svg = new SvgExporter(g).serialize();
+    const line = elementLine(svg, groupId);
+
+    expect(line).toContain('<g ');
+    // The empty <g> only needs the translate — the rotation is baked into
+    // the children, and a second `transform` would be an XML duplicate.
+    expect(line).toContain('transform="translate(10,10)"');
+    expect(line.match(/\btransform="/g)).toHaveLength(1);
+
+    const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(parsed.getElementsByTagName('parsererror').length).toBe(0);
+  });
+});

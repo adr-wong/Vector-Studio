@@ -987,3 +987,24 @@ describe('Preview — «Ida y vuelta» (alternate) SMIL — plan/animation-impro
     }
   });
 });
+
+describe('Preview — ticket 052 D2: a group renders as <g>', () => {
+  let graph: DocumentGraph;
+  let preview: Preview;
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    preview = new Preview({ container }, graph);
+  });
+
+  it('the group node has tagName "g" (not the unknown <group>)', () => {
+    const group = graph.addElement('group');
+    const svg = preview.getElement() as unknown as Element;
+    const node = svg.querySelector(`[data-id="${group.id}"]`);
+    expect(node).not.toBeNull();
+    expect(node!.tagName).toBe('g');
+  });
+});

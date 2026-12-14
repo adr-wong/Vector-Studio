@@ -35,6 +35,12 @@ import {
   scaleElementProperties,
 } from './transform.js';
 import { parseSvgToDocument } from './svg-import.js';
+import {
+  hasAncestorInSet,
+  rotateLeafDescendants,
+  scaleDescendants,
+  translateDescendants,
+} from './group-transform.js';
 import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { validateAnimation } from '../../shared/animation.js';
 import { translatePoints, serializePoints, parsePoints } from '../../shared/geometry/points.js';
@@ -75,6 +81,21 @@ function referenceImagesChanged(
     }
   }
   return false;
+}
+
+/**
+ * Ticket 052: does a restyle patch carry box/rotation keys that a group must
+ * propagate to its descendants? Any other style (fill, opacity, …) keeps the
+ * exact pre-ticket behavior.
+ */
+function groupTouchesTransform(styles: ElementProperties): boolean {
+  return (
+    styles.x !== undefined ||
+    styles.y !== undefined ||
+    styles.width !== undefined ||
+    styles.height !== undefined ||
+    styles.rotation !== undefined
+  );
 }
 
 /**
@@ -398,6 +419,9 @@ export class DocumentGraph extends EventTarget {
     this.snapshotAndApply('move-element', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
       target.properties = moveElementProperties(target, dx, dy);
+      // Ticket 052 D1: the render is flat, so the group's translate must be
+      // propagated to the descendants (absolute geometry kept).
+      if (target.type === 'group') translateDescendants(doc, id, dx, dy);
     });
     return true;
   }
@@ -456,6 +480,10 @@ export class DocumentGraph extends EventTarget {
         props.height = before.height;
       }
       target.properties = props;
+      // Ticket 052 D1: move the descendants by the same box delta.
+      if (target.type === 'group') {
+        translateDescendants(doc, id, x - before.left, y - before.top);
+      }
     });
     return true;
   }
@@ -467,7 +495,19 @@ export class DocumentGraph extends EventTarget {
 
     this.snapshotAndApply('resize-element', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
-      target.properties = resizeElementProperties(target, width, height);
+      if (target.type === 'group') {
+        // Ticket 052 D1: fix the box as requested (today's behavior) and
+        // scale the descendants around the CURRENT top-left by (w/w0, h/h0).
+        const before = getElementBounds(target);
+        const w1 = Math.max(width, 1);
+        const h1 = Math.max(height, 1);
+        const sx = w1 / Math.max(before.width, 1);
+        const sy = h1 / Math.max(before.height, 1);
+        target.properties = resizeElementProperties(target, w1, h1);
+        scaleDescendants(doc, id, sx, sy, before.left, before.top);
+      } else {
+        target.properties = resizeElementProperties(target, width, height);
+      }
     });
     return true;
   }
@@ -479,7 +519,21 @@ export class DocumentGraph extends EventTarget {
 
     this.snapshotAndApply('resize-element', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
-      target.properties = scaleElementProperties(target, sx, sy, ox, oy);
+      if (target.type === 'group') {
+        // Ticket 052 D1: scaleElementProperties is a no-op for groups, so the
+        // box itself must scale around (ox, oy) here, plus the descendants.
+        if (sx === 1 && sy === 1) return;
+        const b = getElementBounds(target);
+        const props = { ...target.properties };
+        props.x = ox + (b.left - ox) * sx;
+        props.y = oy + (b.top - oy) * sy;
+        props.width = b.width * sx;
+        props.height = b.height * sy;
+        target.properties = props;
+        scaleDescendants(doc, id, sx, sy, ox, oy);
+      } else {
+        target.properties = scaleElementProperties(target, sx, sy, ox, oy);
+      }
     });
     return true;
   }
@@ -491,8 +545,16 @@ export class DocumentGraph extends EventTarget {
 
     this.snapshotAndApply('rotate-element', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
-      const props = restyleElementProperties(target, { rotation: degrees });
-      target.properties = props;
+      // Ticket 052 D1: the group's rotation is absolute; the DELTA is what
+      // the descendants must absorb (rotate each leaf's bounds center around
+      // the group center, add the delta to its own rotation prop).
+      const prevRotation = target.properties.rotation ?? 0;
+      const delta = degrees - prevRotation;
+      target.properties = restyleElementProperties(target, { rotation: degrees });
+      if (target.type === 'group' && delta !== 0) {
+        const b = getElementBounds(target);
+        rotateLeafDescendants(doc, id, delta, b.centerX, b.centerY);
+      }
     });
     return true;
   }
@@ -504,7 +566,26 @@ export class DocumentGraph extends EventTarget {
 
     this.snapshotAndApply('restyle-element', (doc) => {
       const target = doc.elements.find((e) => e.id === id)!;
-      target.properties = restyleElementProperties(target, styles);
+      if (target.type === 'group' && groupTouchesTransform(styles)) {
+        // Ticket 052 D1 (MCP vs_element_update door): derive the translation /
+        // scale / rotation deltas from the box before → after and propagate
+        // them to the descendants. Styles without these keys behave exactly
+        // as before.
+        const before = getElementBounds(target);
+        const prevRotation = target.properties.rotation ?? 0;
+        target.properties = restyleElementProperties(target, styles);
+        const after = getElementBounds(target);
+        translateDescendants(doc, id, after.left - before.left, after.top - before.top);
+        const sx = styles.width !== undefined ? after.width / Math.max(before.width, 1) : 1;
+        const sy = styles.height !== undefined ? after.height / Math.max(before.height, 1) : 1;
+        scaleDescendants(doc, id, sx, sy, after.left, after.top);
+        const deltaRotation = (target.properties.rotation ?? 0) - prevRotation;
+        if (deltaRotation !== 0) {
+          rotateLeafDescendants(doc, id, deltaRotation, after.centerX, after.centerY);
+        }
+      } else {
+        target.properties = restyleElementProperties(target, styles);
+      }
     });
     return true;
   }
@@ -894,9 +975,13 @@ export class DocumentGraph extends EventTarget {
     }
 
     this.snapshotAndApply('reorder-element', (doc) => {
+      const selected = new Set(elements.map((e) => e.id));
       for (let i = 0; i < elements.length; i++) {
         const el = doc.elements.find((e) => e.id === elements[i].id);
         if (!el) continue;
+        // Ticket 052 D1: a selected child of a selected group travels WITH
+        // the ancestor — skip it or the marquee would displace it twice.
+        if (hasAncestorInSet(doc, el, selected)) continue;
         const props = { ...el.properties };
         const before = boxes[i];
         if (targetX !== undefined) {
@@ -914,8 +999,11 @@ export class DocumentGraph extends EventTarget {
             case 'rect':
             case 'text':
             case 'image':
+              props.x = (props.x ?? 0) + shift;
+              break;
             case 'group':
               props.x = (props.x ?? 0) + shift;
+              translateDescendants(doc, el.id, shift, 0);
               break;
             case 'ellipse':
               props.cx = (props.cx ?? 0) + shift;
@@ -949,8 +1037,11 @@ export class DocumentGraph extends EventTarget {
             case 'rect':
             case 'text':
             case 'image':
+              props.y = (props.y ?? 0) + shift;
+              break;
             case 'group':
               props.y = (props.y ?? 0) + shift;
+              translateDescendants(doc, el.id, 0, shift);
               break;
             case 'ellipse':
               props.cy = (props.cy ?? 0) + shift;
@@ -1015,6 +1106,7 @@ export class DocumentGraph extends EventTarget {
     const step = (anchorEnd - anchorStart) / (boxes.length - 1);
 
     this.snapshotAndApply('reorder-element', (doc) => {
+      const selected = new Set(elements.map((e) => e.id));
       if (axis === 'horizontal') {
         // Sort by center X, distribute centers evenly across the anchor span.
         const indexed = boxes.map((b, i) => ({ index: i, cx: b.centerX }));
@@ -1023,14 +1115,19 @@ export class DocumentGraph extends EventTarget {
           const targetCx = anchorStart + step * i;
           const el = doc.elements.find((e) => e.id === elements[indexed[i].index].id);
           if (!el) continue;
+          // Ticket 052 D1: travels with its selected ancestor (no double move).
+          if (hasAncestorInSet(doc, el, selected)) continue;
           const props = { ...el.properties };
           const shift = targetCx - boxes[indexed[i].index].centerX;
           switch (el.type) {
             case 'rect':
             case 'text':
             case 'image':
+              props.x = (props.x ?? 0) + shift;
+              break;
             case 'group':
               props.x = (props.x ?? 0) + shift;
+              translateDescendants(doc, el.id, shift, 0);
               break;
             case 'ellipse':
               props.cx = (props.cx ?? 0) + shift;
@@ -1058,14 +1155,19 @@ export class DocumentGraph extends EventTarget {
           const targetCy = anchorStart + step * i;
           const el = doc.elements.find((e) => e.id === elements[indexed[i].index].id);
           if (!el) continue;
+          // Ticket 052 D1: travels with its selected ancestor (no double move).
+          if (hasAncestorInSet(doc, el, selected)) continue;
           const props = { ...el.properties };
           const shift = targetCy - boxes[indexed[i].index].centerY;
           switch (el.type) {
             case 'rect':
             case 'text':
             case 'image':
+              props.y = (props.y ?? 0) + shift;
+              break;
             case 'group':
               props.y = (props.y ?? 0) + shift;
+              translateDescendants(doc, el.id, 0, shift);
               break;
             case 'ellipse':
               props.cy = (props.cy ?? 0) + shift;

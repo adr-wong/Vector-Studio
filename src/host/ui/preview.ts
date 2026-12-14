@@ -261,8 +261,17 @@ export class Preview {
   }
 
   private elementToSvg(element: Element): SVGElement | null {
+    // Ticket 052 D2: `group` must create the real SVG <g> — createElementNS
+    // with 'group' would emit an unknown <group> element (export.ts already
+    // maps it).
     const tag =
-      element.type === 'path' ? 'path' : element.type === 'polygon' ? 'polygon' : element.type;
+      element.type === 'path'
+        ? 'path'
+        : element.type === 'polygon'
+          ? 'polygon'
+          : element.type === 'group'
+            ? 'g'
+            : element.type;
     const el = document.createElementNS(SVG_NS, tag);
     const p = element.properties;
     el.setAttribute('data-id', element.id);
