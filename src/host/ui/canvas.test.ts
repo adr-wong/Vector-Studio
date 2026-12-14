@@ -3789,3 +3789,425 @@ describe('CanvasRenderer — path context menu (ticket 050 D1a)', () => {
     expect(selection.idsSnapshot).toEqual([pathId]);
   });
 });
+
+describe('CanvasRenderer — path shortcuts (ticket 050 D1b)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+
+  /** The mounted menu panel (or null when nothing is open). */
+  function menu(): HTMLDivElement | null {
+    return document.querySelector<HTMLDivElement>(PATH_CONTEXT_MENU_SELECTOR);
+  }
+
+  /** The B1 overlay square of node `index` (re-queried: renders rebuild it). */
+  function nodeHandle(index: number): SVGElement {
+    const handle = viewport.querySelector(`[data-path-node="${index}"]`);
+    if (handle === null) throw new Error(`the overlay has no node handle ${index}`);
+    return handle;
+  }
+
+  /** A complete right click (button down + `contextmenu`), as the browser delivers it. */
+  function rightClick(target: EventTarget, x: number, y: number): void {
+    target.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+        buttons: 2,
+      }),
+    );
+    target.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+      }),
+    );
+  }
+
+  /** Pointermove without a button: drives the B1 hover only. */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Pointerdown on `target` + pointerup on the svg (the press target may be
+   * detached by the re-render the press triggers). */
+  function click(target: EventTarget, x: number, y: number): void {
+    target.dispatchEvent(
+      pointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, buttons: 1 }),
+    );
+    svg.dispatchEvent(
+      pointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  /** Click overlay node `index` (re-queried: every render rebuilds the handles). */
+  function clickNode(index: number, x: number, y: number): void {
+    click(nodeHandle(index), x, y);
+  }
+
+  /** A keydown through the window listeners (B3/D1b pattern). */
+  function key(k: string, target: EventTarget = document.body): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  /** The path's current `d` (fails the test when the element is gone). */
+  function pathD(): string {
+    const path = graph.getElement(pathId);
+    if (path === undefined) throw new Error('the path element is gone');
+    return String(path.properties.d ?? '');
+  }
+
+  /**
+   * Neutralize the state every OLDER renderer still listening on `window`
+   * may hold — this file shares ONE window and previous blocks' canvases are
+   * never unmounted: `pointerleave` drops their path HOVER, and a plain click
+   * far outside the page clears their SELECTION and active node (the
+   * empty-space branch, which also repaints them and thereby drops the hover
+   * for good). Without it an older renderer would apply — and CONSUME — this
+   * block's `D`, `O` and `R` on its own document before this renderer ever
+   * sees the key. This block's fresh renderer starts empty, so the sweep is a
+   * no-op for it.
+   */
+  function sweepOldRenderers(): void {
+    for (const canvas of document.querySelectorAll('svg')) {
+      canvas.dispatchEvent(new Event('pointerleave'));
+      canvas.dispatchEvent(
+        pointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: -10000,
+          clientY: -10000,
+          buttons: 1,
+        }),
+      );
+      canvas.dispatchEvent(
+        pointerEvent('pointerup', { bubbles: true, clientX: -10000, clientY: -10000, buttons: 0 }),
+      );
+    }
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // 4-node OPEN path (the B3 fixture): straight sides keep every expected
+    // `d` below byte-stable and every op above the minimum node count.
+    pathId = graph.addElement('path').id;
+    graph.setElementGeometry(pathId, { d: 'M 50 110 L 150 40 L 250 110 L 150 180' });
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+
+    // Leftovers of every previous block (the B3 Escape trick, extended for
+    // D1b: an older renderer must never steal this block's keys).
+    key('Escape');
+    sweepOldRenderers();
+  });
+
+  it('1 / 2 / 3 convert the ACTIVE node: new `d`, ONE undo each, same active index; an identical `d` costs ZERO', () => {
+    // Curved fixture with a real CORNER at node 1 (in/out not collinear):
+    // converting it must realign the handles, hence a new `d`.
+    const original = 'M 50 110 C 50 40 150 40 150 110 C 250 40 350 40 350 110';
+    graph.setElementGeometry(pathId, { d: original });
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(1, 150, 110); // anchor of node 1 → active
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+
+    // 2 → smooth: the handles realign → new `d`, exactly ONE entry.
+    const smooth = key('2');
+    expect(smooth.defaultPrevented).toBe(true);
+    const afterSmooth = pathD();
+    expect(afterSmooth).not.toBe(original);
+    expect(validatePathData(afterSmooth).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    // The active node keeps its index: a conversion never moves nodes.
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    // 3 → symmetric: the handle lengths equalize → another new `d`, +1 entry.
+    const symmetric = key('3');
+    expect(symmetric.defaultPrevented).toBe(true);
+    const afterSymmetric = pathD();
+    expect(afterSymmetric).not.toBe(afterSmooth);
+    expect(validatePathData(afterSymmetric).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 2);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    // 1 → corner: the handles KEEP their positions, so the serialized `d` is
+    // byte-identical → the operation still applies (the key is consumed) but
+    // pushes ZERO entries: `commitTransaction` only records a change.
+    const corner = key('1');
+    expect(corner.defaultPrevented).toBe(true);
+    expect(pathD()).toBe(afterSymmetric);
+    expect(graph.getHistory().undo).toBe(before + 2);
+
+    // ONE undo per conversion rolls the whole chain back.
+    graph.undo();
+    expect(pathD()).toBe(afterSmooth);
+    graph.undo();
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('A adds a node at the midpoint of the segment after the active one: ONE undo, active index kept', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(1, 150, 40); // anchor of node 1 → active
+    const before = graph.getHistory().undo;
+
+    const ev = key('A');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 50 110 L 150 40 L 200 75 L 250 110 L 150 180');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    // The active node keeps ITS index: the new node was inserted AFTER it.
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('A on the LAST node of an open path (no following segment) costs ZERO entries and is not consumed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(3, 150, 180); // last node of the OPEN path → active
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const ev = key('A');
+
+    expect(ev.defaultPrevented).toBe(false); // nothing applied → the key passes through
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('[data-path-node="3"][data-path-active]')).not.toBeNull();
+  });
+
+  it('D splits the hovered segment in two: ONE undo, and no active node is required', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    move(100, 75); // ON segment 0: (50,110) → (150,40)
+    const before = graph.getHistory().undo;
+
+    const ev = key('D');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 50 110 L 100 75 L 150 40 L 250 110 L 150 180');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0); // still none
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('D drops the active node after a split (documented decision: the old index names no obvious node)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(1, 150, 40); // active node 1
+    move(100, 75); // ... and the hover on segment 0 (a pointermove never drops the active node)
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+
+    const ev = key('D');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 50 110 L 100 75 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before + 1);
+    // The split shifted every index at/after the inserted node, so the purely
+    // visual active state is CLEARED instead of guessed.
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(5);
+  });
+
+  it('D over the implied `Z` edge leaves the key alone: ZERO entries, not consumed', () => {
+    graph.setElementGeometry(pathId, { d: 'M 50 110 L 150 40 L 250 110 L 150 180 Z' });
+    selection.select(pathId);
+    renderer.refresh();
+    move(100, 145); // ON the closing edge (150,180) → (50,110), clear of every node
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const ev = key('D');
+
+    expect(ev.defaultPrevented).toBe(false); // not editable → the key keeps going
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('D over an ARC segment leaves the key alone: ZERO entries, not consumed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    move(100, 75); // hover segment 0 while it is still a straight line
+    // The document then rewrites that very segment into an arc (the `d`
+    // inspector does exactly that). B1 never reports an arc body — arcs are
+    // not sampled by `hitTestPath` — so a stale hover is the only way the
+    // read-only guard below is reachable: `insertNodeAtT` refuses arcs.
+    graph.setElementGeometry(pathId, {
+      d: 'M 50 110 A 70 70 0 0 1 150 40 L 250 110 L 150 180',
+    });
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const ev = key('D');
+
+    expect(ev.defaultPrevented).toBe(false);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('O closes and reopens the path: ONE undo per toggle, no active node needed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    const before = graph.getHistory().undo;
+
+    const close = key('O');
+    expect(close.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180 Z');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+
+    const open = key('O');
+    expect(open.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before + 2);
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180 Z');
+    expect(graph.getHistory().undo).toBe(before + 1);
+  });
+
+  it('R reverses the path in ONE undo and mirrors the active node to len − 1 − index', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(0, 50, 110); // active node 0 → must mirror to 3
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+
+    const ev = key('R');
+
+    expect(ev.defaultPrevented).toBe(true);
+    expect(pathD()).toBe('M 150 180 L 250 110 L 150 40 L 50 110');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="3"][data-path-active]')).not.toBeNull();
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('input guard (ticket 017): the shortcut keys typed in a field never act and are never consumed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    clickNode(1, 150, 40);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+
+    for (const k of ['1', '2', '3', 'A', 'D', 'O', 'R']) {
+      const ev = key(k, input);
+      expect(ev.defaultPrevented).toBe(false); // the field keeps typing them
+    }
+
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    input.remove();
+  });
+
+  it('while the path menu is open every shortcut is inert: no action, no entry, menu and active node kept', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    rightClick(nodeHandle(1), 150, 40); // opens the menu AND activates node 1
+    expect(menu()).not.toBeNull();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    move(100, 75); // ... and hovers segment 0 (a pointermove never closes the menu)
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    for (const k of ['1', '2', '3', 'A', 'D', 'O', 'R']) {
+      const ev = key(k);
+      expect(ev.defaultPrevented).toBe(false); // the menu owns the keyboard
+    }
+
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+    expect(menu()).not.toBeNull(); // untouched by the shortcuts
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1); // ... and so is the active node
+
+    // B3's Escape is NOT part of that guard: it still drops the active node
+    // (without stopping the event, so the menu keeps closing itself).
+    const escape = key('Escape');
+    expect(escape.defaultPrevented).toBe(true);
+    expect(menu()).toBeNull();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+  });
+
+  it('without an active node the conversion keys do nothing and are not consumed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(0);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    const digit = key('1');
+    const letter = key('A');
+
+    expect(digit.defaultPrevented).toBe(false);
+    expect(letter.defaultPrevented).toBe(false);
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('in draw mode the path shortcuts stay inert and the T-S4 session keys keep working', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = pathD();
+    renderer.startPathDraw();
+
+    for (const k of ['1', '2', '3', 'A', 'D', 'O', 'R']) {
+      expect(key(k).defaultPrevented).toBe(false); // the session owns the keyboard
+    }
+    expect(graph.getHistory().undo).toBe(before);
+    expect(pathD()).toBe(original);
+
+    // T-S4 unchanged: Escape still cancels the session.
+    const escape = key('Escape');
+    expect(escape.defaultPrevented).toBe(true);
+    expect(renderer.getDrawMode()).toBe('select');
+    expect(graph.getHistory().undo).toBe(before);
+  });
+});

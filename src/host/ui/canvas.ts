@@ -239,6 +239,36 @@ function nextPathModel(
   }
 }
 
+/** Keys of the D1b path shortcuts (ticket 050): the UNMODIFIED keystrokes
+ * the D1a menu tooltips document — `1/2/3` plus the letters `A`, `D`, `O`
+ * and `R`. Stored lowercase because that is the `KeyboardEvent.key` value a
+ * plain letter press produces; the normalizer below matches the letters
+ * case-insensitively, so Shift/CapsLock layouts hit the same physical key. */
+type PathShortcutKey = '1' | '2' | '3' | 'a' | 'd' | 'o' | 'r';
+
+/** Normalize a raw `KeyboardEvent.key` to a D1b path shortcut key, or `null`
+ * when it is not one of the seven (the caller then leaves the event alone). */
+function toPathShortcut(key: string): PathShortcutKey | null {
+  switch (key.toLowerCase()) {
+    case '1':
+      return '1';
+    case '2':
+      return '2';
+    case '3':
+      return '3';
+    case 'a':
+      return 'a';
+    case 'd':
+      return 'd';
+    case 'o':
+      return 'o';
+    case 'r':
+      return 'r';
+    default:
+      return null;
+  }
+}
+
 /** Interaction mode (plan B2 / T-S3 + B3 fase 1 / T-S5): the default
  * selector, or a click-by-click drawing session entered from the Polygon or
  * the Path button. Both sessions share the same engine; only the geometry
@@ -712,7 +742,12 @@ export class CanvasRenderer {
    * 4. **With an active path node** (B3, capture phase — see below) `Supr`/
    *    `Backspace` deletes that NODE and `Escape` drops it; the key never
    *    reaches app.ts, so the element is never deleted by accident.
-   * 5. **Outside a session with no active node** neither listener does
+   * 5. **The D1b path shortcuts** (`1/2/3/A/D/O/R`, same capture listener)
+   *    run only in select mode, only against the PRIMARY path and only while
+   *    the path menu is closed; each key is consumed exactly when its
+   *    operation really applies — the full reference lives in
+   *    `onPathNodeKeyDown`.
+   * 6. **Outside a session with no active node** neither listener does
    *    anything: undo/redo/delete keep living in app.ts exactly as before.
    */
   private bindKeyboardEvents(): void {
@@ -727,8 +762,9 @@ export class CanvasRenderer {
     // and `onPathNodeKeyDown` calls `stopPropagation` when it acts, which
     // halts the whole bubble phase (verified: a window-capture
     // stopPropagation keeps window's own bubble listeners from running).
-    // With no active node the handler returns without touching the event,
-    // so app.ts's behavior stays byte-identical.
+    // The same listener runs the D1b shortcuts, which only ever stop the
+    // event when their operation really applies; otherwise it returns
+    // without touching it, so app.ts's behavior stays byte-identical.
     window.addEventListener('keydown', (e) => this.onPathNodeKeyDown(e), true);
   }
 
@@ -779,16 +815,31 @@ export class CanvasRenderer {
   }
 
   /* ------------------------------------------------------------------ */
-  /* Active path node shortcuts (ticket 050 B3)                          */
+  /* Path keyboard: B3 active-node keys + D1b shortcuts                  */
   /* ------------------------------------------------------------------ */
 
   /**
-   * `Supr`/`Backspace` and `Escape` while a path node is ACTIVE (ticket 050
-   * B3), dispatched on `window` in the CAPTURE phase — see the registration
-   * in `bindKeyboardEvents` for why capture is what guarantees precedence
-   * over app.ts's element delete:
+   * The path overlay's keyboard, dispatched on `window` in the CAPTURE phase
+   * — see the registration in `bindKeyboardEvents` for why capture is what
+   * guarantees precedence over app.ts's element delete.
    *
-   * - **Delete/Backspace** deletes the active NODE and is consumed in EVERY
+   * COMPLETE path shortcut reference (the 7 the D1a menu tooltips promise —
+   * the single place that lists them all):
+   *
+   * - `1` — convert the ACTIVE node to `corner`;
+   * - `2` — convert the ACTIVE node to `smooth`;
+   * - `3` — convert the ACTIVE node to `symmetric`;
+   * - `A` — add a node at the midpoint of the segment LEAVING the active
+   *   node (last node of an open path / arc → no-op);
+   * - `D` — split in two the SEGMENT under the cursor (hover, no active
+   *   node needed; the implied `Z` edge / an arc → no-op);
+   * - `O` — close / open the path (toggle the `Z`);
+   * - `R` — reverse the path direction (the active node mirrors to
+   *   `len − 1 − index`).
+   *
+   * Plus the B3 keys this same listener owns:
+   *
+   * - **Delete/Backspace** deletes the ACTIVE node and is consumed in EVERY
    *   case: with an active node the key must never fall through to app.ts's
    *   element delete — not even when the operation is rejected (minimum node
    *   count / adjacent arc) or when a live gesture owns the model. Those
@@ -800,9 +851,23 @@ export class CanvasRenderer {
    *   Escape behavior (only the active node goes away).
    *
    * Priority mirrors `onKeyDown`: input guard first, then the draw session
-   * (it owns these keys — T-S4), and only then the active node. With no
-   * active node — or a stale one whose element is no longer the primary
-   * selection — the event is left completely untouched.
+   * (it owns these keys — T-S4), then the segment drag's Escape, then B3's
+   * Delete/Escape (unchanged), then the D1b guard (the open menu owns the
+   * keyboard) and only then the seven shortcuts. With no active node — or a
+   * stale one whose element is no longer the primary selection — the B3 keys
+   * are left completely untouched.
+   *
+   * D1b consumption rule: a shortcut key is consumed (`preventDefault` +
+   * `stopPropagation`, so the bubble phase — app.ts — never sees it) ONLY
+   * when its operation really applies: the primary is a parseable, unlocked
+   * path, no live gesture owns the model, no menu is open and path-ops
+   * returned a model. Every precondition that fails returns WITHOUT touching
+   * the event, so app.ts, the dialogs, the menus and the browser keep the
+   * key byte-identically. Two special cases of that rule: a model that
+   * serializes to the SAME `d` still counts as applied (consumed, ZERO
+   * entries — `commitTransaction` only records an effective change), and
+   * Ctrl/Cmd/Alt combos are never treated as shortcuts (Ctrl+R = reload,
+   * Ctrl+O = open, Ctrl+A = select all … must keep reaching the browser).
    */
   private onPathNodeKeyDown(e: KeyboardEvent): void {
     // 1. Input guard (ticket 017 precedent): keys typed in a field are
@@ -830,16 +895,14 @@ export class CanvasRenderer {
       this.cancelSegmentGesture();
       return;
     }
-    // 4. No active node → app.ts keeps the key byte-identically.
+    // Active node of the CURRENT primary path (B3 state): null when idle,
+    // and re-verified against the primary below — `selectionchange`/`render`
+    // drop the stale ones, this belt-and-braces check never trusts them.
     const active = this.pathActiveNode;
-    if (active === null) return;
-    // Belt and braces: the active node only ever describes the CURRENT
-    // primary path (`selectionchange` and `render` drop it otherwise), so a
-    // stale index can never edit another element — and since the selection
-    // really moved, app.ts must keep the key (it deletes the new selection).
-    if (active.elementId !== this.selection.primary) return;
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
+      // 4. No (or stale) active node → app.ts keeps the key byte-identically.
+      if (active === null || active.elementId !== this.selection.primary) return;
       // Consume BEFORE any further check: app.ts's element delete lives in
       // the bubble phase and must never see this key.
       e.preventDefault();
@@ -853,6 +916,8 @@ export class CanvasRenderer {
     }
 
     if (e.key === 'Escape') {
+      // 5. No (or stale) active node → the event is left completely untouched.
+      if (active === null || active.elementId !== this.selection.primary) return;
       // Same rule: while a gesture is in course the key is left alone (the
       // gesture owns the pointer, not the keyboard).
       if (this.inGesture) return;
@@ -860,6 +925,47 @@ export class CanvasRenderer {
       // Purely visual state: no document, no history, no selection change.
       this.pathActiveNode = null;
       this.render();
+      return;
+    }
+
+    // 6. D1b guard: while the path menu is open IT owns the keyboard — the
+    //    shortcuts below would race its own actions — so they do not act and
+    //    the event stays untouched (the menu's Escape listener keeps closing
+    //    it, exactly as before: B3's Escape above already returned).
+    if (this.pathMenu.isOpen()) return;
+
+    // 7. D1b shortcuts (the 7 of the block comment above). Modified
+    //    combinations are NOT shortcuts — Ctrl/Cmd+R (reload), Ctrl/Cmd+O
+    //    (open), Ctrl+A (select all)… must keep reaching the browser — and
+    //    any other key is left exactly where it was.
+    const shortcut = toPathShortcut(e.key);
+    if (shortcut === null || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // Every shortcut acts on the PRIMARY path: the active node and the
+    // hovered segment always belong to it (both states are dropped the moment
+    // the selection moves elsewhere — see `render`).
+    const primary = this.selection.primary;
+    const element = primary == null ? undefined : this.graph.getElement(primary);
+    if (element === undefined || element.type !== 'path' || element.locked) return;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (model === null) return;
+    // A live gesture owns the model (open transaction + indices frozen at
+    // pointerdown): mutating mid-gesture would desync it, so the key is left
+    // alone (the same B3 rule the Delete/Escape branches apply).
+    if (this.inGesture) return;
+
+    const hover = this.pathHover;
+    const hoverSegment =
+      hover !== null && hover.elementId === element.id && hover.hit.kind === 'segment'
+        ? hover.hit.segmentIndex
+        : null;
+
+    if (this.runPathShortcut(shortcut, element, model, active, hoverSegment)) {
+      // Consumed ONLY when the operation really applies (see the block
+      // comment): stopping the propagation keeps the key out of the bubble
+      // phase, exactly like B3's Delete.
+      e.preventDefault();
+      e.stopPropagation();
     }
   }
 
@@ -905,6 +1011,131 @@ export class CanvasRenderer {
     // Repaint AFTER the state update: the `change` event fired inside
     // setElementGeometry already painted with the OLD active index.
     this.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Path editing shortcuts (ticket 050 D1b)                             */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Run one D1b path shortcut (the reference lives in the `onPathNodeKeyDown`
+   * block comment) against the PRIMARY path and report whether it APPLIES —
+   * the caller consumes the key exactly then.
+   *
+   * Preconditions (a failure returns `false` → the event is left untouched):
+   * `1/2/3/A` need the ACTIVE node of THIS element (a stale index pointing
+   * at another element never counts); `D` needs a segment hover, and an
+   * implied `Z` edge or an arc reaches `false` through `insertNodeAtT`'s
+   * `null`; `O`/`R` apply to every parseable, unlocked path with no active
+   * node required — `setClosed`/`reversePath` never reject, so only the
+   * gates of `applyPathShortcut` can stop them. The caller has already
+   * rejected the input guard, other modes, an open menu and a live gesture.
+   *
+   * Active-node bookkeeping (purely visual, like every B3/D1a rule):
+   * `1/2/3` and `A` KEEP the same index (the conversion never moves nodes and
+   * `A` inserts AFTER the active one), `O` leaves it untouched, `R` mirrors it
+   * to `len − 1 − index`, and `D` DROPS it — documented decision: the split
+   * shifts every index at/after the inserted node, so the old index no longer
+   * names an obvious node and the visual state is cleared instead of guessed
+   * (the next click on a node re-activates it).
+   */
+  private runPathShortcut(
+    key: PathShortcutKey,
+    element: Element,
+    model: PathModel,
+    active: { elementId: string; nodeIndex: number } | null,
+    hoverSegment: number | null,
+  ): boolean {
+    // The node target the active-node shortcuts act on: never a stale index.
+    const target: Pick<PathContextMenuTarget, 'kind' | 'elementId' | 'index'> | null =
+      active !== null && active.elementId === element.id
+        ? { kind: 'node', elementId: element.id, index: active.nodeIndex }
+        : null;
+
+    if (key === '1' || key === '2' || key === '3') {
+      if (target === null) return false;
+      const to: PathNodeType = key === '1' ? 'corner' : key === '2' ? 'smooth' : 'symmetric';
+      const action: PathMenuAction =
+        key === '1' ? 'convert-corner' : key === '2' ? 'convert-smooth' : 'convert-symmetric';
+      return this.applyPathShortcut(element, convertNode(model, target.index, to), (next) => {
+        this.sanitizeActiveNodeAfterAction(action, target, next);
+      });
+    }
+
+    if (key === 'a') {
+      // Midpoint of the segment LEAVING the active node: the last node of an
+      // open path has none and an arc is read-only → `null` → not applied.
+      if (target === null) return false;
+      return this.applyPathShortcut(element, insertNodeAtT(model, target.index, 0.5), (next) =>
+        this.sanitizeActiveNodeAfterAction('add-node', target, next),
+      );
+    }
+
+    if (key === 'd') {
+      // The segment under the cursor: the implied `Z` edge (an index past the
+      // stored segments) and an arc come back `null` from `insertNodeAtT` →
+      // not applied → the key keeps going.
+      if (hoverSegment === null) return false;
+      return this.applyPathShortcut(element, insertNodeAtT(model, hoverSegment, 0.5), () => {
+        // Documented D1b decision (see the block comment): a split shifts
+        // every node index at/after the inserted one, so drop the purely
+        // visual active state instead of guessing a new index.
+        this.pathActiveNode = null;
+      });
+    }
+
+    if (key === 'o') {
+      // `setClosed` never rejects: toggling the `Z` always applies here, and
+      // it never moves a node, so the active index stays as it is.
+      return this.applyPathShortcut(element, setClosed(model, !model.closed), (next) => {
+        if (target !== null) this.sanitizeActiveNodeAfterAction('toggle-closed', target, next);
+      });
+    }
+
+    // key === 'r': `reversePath` never rejects either; mirror the active node
+    // (no active node → nothing to mirror, the write still happens).
+    return this.applyPathShortcut(element, reversePath(model), (next) => {
+      if (target !== null) this.sanitizeActiveNodeAfterAction('reverse-path', target, next);
+    });
+  }
+
+  /**
+   * Commit one D1b shortcut result as ONE discrete operation (ticket 050
+   * D1b): the `deleteActivePathNode` / `runPathMenuAction` pattern —
+   * `serializePathModel` → `validatePathData` gate → begin/commit around
+   * `setElementGeometry({d})` → `sanitize` the active node → repaint.
+   *
+   * Returns whether the shortcut APPLIES, which is exactly when the caller
+   * consumes the key:
+   *
+   * - `next === null` (no following segment, arc, implied `Z` edge) or a
+   *   failed `validatePathData` gate → ZERO entries, nothing mutated, the
+   *   key is NOT consumed;
+   * - a model that serializes to the SAME `d` → the operation applies (the
+   *   key IS consumed) but ZERO entries are pushed, because
+   *   `commitTransaction` only records an effective change;
+   * - an effective write → exactly ONE undo entry.
+   *
+   * `sanitize` only runs after an effective write: the active node only has
+   * to be re-indexed when the model really changed.
+   */
+  private applyPathShortcut(
+    element: Element,
+    next: PathModel | null,
+    sanitize: (next: PathModel) => void,
+  ): boolean {
+    if (next === null) return false; // rejected by path-ops → zero entries
+    const d = serializePathModel(next);
+    if (!validatePathData(d).ok) return false; // never commit an invalid `d`
+
+    this.graph.beginTransaction();
+    const applied = this.graph.setElementGeometry(element.id, { d });
+    this.graph.commitTransaction();
+    if (!applied) return true; // locked or effectively unchanged → 0 entries
+    sanitize(next);
+    // Repaint AFTER the state update (same rule as deleteActivePathNode).
+    this.render();
+    return true;
   }
 
   /* ------------------------------------------------------------------ */
@@ -954,7 +1185,8 @@ export class CanvasRenderer {
    * Click-through first: a path that was not selected gets selected BEFORE
    * the menu opens (the menu, the inspector and every action target it), and
    * the pressed node becomes the ACTIVE one (B3 visual state — the menu acts
-   * on it, and so do the shortcuts while it is open).
+   * on it, and so do B3's `Supr`/`Escape` while it is open; the D1b shortcuts
+   * stay inert until the menu closes, see `onPathNodeKeyDown`).
    */
   private onContextMenu(e: MouseEvent): void {
     if (this.drawMode !== 'select') return;
@@ -1016,7 +1248,9 @@ export class CanvasRenderer {
 
   /**
    * Keep the active path node (B3 visual state) describing the SAME node
-   * after a menu action — never a stale index:
+   * after a menu action (D1a) or a path shortcut (D1b) — never a stale
+   * index. Only the target's identity and coordinates matter, so the
+   * `docPoint` of the menu's click is deliberately not part of the contract:
    *
    * - **delete**: the B3 rule (the node that took the deleted slot, clamped
    *   to the new last node) when the deleted node IS the active one, a
@@ -1030,7 +1264,7 @@ export class CanvasRenderer {
    */
   private sanitizeActiveNodeAfterAction(
     action: PathMenuAction,
-    target: PathContextMenuTarget,
+    target: Pick<PathContextMenuTarget, 'kind' | 'elementId' | 'index'>,
     next: PathModel,
   ): void {
     const active = this.pathActiveNode;
