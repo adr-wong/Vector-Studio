@@ -1906,3 +1906,174 @@ describe('CanvasRenderer — ticket 052 D2: a group renders as <g>', () => {
     expect(node!.tagName).toBe('g');
   });
 });
+
+describe('CanvasRenderer — path node/tangent handles + hover (ticket 050 B1)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+
+  /** Hover move without a button: drives the path overlay highlight only. */
+  function move(x: number, y: number): void {
+    svg.dispatchEvent(
+      pointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y, buttons: 0 }),
+    );
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // Default path (spec 02:21): `M 50 110 C 50 40 150 40 150 110 Z` →
+    // 2 nodes + 1 cubic segment, closed.
+    pathId = graph.addElement('path').id;
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+  });
+
+  it('a selected path keeps the intact 8-box and ADDS 2 node + 2 tangent handles, tagged for B2', () => {
+    selection.select(pathId);
+    renderer.refresh();
+
+    // Ticket 019: the bbox 8-box is untouched (its own class + attributes).
+    expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(8);
+    expect(viewport.querySelectorAll('[data-handle-index]')).toHaveLength(8);
+
+    // One 8 px square per node, centered on its anchor (50,110) and (150,110).
+    const nodes = viewport.querySelectorAll('[data-path-node]');
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].getAttribute('x')).toBe('46'); // 50 − 4 (8 px centered)
+    expect(nodes[0].getAttribute('y')).toBe('106'); // 110 − 4
+    expect(nodes[0].getAttribute('width')).toBe('8');
+    expect(nodes[1].getAttribute('x')).toBe('146'); // 150 − 4
+    expect(nodes[1].getAttribute('y')).toBe('106');
+    expect(nodes[1].getAttribute('width')).toBe('8');
+
+    // The single cubic gives exactly two active drag handles: out of node 0
+    // (50,40) and in of node 1 (150,40) — smaller 6 px squares.
+    const tangents = viewport.querySelectorAll('[data-path-tangent]');
+    expect(tangents).toHaveLength(2);
+    const out0 = viewport.querySelector('[data-path-tangent="0-out"]');
+    expect(out0).not.toBeNull();
+    expect(out0!.getAttribute('x')).toBe('47'); // 50 − 3 (6 px centered)
+    expect(out0!.getAttribute('y')).toBe('37'); // 40 − 3
+    expect(out0!.getAttribute('width')).toBe('6');
+    expect(viewport.querySelector('[data-path-tangent="1-in"]')).not.toBeNull();
+    // Handles sitting on their anchor are never painted.
+    expect(viewport.querySelector('[data-path-tangent="0-in"]')).toBeNull();
+    expect(viewport.querySelector('[data-path-tangent="1-out"]')).toBeNull();
+    // One connector line per painted tangent, anchor ↔ handle.
+    expect(viewport.querySelectorAll('[data-path-tangent-line]')).toHaveLength(2);
+  });
+
+  it('non-path primaries gain no path handles (rect keeps 8, line keeps its 2 endpoints)', () => {
+    const rectId = graph.addElement('rect').id;
+    const lineId = graph.addElement('line').id;
+
+    selection.select(rectId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-tangent]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(8);
+
+    selection.select(lineId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-tangent]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('.vs-canvas-handle')).toHaveLength(2); // p1 + p2 only
+  });
+
+  it('only the PRIMARY path paints the overlay (a secondary path stays an outline)', () => {
+    const rectId = graph.addElement('rect').id;
+    selection.set([pathId, rectId]); // primary = rect (last selected)
+    renderer.refresh();
+
+    expect(selection.primary).toBe(rectId);
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-tangent]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('.vs-canvas-selection')).toHaveLength(2); // both outlined
+  });
+
+  it('in draw mode the path handles disappear (the draft owns the canvas)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(2);
+
+    renderer.startPathDraw();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-tangent]')).toHaveLength(0);
+    expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(0);
+
+    renderer.cancelDraw();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(2);
+    expect(viewport.querySelectorAll('[data-path-tangent]')).toHaveLength(2);
+  });
+
+  it('hover over a node highlights it in the DOM — and is purely visual', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+
+    move(50, 110); // anchor of node 0
+
+    const hovered = viewport.querySelector('[data-path-node="0"][data-path-hover]');
+    expect(hovered).not.toBeNull();
+    expect(hovered!.getAttribute('width')).toBe('10'); // 8 px + 2 px highlight
+    expect(viewport.querySelector('[data-path-node="1"][data-path-hover]')).toBeNull();
+
+    // Visual only: no history entry, no selection change, `d` untouched.
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.idsSnapshot).toEqual([pathId]);
+    expect(String(graph.getElement(pathId)!.properties.d)).toBe(
+      'M 50 110 C 50 40 150 40 150 110 Z',
+    );
+
+    // Moving off the path clears the highlight.
+    move(700, 550);
+    expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(0);
+  });
+
+  it('hover over a tangent highlights the drag handle (tangent precedence over the node)', () => {
+    selection.select(pathId);
+    renderer.refresh();
+
+    move(50, 40); // out handle of node 0 (70 units from its anchor)
+
+    const hovered = viewport.querySelector('[data-path-tangent="0-out"][data-path-hover]');
+    expect(hovered).not.toBeNull();
+    expect(hovered!.getAttribute('width')).toBe('8'); // 6 px + 2 px highlight
+    expect(viewport.querySelector('[data-path-node="0"][data-path-hover]')).toBeNull();
+    expect(viewport.querySelector('[data-path-tangent="1-in"][data-path-hover]')).toBeNull();
+  });
+
+  it('hover state never survives a selection change to another element', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    move(50, 110);
+    expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(1);
+
+    const rectId = graph.addElement('rect').id;
+    selection.select(rectId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(0);
+
+    // Selecting the path again must NOT resurrect the stale highlight: the
+    // state was dropped (not just hidden by the missing paint pass).
+    selection.select(pathId);
+    renderer.refresh();
+    expect(viewport.querySelectorAll('[data-path-node]')).toHaveLength(2);
+    expect(viewport.querySelectorAll('[data-path-hover]')).toHaveLength(0);
+  });
+});

@@ -15,7 +15,9 @@ import { snapAngle } from '../../shared/geometry/snap-angle.js';
 import { serializePoints, type Point } from '../../shared/geometry/points.js';
 import { buildPathData } from '../../shared/geometry/path-generate.js';
 import { validatePathData } from '../../shared/geometry/path-data.js';
+import { parsePathModel } from '../../shared/geometry/path-model.js';
 import { getElementBounds } from '../scene-graph/transform.js';
+import { hitTestPath, type PathHit, type PathTangentSide } from './path-hits.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -31,6 +33,8 @@ const CLASSES = {
   marquee: 'vs-canvas-marquee',
   draw: 'vs-canvas-draw',
   drawGhost: 'vs-canvas-draw-ghost',
+  pathHandle: 'vs-canvas-path-handle',
+  pathTangentLine: 'vs-canvas-path-tangent-line',
 };
 
 /** An entry of the interleaved paint order (elements + reference images). */
@@ -44,6 +48,25 @@ type HitTarget = { kind: 'element'; element: Element } | { kind: 'ref'; ref: Ref
 /** Modifier semantics of a marquee gesture (Phase 4.6 A3): how the touched
  * elements combine with the selection captured at pointerdown. */
 type MarqueeMode = 'replace' | 'add' | 'toggle';
+
+/** Hover target of the path overlay (ticket 050 B1): the hit reported by
+ * `hitTestPath` plus the path element it was computed against — the id keeps
+ * a stale target from ever highlighting another element. */
+type PathHover = { elementId: string; hit: PathHit } | null;
+
+/** Structural equality of two hover targets (drives the repaint-on-change rule). */
+function samePathHover(a: PathHover, b: PathHover): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.elementId !== b.elementId || a.hit.kind !== b.hit.kind) return false;
+  if (a.hit.kind === 'tangent' && b.hit.kind === 'tangent') {
+    return a.hit.nodeIndex === b.hit.nodeIndex && a.hit.side === b.hit.side;
+  }
+  if (a.hit.kind === 'node' && b.hit.kind === 'node') return a.hit.nodeIndex === b.hit.nodeIndex;
+  if (a.hit.kind === 'segment' && b.hit.kind === 'segment') {
+    return a.hit.segmentIndex === b.hit.segmentIndex;
+  }
+  return false;
+}
 
 /** Interaction mode (plan B2 / T-S3 + B3 fase 1 / T-S5): the default
  * selector, or a click-by-click drawing session entered from the Polygon or
@@ -141,6 +164,13 @@ export class CanvasRenderer {
   /** Last pointer position while drawing: the far end of the ghost segment.
    * null when the pointer is outside the canvas (no stale overlay). */
   private drawCursor: Point | null = null;
+  /** Hover target over the PRIMARY path's overlay (ticket 050 B1): node /
+   * tangent / segment under the pointer, or null when the pointer is off the
+   * path. Recomputed on every idle pointermove in select mode and dropped as
+   * soon as the pointer leaves the path or the canvas, or the selection moves
+   * to another element. Purely visual: it never mutates the document, the
+   * history or the selection. */
+  private pathHover: PathHover = null;
 
   private onElementSelect: ((id: string) => void) | null = null;
 
@@ -488,6 +518,13 @@ export class CanvasRenderer {
     const doc = this.graph.getDocument();
     const selectedIds = new Set(this.selection.idsSnapshot);
 
+    // Ticket 050 B1: a hover target only belongs to the CURRENT primary path —
+    // dropping it here keeps a stale highlight from following a selection
+    // change into another element (visual state only, no history entry).
+    if (this.pathHover !== null && this.pathHover.elementId !== this.selection.primary) {
+      this.pathHover = null;
+    }
+
     // Clear viewport but keep the group.
     while (this.viewport.firstChild) {
       this.viewport.removeChild(this.viewport.firstChild);
@@ -564,6 +601,13 @@ export class CanvasRenderer {
           handles: isPrimary,
           line,
         });
+        // Ticket 050 B1: the primary path stacks its node/tangent handles ON
+        // TOP of the unchanged 8-box (ticket 019 keeps painting it exactly as
+        // before — this only ADDS). While a draw session is active the draft
+        // owns the canvas, so no path handles are painted outside select mode.
+        if (isPrimary && element.type === 'path' && this.drawMode === 'select') {
+          this.drawPathHandles(element, PRIMARY_SELECTION_COLOR);
+        }
       }
     }
 
@@ -807,6 +851,130 @@ export class CanvasRenderer {
     });
   }
 
+  /**
+   * Paint the node/tangent handles of a selected path's model (ticket 050,
+   * hito B1), stacked ON TOP of the unchanged 8-handle bbox box (ticket 019
+   * keeps painting it byte-identical — this method only ADDS):
+   *
+   * - one 8 px square per node, centered on its anchor (`data-path-node`);
+   * - for a node adjacent to at least one CUBIC segment, its active in/out
+   *   drag handles as smaller 6 px squares (`data-path-tangent="<i>-<side>"`)
+   *   joined to the anchor by a thin line — a handle sitting on its anchor
+   *   carries no curve and is never painted;
+   * - arc segments are read-only: their nodes paint the square only, never
+   *   drag handles.
+   *
+   * The hovered target (see `pathHover`) grows by 2 px and is tagged with
+   * `data-path-hover` — purely visual. The `data-*` attributes are the
+   * routing contract for B2's pointerdown; `onPointerDown` is unchanged in B1
+   * (these squares deliberately carry NO `data-handle-index`, so a press on
+   * them keeps today's plain body-move gesture).
+   */
+  private drawPathHandles(element: Element, color: string): void {
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return; // unparseable `d` → no overlay (the 8-box stays)
+    const hover =
+      this.pathHover !== null && this.pathHover.elementId === element.id
+        ? this.pathHover.hit
+        : null;
+
+    const nodeSize = 8; // same as the bbox handles (screen px)
+    const tangentSize = 6; // drag handles are deliberately smaller
+    const eps = 1e-9; // handle "on its anchor" (path-model HANDLE_EPS)
+
+    model.nodes.forEach((node, i) => {
+      // Only a node next to a cubic carries drag handles; arcs and straight
+      // sides keep their anchor-coincident handles (never painted anyway).
+      const adjacentCubic =
+        (i > 0 && model.segments[i - 1].kind === 'cubic') ||
+        (i < model.segments.length && model.segments[i].kind === 'cubic');
+      const sides: PathTangentSide[] = [];
+      if (adjacentCubic) {
+        if (Math.hypot(node.inHandle.x - node.anchor.x, node.inHandle.y - node.anchor.y) > eps) {
+          sides.push('in');
+        }
+        if (Math.hypot(node.outHandle.x - node.anchor.x, node.outHandle.y - node.anchor.y) > eps) {
+          sides.push('out');
+        }
+      }
+
+      // Connector lines first, so the squares sit on top of them.
+      for (const side of sides) {
+        const handle = side === 'in' ? node.inHandle : node.outHandle;
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', String(node.anchor.x));
+        line.setAttribute('y1', String(node.anchor.y));
+        line.setAttribute('x2', String(handle.x));
+        line.setAttribute('y2', String(handle.y));
+        line.setAttribute('stroke', color);
+        line.setAttribute('stroke-width', '1');
+        line.setAttribute('pointer-events', 'none');
+        line.setAttribute('data-path-tangent-line', `${i}-${side}`);
+        line.classList.add(CLASSES.pathTangentLine);
+        this.viewport.appendChild(line);
+      }
+
+      for (const side of sides) {
+        const handle = side === 'in' ? node.inHandle : node.outHandle;
+        const hovered =
+          hover !== null &&
+          hover.kind === 'tangent' &&
+          hover.nodeIndex === i &&
+          hover.side === side;
+        this.appendPathHandle(
+          handle.x,
+          handle.y,
+          hovered ? tangentSize + 2 : tangentSize,
+          color,
+          hovered,
+          { 'data-path-tangent': `${i}-${side}` },
+        );
+      }
+
+      const nodeHovered = hover !== null && hover.kind === 'node' && hover.nodeIndex === i;
+      this.appendPathHandle(
+        node.anchor.x,
+        node.anchor.y,
+        nodeHovered ? nodeSize + 2 : nodeSize,
+        color,
+        nodeHovered,
+        { 'data-path-node': String(i) },
+      );
+    });
+  }
+
+  /**
+   * One square handle of the path overlay: white outline like the bbox
+   * handles, tagged with the `data-path-node` / `data-path-tangent` attribute
+   * B2 will route on, plus `data-path-hover` when it is the hovered one
+   * (visual only — this method never touches the document).
+   */
+  private appendPathHandle(
+    x: number,
+    y: number,
+    size: number,
+    color: string,
+    hovered: boolean,
+    attrs: Record<string, string>,
+  ): void {
+    const handle = document.createElementNS(SVG_NS, 'rect');
+    handle.setAttribute('x', String(x - size / 2));
+    handle.setAttribute('y', String(y - size / 2));
+    handle.setAttribute('width', String(size));
+    handle.setAttribute('height', String(size));
+    handle.setAttribute('fill', color);
+    handle.setAttribute('stroke', '#ffffff');
+    handle.setAttribute('stroke-width', '1');
+    handle.setAttribute('cursor', 'move');
+    handle.style.cursor = 'move';
+    for (const [name, value] of Object.entries(attrs)) {
+      handle.setAttribute(name, value);
+    }
+    if (hovered) handle.setAttribute('data-path-hover', 'true');
+    handle.classList.add(CLASSES.pathHandle);
+    this.viewport.appendChild(handle);
+  }
+
   /* ------------------------------------------------------------------ */
   /* Pointer interaction                                                */
   /* ------------------------------------------------------------------ */
@@ -824,9 +992,14 @@ export class CanvasRenderer {
     svg.addEventListener('dblclick', (e) => this.onDrawDoubleClick(e));
     // B2 (T-S3): leaving the canvas drops the ghost segment, so no stale
     // overlay is left pointing at a pointer that is no longer there.
+    // B1 (ticket 050): it also drops the path hover for the same reason.
     svg.addEventListener('pointerleave', () => {
       if (this.drawMode !== 'select' && this.drawCursor) {
         this.drawCursor = null;
+        this.render();
+      }
+      if (this.pathHover !== null) {
+        this.pathHover = null;
         this.render();
       }
     });
@@ -1079,6 +1252,25 @@ export class CanvasRenderer {
     this.render();
   }
 
+  /**
+   * Ticket 050 B1: what the primary path's overlay reports at a document
+   * point, or null when a draw session is active, nothing is selected, the
+   * primary is not a path, its `d` does not parse, or the point misses the
+   * path. Parsing + hit testing are pure; the result only feeds the visual
+   * highlight — never the document, the history or the selection.
+   */
+  private computePathHover(x: number, y: number): PathHover {
+    if (this.drawMode !== 'select') return null;
+    const primaryId = this.selection.primary;
+    if (primaryId == null) return null;
+    const element = this.graph.getElement(primaryId);
+    if (!element || element.type !== 'path') return null;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return null;
+    const hit = hitTestPath(model, { x, y }, this.zoom);
+    return hit === null ? null : { elementId: primaryId, hit };
+  }
+
   private onPointerMove(e: PointerEvent): void {
     // B2 (T-S3) + B3 (T-S5): while drawing, the pointer only drives the ghost segment
     // (hover, any button state) — no gesture and no document mutation.
@@ -1090,7 +1282,17 @@ export class CanvasRenderer {
       }
       return;
     }
-    if (!this.isDragging && this.marquee === null) return;
+    if (!this.isDragging && this.marquee === null) {
+      // Ticket 050 B1: hover over the primary path's overlay — recomputed only
+      // while NO gesture owns the pointer, and repainted only when the target
+      // actually changed. Visual state alone: no document mutation, no history
+      // entry, no selection change.
+      const { x, y } = this.screenToDoc(e.clientX, e.clientY);
+      const previous = this.pathHover;
+      this.pathHover = this.computePathHover(x, y);
+      if (!samePathHover(previous, this.pathHover)) this.render();
+      return;
+    }
     // pointerup may never arrive if the button was released outside the
     // browser window; re-entry only produces pointermove with buttons=0.
     if ((e.buttons & 1) === 0) {
