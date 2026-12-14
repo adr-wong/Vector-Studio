@@ -19,7 +19,7 @@
 
 import type { LibraryFile, LibraryItem, LibraryItemKind } from '../../shared/library.js';
 import { ANIMATION_PRESETS } from '../../shared/animation-presets.js';
-import { SHAPE_PRESETS } from '../../shared/shape-presets.js';
+import { PATH_PRESET_CATEGORY, SHAPE_PRESETS } from '../../shared/shape-presets.js';
 import type { Animation, AnimationDraft, Document, Element } from '../../shared/model.js';
 import type { LibraryStore } from '../persistence/library-store.js';
 import type { DocumentGraph } from '../scene-graph/graph.js';
@@ -444,10 +444,22 @@ export class LibraryService {
     return applyDrafts(this.graph, targetId, preset.animations);
   }
 
-  /** Spec-04 table: "insert built-in shape preset" — parses the preset SVG into the graph; unknown ids insert nothing. */
+  /**
+   * Spec-04 table: "insert built-in shape preset" — parses the preset SVG into
+   * the graph; unknown ids insert nothing. ONE undo step (`insertSvg`).
+   *
+   * Ticket 050 D2: the `path` templates ({@link PATH_PRESET_CATEGORY}, M/L/Q/C/Z
+   * geometry) insert SELECTED so the canvas paints their node handles (B1)
+   * right away; every other preset keeps the original behavior — insertion
+   * never touches the selection.
+   */
   insertShapePreset(presetId: string): string[] {
     const preset = SHAPE_PRESETS.find((entry) => entry.id === presetId);
     if (preset === undefined) return [];
-    return this.graph.insertSvg(preset.svg);
+    const ids = this.graph.insertSvg(preset.svg);
+    if (preset.category === PATH_PRESET_CATEGORY && ids.length > 0) {
+      this.selection.set(ids);
+    }
+    return ids;
   }
 }

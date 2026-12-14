@@ -25,7 +25,7 @@ export function registerPresetTools(server: McpServer, session: VectorStudioSess
     'vs_preset_list_shapes',
     {
       title: 'List shape presets',
-      description: `List the built-in shape preset catalog (16 standalone 120×120 SVGs: stars, arrows, bubbles, heart…), optionally filtered by category or a name/id query.
+      description: `List the built-in shape preset catalog (${SHAPE_PRESETS.length} standalone 120×120 SVGs: stars, arrows, bubbles, heart…), optionally filtered by category or a name/id query.
 
 Example: { "category": "stars" } → the star presets; { "query": "arrow" } → name/id matches.`,
       inputSchema: z.strictObject({

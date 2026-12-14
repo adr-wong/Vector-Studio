@@ -357,7 +357,7 @@ rejected with `invalid_input` **before** any mutation.
 
 | Tool                        | Description                                                          | Input → Output                     | Parity source                                          |
 | --------------------------- | -------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------ |
-| `vs_preset_list_shapes`     | Built-in shape catalog (16 presets: stars, arrows, bubbles, heart…). | `{category?, query?}` → `preset[]` | `SHAPE_PRESETS` (`src/shared/shape-presets.ts`)        |
+| `vs_preset_list_shapes`     | Built-in shape catalog (20 presets: stars, arrows, bubbles, heart…). | `{category?, query?}` → `preset[]` | `SHAPE_PRESETS` (`src/shared/shape-presets.ts`)        |
 | `vs_preset_insert_shape`    | Insert a built-in shape preset into the working document.            | `{presetId}` → `elementIds`        | `LibraryService.insertShapePreset` → `graph.insertSvg` |
 | `vs_preset_list_animations` | Built-in animation catalog (currently `vaiven` — «Vaivén/Péndulo»).  | `{}` → `preset[]`                  | `ANIMATION_PRESETS`                                    |
 

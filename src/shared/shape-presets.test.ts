@@ -6,11 +6,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { SHAPE_PRESETS, SHAPE_PRESET_CATEGORIES } from './shape-presets.js';
+import { PATH_PRESET_CATEGORY, SHAPE_PRESETS, SHAPE_PRESET_CATEGORIES } from './shape-presets.js';
+import { parsePathData, validatePathData } from './geometry/path-data.js';
 import { DocumentGraph } from '../host/scene-graph/graph.js';
 import { getElementBounds } from '../host/scene-graph/transform.js';
 
-const REQUIRED_CATEGORIES = ['stars', 'arrows', 'callouts', 'badges'] as const;
+const REQUIRED_CATEGORIES = ['stars', 'arrows', 'callouts', 'badges', 'path'] as const;
 
 const DRAWABLE_TAGS = ['path', 'polygon', 'rect', 'ellipse', 'circle', 'line'];
 
@@ -56,7 +57,7 @@ describe('SHAPE_PRESETS catalog', () => {
   });
 
   it('exposes unique categories in catalog order', () => {
-    expect(SHAPE_PRESET_CATEGORIES).toEqual(['stars', 'arrows', 'callouts', 'badges']);
+    expect(SHAPE_PRESET_CATEGORIES).toEqual(['stars', 'arrows', 'callouts', 'badges', 'path']);
     expect(new Set(SHAPE_PRESET_CATEGORIES).size).toBe(SHAPE_PRESET_CATEGORIES.length);
   });
 });
@@ -96,6 +97,54 @@ describe('SHAPE_PRESETS svg markup', () => {
       const doc = parser.parseFromString(preset.svg, 'image/svg+xml');
       expect(doc.documentElement).not.toBeNull();
       expect(doc.documentElement.tagName).toBe('svg');
+    });
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* D2 (ticket 050): editable path templates — rect redondeado,        */
+/* estrella, corazón y flecha como PATH (solo M/L/Q/C/Z, sin arcos).  */
+/* ------------------------------------------------------------------ */
+
+describe('SHAPE_PRESETS path templates (ticket 050 D2)', () => {
+  const PATH_TEMPLATE_IDS = ['path-rounded-rect', 'path-star', 'path-heart', 'path-arrow'];
+  /** The advanced path editor only edits M/L/Q/C/Z (A arcs are read-only). */
+  const EDITABLE_COMMANDS = new Set(['M', 'L', 'Q', 'C', 'Z']);
+
+  /** The `d` of a preset's first `<path>` (the same string the grid shows). */
+  function presetPathData(id: string): string {
+    const preset = SHAPE_PRESETS.find((entry) => entry.id === id);
+    if (preset === undefined) throw new Error(`Missing preset: ${id}`);
+    const doc = new DOMParser().parseFromString(preset.svg, 'image/svg+xml');
+    const d = doc.documentElement.querySelector('path')?.getAttribute('d');
+    if (d === null || d === undefined) throw new Error(`Preset ${id} has no <path d>`);
+    return d;
+  }
+
+  it('adds a "path" category with exactly the 4 templates and legible names', () => {
+    expect(SHAPE_PRESET_CATEGORIES).toContain(PATH_PRESET_CATEGORY);
+    const templates = SHAPE_PRESETS.filter((preset) => preset.category === PATH_PRESET_CATEGORY);
+    expect(templates.map((preset) => preset.id)).toEqual(PATH_TEMPLATE_IDS);
+    expect(templates.map((preset) => preset.name)).toEqual([
+      'Rounded Rectangle',
+      'Star',
+      'Heart',
+      'Arrow',
+    ]);
+  });
+
+  for (const id of PATH_TEMPLATE_IDS) {
+    it(`${id} carries a valid, arc-free d (validatePathData)`, () => {
+      const d = presetPathData(id);
+      expect(validatePathData(d).ok).toBe(true);
+
+      const result = parsePathData(d);
+      expect(result.error).toBeUndefined();
+      expect(result.segments.length).toBeGreaterThan(0);
+      for (const segment of result.segments) {
+        expect(EDITABLE_COMMANDS.has(segment.cmd)).toBe(true);
+      }
+      expect(result.segments.some((segment) => segment.cmd === 'A')).toBe(false);
     });
   }
 });

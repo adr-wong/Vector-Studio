@@ -36,6 +36,16 @@ function wrap(inner: string): string {
 }
 
 /**
+ * Category id of the editable path templates (ticket 050 D2): geometry
+ * authored with M/L/Q/C/Z only — NO `A` arcs, which the advanced path editor
+ * treats as read-only — so every node/segment operation (B1 handles and
+ * friends) applies to them. `LibraryService.insertShapePreset` selects the
+ * freshly inserted elements of THIS category so the canvas paints their node
+ * handles immediately.
+ */
+export const PATH_PRESET_CATEGORY = 'path';
+
+/**
  * Built-in shape preset catalog (spec 04). All geometry sits roughly within
  * the 10..110 region of the 120×120 box so presets render centered with room
  * for their stroke.
@@ -174,6 +184,44 @@ export const SHAPE_PRESETS: readonly ShapePreset[] = [
     category: 'badges',
     svg: wrap(
       `<polygon points="60,14 99.8,37 99.8,83 60,106 20.2,83 20.2,37" fill="#10b981" ${OUTLINE}/>`,
+    ),
+  },
+  /* -------------------------------------------------------------- paths */
+  // D2 (ticket 050): common-shape templates authored as EDITABLE path data —
+  // only M/L/Q/C/Z (no `A` arcs), same 10..110 drawing region and icon style
+  // as the rest of the catalog. Grid thumbnail and inserted element read the
+  // SAME `svg` string (single data path → ticket 024/028 fidelity by
+  // construction); they insert as ONE `path` element via `graph.insertSvg`.
+  {
+    id: 'path-rounded-rect',
+    name: 'Rounded Rectangle',
+    category: PATH_PRESET_CATEGORY,
+    svg: wrap(
+      `<path d="M 26 26 L 94 26 Q 106 26 106 38 L 106 82 Q 106 94 94 94 L 26 94 Q 14 94 14 82 L 14 38 Q 14 26 26 26 Z" fill="#2563eb" ${OUTLINE}/>`,
+    ),
+  },
+  {
+    id: 'path-star',
+    name: 'Star',
+    category: PATH_PRESET_CATEGORY,
+    svg: wrap(
+      `<path d="M 60 14 L 71.2 44.6 L 103.8 45.8 L 78.1 65.9 L 87 97.2 L 60 79 L 33 97.2 L 41.9 65.9 L 16.3 45.8 L 48.8 44.6 Z" fill="#f59e0b" ${OUTLINE}/>`,
+    ),
+  },
+  {
+    id: 'path-heart',
+    name: 'Heart',
+    category: PATH_PRESET_CATEGORY,
+    svg: wrap(
+      `<path d="M 60 98 C 36 78 18 62 18 44 C 18 30 28 20 42 20 C 50 20 56 24 60 30 C 64 24 70 20 78 20 C 92 20 102 30 102 44 C 102 62 84 78 60 98 Z" fill="#f43f5e" ${OUTLINE}/>`,
+    ),
+  },
+  {
+    id: 'path-arrow',
+    name: 'Arrow',
+    category: PATH_PRESET_CATEGORY,
+    svg: wrap(
+      `<path d="M 14 46 L 66 46 L 66 26 L 106 60 L 66 94 L 66 74 L 14 74 Z" fill="#2563eb" ${OUTLINE}/>`,
     ),
   },
 ];

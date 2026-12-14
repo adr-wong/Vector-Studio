@@ -336,6 +336,26 @@ describe('LibraryPanel', () => {
     expect(statusText()).toContain('Inserted preset');
   });
 
+  it('filters the built-in grid down to the 4 path templates (ticket 050 D2)', () => {
+    clickTab('shapes');
+    const search = q<HTMLInputElement>('#vs-lib-search');
+    search.value = 'path';
+    search.dispatchEvent(new Event('input'));
+
+    const cells = Array.from(container.querySelectorAll('#vs-lib-presets-grid [data-preset-id]'));
+    expect(cells.map((cell) => cell.getAttribute('data-preset-id'))).toEqual([
+      'path-rounded-rect',
+      'path-star',
+      'path-heart',
+      'path-arrow',
+    ]);
+    // Preview = the SAME preset.svg the insert flow parses (ticket 024/028).
+    for (const cell of cells) {
+      const src = cell.querySelector('img')?.getAttribute('src') ?? '';
+      expect(src.startsWith('data:image/svg+xml')).toBe(true);
+    }
+  });
+
   /* ------------------------------------------------------------------ */
   /* 10b. Built-in animation preset (plan T-B2)                          */
   /* ------------------------------------------------------------------ */

@@ -642,6 +642,42 @@ describe('LibraryService — insertShapePreset', () => {
     expect(path.properties.fill).toBe('#f59e0b');
     expect(service.insertShapePreset('no-such-preset')).toEqual([]);
   });
+
+  /* D2 (ticket 050): path templates insert as ONE selected path element    */
+  /* with the exact `d` of their grid thumbnail and ONE undo entry.         */
+
+  it('inserts a path template as ONE selected path with the exact d and one undo', async () => {
+    const { service, graph, selection } = await createFixture();
+    const preset = SHAPE_PRESETS.find((entry) => entry.id === 'path-rounded-rect');
+    if (preset === undefined) throw new Error('expected the rounded-rect path template');
+    // The expected `d` comes from the SAME markup the grid thumbnail shows.
+    const doc = new DOMParser().parseFromString(preset.svg, 'image/svg+xml');
+    const expectedD = doc.documentElement.querySelector('path')?.getAttribute('d');
+    if (expectedD === null || expectedD === undefined) throw new Error('template has no <path d>');
+    const historyBefore = graph.getHistory().undo;
+
+    const ids = service.insertShapePreset('path-rounded-rect');
+
+    expect(ids).toHaveLength(1);
+    const inserted = graph.getElement(ids[0]);
+    expect(inserted?.type).toBe('path');
+    expect(inserted?.properties.d).toBe(expectedD);
+    // Selected at once so the canvas paints the B1 node handles immediately.
+    expect(selection.idsSnapshot).toEqual(ids);
+    // ONE undo entry for the whole insert.
+    expect(graph.getHistory().undo).toBe(historyBefore + 1);
+  });
+
+  it('keeps the original insert behavior for the non-path presets (selection untouched)', async () => {
+    const { service, graph, selection } = await createFixture();
+    const existing = graph.addElement('rect');
+    selection.select(existing.id);
+
+    const ids = service.insertShapePreset('five-point-star');
+
+    expect(ids.length).toBeGreaterThanOrEqual(1);
+    expect(selection.idsSnapshot).toEqual([existing.id]);
+  });
 });
 
 /* ------------------------------------------------------------------ */
