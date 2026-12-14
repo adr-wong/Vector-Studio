@@ -21,9 +21,23 @@ import {
   type PathNode,
   type PathNodeType,
 } from '../../shared/geometry/path-model.js';
-import { deleteNode } from '../../shared/geometry/path-ops.js';
+import {
+  breakTangent,
+  convertNode,
+  deleteNode,
+  insertNodeAtT,
+  insertNodeOnSegment,
+  realignTangent,
+  reversePath,
+  setClosed,
+} from '../../shared/geometry/path-ops.js';
 import { getElementBounds } from '../scene-graph/transform.js';
 import { hitTestPath, type PathHit, type PathTangentSide } from './path-hits.js';
+import {
+  PathContextMenu,
+  type PathContextMenuTarget,
+  type PathMenuAction,
+} from './path-context-menu.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -160,6 +174,68 @@ function syncCubicControls(model: PathModel, index: number): void {
   if (index > 0) {
     const previous = model.segments[index - 1];
     if (previous.kind === 'cubic') previous.c2 = { x: node.inHandle.x, y: node.inHandle.y };
+  }
+}
+
+/** Turn a raw path hit into the context-menu target (ticket 050 D1a): a
+ * TANGENT handle counts as its NODE (the ticket requirement), a segment keeps
+ * its index — which may point at the implied `Z` edge of a closed path
+ * (`nodes.length - 1`, past the stored segments). `docPoint` is the right
+ * click itself, in document coordinates. Pure. */
+function toPathContextTarget(
+  elementId: string,
+  hit: PathHit,
+  docPoint: Point,
+): PathContextMenuTarget {
+  return hit.kind === 'segment'
+    ? { kind: 'segment', elementId, index: hit.segmentIndex, docPoint }
+    : { kind: 'node', elementId, index: hit.nodeIndex, docPoint };
+}
+
+/**
+ * Apply one menu action to `model` through the path-ops family (ticket 050
+ * D1a) — pure, always a NEW model or `null` when the operation is rejected
+ * (minimum node count, adjacent arc, implied `Z` edge, missing segment).
+ * The `null` never reaches the document: the caller pushes ZERO history
+ * entries, exactly like the B3 keyboard shortcut. An action whose kind does
+ * not match the target (unreachable through the menu) returns `null`.
+ */
+function nextPathModel(
+  action: PathMenuAction,
+  model: PathModel,
+  target: PathContextMenuTarget,
+): PathModel | null {
+  const nodeIndex = target.kind === 'node' ? target.index : null;
+  const segmentIndex = target.kind === 'segment' ? target.index : null;
+
+  switch (action) {
+    case 'convert-corner':
+      return nodeIndex === null ? null : convertNode(model, nodeIndex, 'corner');
+    case 'convert-smooth':
+      return nodeIndex === null ? null : convertNode(model, nodeIndex, 'smooth');
+    case 'convert-symmetric':
+      return nodeIndex === null ? null : convertNode(model, nodeIndex, 'symmetric');
+    case 'break-tangent':
+      return nodeIndex === null ? null : breakTangent(model, nodeIndex);
+    case 'realign-tangent':
+      return nodeIndex === null ? null : realignTangent(model, nodeIndex);
+    case 'add-node':
+      // Midpoint of the segment LEAVING the node (`insertNodeAtT`, t = 0.5);
+      // the last node of an open path has none → `null` → zero entries.
+      return nodeIndex === null ? null : insertNodeAtT(model, nodeIndex, 0.5);
+    case 'delete-node':
+      return nodeIndex === null ? null : deleteNode(model, nodeIndex);
+    case 'insert-point':
+      // The exact point of the right click (D1a contract).
+      return segmentIndex === null
+        ? null
+        : insertNodeOnSegment(model, segmentIndex, target.docPoint);
+    case 'split-segment':
+      return segmentIndex === null ? null : insertNodeAtT(model, segmentIndex, 0.5);
+    case 'toggle-closed':
+      return setClosed(model, !model.closed);
+    case 'reverse-path':
+      return reversePath(model);
   }
 }
 
@@ -323,6 +399,12 @@ export class CanvasRenderer {
    * another element or a press lands outside the overlay. */
   private pathActiveNode: { elementId: string; nodeIndex: number } | null = null;
 
+  /** Right-click menu over a path node/segment (ticket 050 D1a): mounted by
+   * `onContextMenu` at the cursor and closed on every trigger (action,
+   * Escape, outside pointer, scroll, selection change) — the panel and its
+   * listeners live ONLY while it is open, so nothing is left behind. */
+  private readonly pathMenu = new PathContextMenu();
+
   private onElementSelect: ((id: string) => void) | null = null;
 
   constructor(options: CanvasRendererOptions, graph: DocumentGraph, selection: Selection) {
@@ -372,6 +454,10 @@ export class CanvasRenderer {
       // Ticket 050 B2: any selection change drops the active path node — it
       // only ever describes the path that was selected when it was clicked.
       this.pathActiveNode = null;
+      // Ticket 050 D1a: the menu always acts on the selection it was opened
+      // for, so a selection change closes it (no stale menu over another
+      // element, no orphan panel in the DOM).
+      this.pathMenu.close();
       if (this.drawMode !== 'select') {
         this.cancelDraw();
         return;
@@ -819,6 +905,161 @@ export class CanvasRenderer {
     // Repaint AFTER the state update: the `change` event fired inside
     // setElementGeometry already painted with the OLD active index.
     this.render();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Path context menu (ticket 050 D1a)                                 */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * What a right click at `(clientX, clientY)` lands on for D1a: a NODE (a
+   * tangent handle counts as its node) or a SEGMENT of a path, or `null`
+   * when the press must keep today's behavior (pan + native menu).
+   *
+   * Routing: the PRIMARY path's overlay wins first — its handles paint on top
+   * of everything, so what B1 highlights is what D1a opens on. Any other path
+   * only counts when it is the FRONTMOST element at the point (the same rule
+   * the segment drag C1 uses), so an element painting over a path still owns
+   * its own right click. Pure: no document, history or selection change.
+   */
+  private findPathContextTarget(clientX: number, clientY: number): PathContextMenuTarget | null {
+    if (this.drawMode !== 'select') return null;
+    const { x, y } = this.screenToDoc(clientX, clientY);
+    const docPoint = { x, y };
+
+    const primaryId = this.selection.primary;
+    if (primaryId != null) {
+      const found = this.hitTestPrimaryPath(primaryId, x, y);
+      if (found !== null) return toPathContextTarget(primaryId, found.hit, docPoint);
+    }
+
+    const front = this.findHitTarget(x, y);
+    if (front === null || front.kind !== 'element' || front.element.type !== 'path') return null;
+    if (front.element.locked) return null;
+    const model = parsePathModel(String(front.element.properties.d ?? ''));
+    if (!model) return null;
+    const hit = hitTestPath(model, docPoint, this.zoom);
+    if (hit === null) return null;
+    return toPathContextTarget(front.element.id, hit, docPoint);
+  }
+
+  /**
+   * `contextmenu` handler (ticket 050 D1a): with a node/segment under the
+   * cursor the native menu is suppressed and the path menu opens AT THE
+   * CURSOR (viewport-clamped by the menu itself); anything else — body,
+   * empty space, other element types, an active draw session — returns
+   * without touching the event, so the browser menu and the right-button pan
+   * keep today's behavior byte-identically.
+   *
+   * Click-through first: a path that was not selected gets selected BEFORE
+   * the menu opens (the menu, the inspector and every action target it), and
+   * the pressed node becomes the ACTIVE one (B3 visual state — the menu acts
+   * on it, and so do the shortcuts while it is open).
+   */
+  private onContextMenu(e: MouseEvent): void {
+    if (this.drawMode !== 'select') return;
+    const target = this.findPathContextTarget(e.clientX, e.clientY);
+    if (target === null) return;
+    const element = this.graph.getElement(target.elementId);
+    if (!element || element.type !== 'path') return;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (model === null) return;
+
+    e.preventDefault(); // no native context menu over the path overlay
+
+    if (this.selection.primary !== target.elementId) this.selection.select(target.elementId);
+    this.pathActiveNode =
+      target.kind === 'node' ? { elementId: target.elementId, nodeIndex: target.index } : null;
+    this.render();
+
+    this.pathMenu.open({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      target,
+      model,
+      onAction: (action) => this.runPathMenuAction(action, target),
+    });
+  }
+
+  /**
+   * Execute one menu action as ONE discrete operation (ticket 050 D1a): the
+   * `deleteActivePathNode` pattern of B3 — path-ops on the parsed model →
+   * `serializePathModel` → `validatePathData` gate → `begin/commit` around
+   * `setElementGeometry({d})`.
+   *
+   * A `null` from path-ops (minimum node count, adjacent arc, implied `Z`
+   * edge, no following segment) or a failed gate mutates NOTHING and pushes
+   * ZERO history entries; a successful write costs exactly ONE. On success
+   * the active node is sanitized, the menu already closed itself, the
+   * inspector follows the `d` through the graph's `change` event, and the
+   * overlay repaints explicitly below.
+   */
+  private runPathMenuAction(action: PathMenuAction, target: PathContextMenuTarget): void {
+    const element = this.graph.getElement(target.elementId);
+    if (!element || element.type !== 'path' || element.locked) return;
+    const model = parsePathModel(String(element.properties.d ?? ''));
+    if (!model) return;
+    const next = nextPathModel(action, model, target);
+    if (next === null) return; // rejected → zero entries, no mutation
+    const d = serializePathModel(next);
+    if (!validatePathData(d).ok) return; // never commit an invalid `d`
+
+    this.graph.beginTransaction();
+    const applied = this.graph.setElementGeometry(element.id, { d });
+    this.graph.commitTransaction();
+    if (!applied) return; // locked or effectively unchanged → the model stands
+
+    this.sanitizeActiveNodeAfterAction(action, target, next);
+    // Repaint AFTER the state update (same rule as deleteActivePathNode).
+    this.render();
+  }
+
+  /**
+   * Keep the active path node (B3 visual state) describing the SAME node
+   * after a menu action — never a stale index:
+   *
+   * - **delete**: the B3 rule (the node that took the deleted slot, clamped
+   *   to the new last node) when the deleted node IS the active one, a
+   *   one-step shift when an earlier node went away;
+   * - **insertions** (add / insert point / split): indices at or after the
+   *   inserted node move one step forward;
+   * - **reverse**: the active node mirrors to `len - 1 - index`;
+   * - everything else (conversions, close/open) leaves it untouched.
+   *
+   * Purely visual: no document, no history, no selection change.
+   */
+  private sanitizeActiveNodeAfterAction(
+    action: PathMenuAction,
+    target: PathContextMenuTarget,
+    next: PathModel,
+  ): void {
+    const active = this.pathActiveNode;
+    if (active === null || active.elementId !== target.elementId) return;
+    let index = active.nodeIndex;
+
+    if (target.kind === 'node') {
+      if (action === 'delete-node') {
+        index =
+          index === target.index
+            ? Math.min(target.index, next.nodes.length - 1) // B3 rule
+            : index > target.index
+              ? index - 1
+              : index;
+      } else if (action === 'add-node' && index >= target.index + 1) {
+        index += 1;
+      }
+    } else if (
+      (action === 'insert-point' || action === 'split-segment') &&
+      index >= target.index + 1
+    ) {
+      index += 1;
+    }
+
+    if (action === 'reverse-path') index = next.nodes.length - 1 - index;
+    this.pathActiveNode =
+      index >= 0 && index < next.nodes.length
+        ? { elementId: target.elementId, nodeIndex: index }
+        : null;
   }
 
   /* ------------------------------------------------------------------ */
@@ -1458,6 +1699,13 @@ export class CanvasRenderer {
     let panStart: { x: number; y: number } | null = null;
     svg.addEventListener('mousedown', (e) => {
       if (e.button === 1 || e.button === 2) {
+        // Ticket 050 D1a: a RIGHT press that lands on a path node/segment is
+        // the context menu's press — it must never start the pan (the
+        // `contextmenu` listener below owns it). Every other right press
+        // (body, empty space, other element types, draw mode) keeps the pan
+        // byte-identically. The hit test is pure: no document, history or
+        // selection change happens on this path.
+        if (e.button === 2 && this.findPathContextTarget(e.clientX, e.clientY) !== null) return;
         isPanning = true;
         panStart = { x: e.clientX, y: e.clientY };
         svg.style.cursor = 'grabbing';
@@ -1473,6 +1721,11 @@ export class CanvasRenderer {
       panStart = null;
       svg.style.cursor = 'crosshair';
     });
+
+    // Ticket 050 D1a: a right click over a path node/segment opens the menu
+    // at the cursor (native menu suppressed); every other right click is
+    // left untouched, so the browser menu and the pan above behave as before.
+    svg.addEventListener('contextmenu', (e) => this.onContextMenu(e));
   }
 
   private screenToDoc(x: number, y: number): { x: number; y: number } {

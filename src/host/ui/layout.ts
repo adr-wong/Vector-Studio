@@ -117,6 +117,16 @@ const RESPONSIVE_CSS = `
   .vs-menu-item--danger:hover { background: #fef2f2; }
   /* T-V7 (ticket 036) Paso 4: trigger ⋯ cuadrado y centrado. */
   .vs-menu-trigger { width: 28px; height: 28px; padding: 0; justify-content: center; }
+  /* T050 D1a: menú contextual del canvas (nodo/segmento de path) — mismos
+     tokens que .vs-menu/.vs-popover; el panel se monta con position fixed
+     en el cursor y se clampa al viewport (lección tickets 039/042). */
+  .vs-menu--context { position: fixed; z-index: 60; }
+  .vs-menu-heading { padding: 6px 8px 2px; }
+  .vs-menu-separator { border-top: 1px solid var(--vs-border); margin: 4px 0; }
+  .vs-menu-sub-wrap { position: relative; }
+  .vs-menu-sub { z-index: 61; }
+  .vs-menu-item:disabled { color: #94a3b8; cursor: not-allowed; background: transparent; }
+  .vs-menu-hint { padding: 6px 8px; font: 500 11px system-ui, sans-serif; color: var(--vs-muted); }
 `;
 
 /** Inject the stylesheet once (idempotent — createLayoutShell may be called again). */

@@ -16,6 +16,7 @@ import { parsePathModel } from '../../shared/geometry/path-model.js';
 import { translatePathData, validatePathData } from '../../shared/geometry/path-data.js';
 import { CanvasRenderer } from './canvas.js';
 import { hitTestPath } from './path-hits.js';
+import { PATH_CONTEXT_MENU_SELECTOR, type PathMenuAction } from './path-context-menu.js';
 
 type PointerEventCtor = new (type: string, init?: PointerEventInit) => Event;
 
@@ -3349,5 +3350,442 @@ describe('CanvasRenderer — open path finish with Shift+Enter (ticket 050 C3)',
       kind: 'segment',
       segmentIndex: 3,
     });
+  });
+});
+
+describe('CanvasRenderer — path context menu (ticket 050 D1a)', () => {
+  let graph: DocumentGraph;
+  let selection: Selection;
+  let renderer: CanvasRenderer;
+  let container: HTMLDivElement;
+  let svg: SVGSVGElement;
+  let viewport: SVGGElement;
+  let pathId: string;
+
+  /** The mounted menu panel (or null when nothing is open). */
+  function menu(): HTMLDivElement | null {
+    return document.querySelector<HTMLDivElement>(PATH_CONTEXT_MENU_SELECTOR);
+  }
+
+  /** The mounted panel — fails the test when the menu is not there. */
+  function requireMenu(): HTMLDivElement {
+    const panel = menu();
+    if (panel === null) throw new Error('the path context menu is not mounted');
+    return panel;
+  }
+
+  /** One menu item by its `data-action` contract (submenu children included). */
+  function item(action: PathMenuAction): HTMLButtonElement | null {
+    const panel = menu();
+    if (panel === null) return null;
+    return panel.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
+  }
+
+  /** The item — fails the test when it is missing. */
+  function requireItem(action: PathMenuAction): HTMLButtonElement {
+    const button = item(action);
+    if (button === null) throw new Error(`the menu has no ${action} item`);
+    return button;
+  }
+
+  /** Click a menu item like a user (the menu closes itself first). */
+  function clickItem(action: PathMenuAction): void {
+    const button = item(action);
+    expect(button).not.toBeNull();
+    if (button === null) return;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }
+
+  /** Right BUTTON down — the press the pan listener sees. */
+  function rightDown(target: EventTarget, x: number, y: number): void {
+    target.dispatchEvent(
+      new MouseEvent('mousedown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        button: 2,
+        buttons: 2,
+      }),
+    );
+  }
+
+  /** The `contextmenu` event itself — returned for `defaultPrevented`. */
+  function context(target: EventTarget, x: number, y: number): MouseEvent {
+    const event = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: x,
+      clientY: y,
+      button: 2,
+    });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  /** A complete right click (down + contextmenu), as the browser delivers it. */
+  function rightClick(target: EventTarget, x: number, y: number): MouseEvent {
+    rightDown(target, x, y);
+    return context(target, x, y);
+  }
+
+  /** The B1 overlay square of node `index` (re-queried: renders rebuild it). */
+  function nodeHandle(index: number): SVGElement {
+    const handle = viewport.querySelector(`[data-path-node="${index}"]`);
+    if (handle === null) throw new Error(`the overlay has no node handle ${index}`);
+    return handle;
+  }
+
+  /** A right-drag move over the canvas (button 2 held): the pan's input. */
+  function rightDragMove(x: number, y: number): void {
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: y, buttons: 2 }),
+    );
+  }
+
+  /** Release the right button (parks the pan of every live renderer). */
+  function releaseRightButton(): void {
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  }
+
+  /** A keydown through the window listeners (B3 pattern). */
+  function key(k: string): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(event);
+    return event;
+  }
+
+  /** The path's current `d` (fails the test when the element is gone). */
+  function pathD(): string {
+    const path = graph.getElement(pathId);
+    if (path === undefined) throw new Error('the path element is gone');
+    return String(path.properties.d ?? '');
+  }
+
+  beforeEach(() => {
+    graph = new DocumentGraph();
+    graph.createDocument();
+    // 4-node OPEN path: every allowed op stays above the minimum node count.
+    pathId = graph.addElement('path').id;
+    graph.setElementGeometry(pathId, { d: 'M 50 110 L 150 40 L 250 110 L 150 180' });
+
+    selection = new Selection();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    renderer = new CanvasRenderer({ container }, graph, selection);
+
+    const found = container.querySelector('svg');
+    expect(found).not.toBeNull();
+    svg = found as SVGSVGElement;
+    const vp = svg.querySelector('.vs-canvas-viewport');
+    expect(vp).not.toBeNull();
+    viewport = vp as SVGGElement;
+
+    // One Escape drops every leftover of the previous blocks (an open menu
+    // and the active node of an older renderer — same trick as the B3 block).
+    key('Escape');
+  });
+
+  it('right click on a node opens the NODE menu (SVG/shortcut tooltips) and never starts the pan', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+
+    const event = rightClick(nodeHandle(1), 150, 40); // anchor of node 1
+
+    // Native menu suppressed, panel mounted over the NODE category.
+    expect(event.defaultPrevented).toBe(true);
+    expect(requireMenu().getAttribute('data-path-menu')).toBe('node');
+    expect(item('delete-node')).not.toBeNull();
+    expect(item('add-node')).not.toBeNull();
+    expect(item('break-tangent')).not.toBeNull();
+    expect(item('realign-tangent')).not.toBeNull();
+    expect(item('convert-smooth')).not.toBeNull(); // inside the "Convertir a ▸" flyout
+    // Segment rows never appear on a node, the path category always does.
+    expect(item('insert-point')).toBeNull();
+    expect(item('split-segment')).toBeNull();
+    expect(item('toggle-closed')).not.toBeNull();
+    expect(item('reverse-path')).not.toBeNull();
+
+    // Tooltips: the SVG command + the documented shortcut (ticket 050).
+    expect(requireItem('delete-node').title).toContain('Eliminar nodo (Supr)');
+    expect(requireItem('convert-smooth').title).toContain('C en el d');
+    expect(requireItem('toggle-closed').title).toContain('Z');
+    const hint = requireMenu().querySelector('.vs-menu-hint');
+    expect(hint).not.toBeNull();
+    expect(hint?.textContent).toContain('Escape');
+
+    // The press never armed the pan: a right-drag over the node moves nothing.
+    rightDragMove(350, 40);
+    expect(renderer.getPanX()).toBe(0);
+    expect(renderer.getPanY()).toBe(0);
+    // Opening the menu is not a document change.
+    expect(graph.getHistory().undo).toBe(before);
+    expect(selection.idsSnapshot).toEqual([pathId]);
+    releaseRightButton();
+  });
+
+  it('right click on a TANGENT handle opens the NODE menu of its node (never a segment menu)', () => {
+    // Curved fixture: node 0 carries an active OUT handle at (50,40).
+    graph.setElementGeometry(pathId, {
+      d: 'M 50 110 C 50 40 150 40 150 110 C 250 40 350 40 350 110',
+    });
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const handle = viewport.querySelector('[data-path-tangent="0-out"]');
+    expect(handle).not.toBeNull();
+    if (handle === null) return;
+
+    const event = rightClick(handle, 50, 40);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(requireMenu().getAttribute('data-path-menu')).toBe('node');
+    expect(item('delete-node')).not.toBeNull();
+    expect(item('insert-point')).toBeNull();
+    // The tirador counts as its node: node 0 became the active one.
+    expect(viewport.querySelector('[data-path-node="0"][data-path-active]')).not.toBeNull();
+    rightDragMove(150, 40);
+    expect(renderer.getPanX()).toBe(0);
+    expect(graph.getHistory().undo).toBe(before);
+    key('Escape');
+    expect(menu()).toBeNull();
+    releaseRightButton();
+  });
+
+  it('right click on a SEGMENT opens the segment menu and its insert lands exactly on the click point', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+
+    // (100,75) sits exactly ON segment 0: (50,110) → (150,40).
+    const event = rightClick(svg, 100, 75);
+    expect(event.defaultPrevented).toBe(true);
+    expect(requireMenu().getAttribute('data-path-menu')).toBe('segment');
+    expect(item('insert-point')).not.toBeNull();
+    expect(item('split-segment')).not.toBeNull();
+    expect(requireItem('split-segment').title).toContain('(D)');
+    // Node rows never appear on a segment.
+    expect(item('delete-node')).toBeNull();
+    expect(item('add-node')).toBeNull();
+    expect(item('toggle-closed')).not.toBeNull(); // path category always present
+
+    clickItem('insert-point');
+
+    // The node lands EXACTLY on the right-click point (the doc point the menu
+    // captured), the path stays valid and the whole op costs ONE entry.
+    expect(pathD()).toBe('M 50 110 L 100 75 L 150 40 L 250 110 L 150 180');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(menu()).toBeNull(); // closed after acting
+    expect(selection.idsSnapshot).toEqual([pathId]);
+  });
+
+  it('right click on EMPTY space opens no menu and keeps the pan exactly as before', () => {
+    selection.select(pathId);
+    renderer.refresh();
+
+    const event = rightClick(svg, 400, 300); // clear of the path (44..156 × 34..186)
+
+    expect(menu()).toBeNull();
+    expect(event.defaultPrevented).toBe(false); // native menu untouched, like today
+    rightDragMove(460, 300);
+    expect(renderer.getPanX()).toBe(60);
+    expect(renderer.getPanY()).toBe(0);
+    releaseRightButton();
+  });
+
+  it('right click on another element type (rect body) opens no menu and pans', () => {
+    const rectId = graph.addElement('rect').id;
+    graph.moveElement(rectId, 550, 450); // → (600,500)-(700,560), in front of the path
+    selection.select(pathId);
+    renderer.refresh();
+
+    const event = rightClick(svg, 650, 530);
+
+    expect(menu()).toBeNull();
+    expect(event.defaultPrevented).toBe(false);
+    rightDragMove(700, 530);
+    expect(renderer.getPanX()).toBe(50);
+    releaseRightButton();
+  });
+
+  it('in draw mode a right click keeps today behavior: no menu, pan armed', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    renderer.startPathDraw();
+
+    rightClick(svg, 50, 110);
+
+    expect(menu()).toBeNull();
+    rightDragMove(90, 110);
+    expect(renderer.getPanX()).toBe(40);
+    releaseRightButton();
+    renderer.cancelDraw();
+  });
+
+  it('right click on an UNSELECTED path selects it first (click-through) and the menu acts on it', () => {
+    expect(selection.isEmpty).toBe(true);
+    const before = graph.getHistory().undo;
+
+    // No overlay yet (nothing is selected): the hit is pure geometry.
+    const event = rightClick(svg, 50, 110); // anchor of node 0
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(selection.idsSnapshot).toEqual([pathId]); // click-through selection
+    expect(requireMenu().getAttribute('data-path-menu')).toBe('node');
+
+    clickItem('delete-node');
+    expect(pathD()).toBe('M 150 40 L 250 110 L 150 180');
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(menu()).toBeNull();
+  });
+
+  it('"Convertir a suave" writes a new `d` with exactly ONE undo entry', () => {
+    // 3-node path with a real corner at node 1 (both tangents active and
+    // skewed): converting it must realign the handles, hence a new `d`.
+    graph.setElementGeometry(pathId, {
+      d: 'M 50 110 C 50 40 150 40 150 110 C 250 40 350 40 350 110',
+    });
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    rightClick(nodeHandle(1), 150, 110);
+    // The flyout opens on click, exactly like a user would.
+    const parent = requireMenu().querySelector('.vs-menu-item--submenu');
+    expect(parent).not.toBeNull();
+    parent?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    clickItem('convert-smooth');
+
+    const d = pathD();
+    expect(d).not.toBe(original);
+    expect(validatePathData(d).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1); // ONE discrete operation
+    expect(menu()).toBeNull();
+
+    graph.undo();
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before);
+  });
+
+  it('"Eliminar nodo" removes the node in ONE undo entry and sanitizes the active node', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    rightClick(nodeHandle(1), 150, 40);
+    // The pressed node became the ACTIVE one (B3 state the menu acts on).
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    const before = graph.getHistory().undo;
+
+    clickItem('delete-node');
+
+    expect(pathD()).toBe('M 50 110 L 250 110 L 150 180');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(menu()).toBeNull();
+    expect(graph.getElement(pathId)).toBeDefined();
+    expect(selection.idsSnapshot).toEqual([pathId]);
+    // Sanitized index: the node that took the slot (index 1, anchor (250,110)).
+    expect(viewport.querySelectorAll('[data-path-active]')).toHaveLength(1);
+    expect(viewport.querySelector('[data-path-node="1"][data-path-active]')).not.toBeNull();
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+  });
+
+  it('"Cerrar path" appends the Z in one undo entry and its label flips to "Abrir path"', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    const before = graph.getHistory().undo;
+    expect(pathD().endsWith('Z')).toBe(false);
+
+    rightClick(svg, 100, 75);
+    expect(requireItem('toggle-closed').textContent).toBe('Cerrar path');
+    clickItem('toggle-closed');
+
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180 Z');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(menu()).toBeNull();
+
+    // Dynamic label + tooltip on the next open (the path is closed now).
+    rightClick(svg, 100, 75);
+    expect(requireItem('toggle-closed').textContent).toBe('Abrir path');
+    expect(requireItem('toggle-closed').title).toContain('retira el cierre');
+    key('Escape');
+    expect(menu()).toBeNull();
+  });
+
+  it('"Revertir dirección" inverts the `d` in one undo entry and mirrors the active node', () => {
+    selection.select(pathId);
+    renderer.refresh();
+    rightClick(nodeHandle(0), 50, 110);
+    const before = graph.getHistory().undo;
+
+    clickItem('reverse-path');
+
+    expect(pathD()).toBe('M 150 180 L 250 110 L 150 40 L 50 110');
+    expect(validatePathData(pathD()).ok).toBe(true);
+    expect(graph.getHistory().undo).toBe(before + 1);
+    expect(menu()).toBeNull();
+    // Active node mirrored: 0 → len − 1 − 0 = 3.
+    expect(viewport.querySelector('[data-path-node="3"][data-path-active]')).not.toBeNull();
+
+    graph.undo();
+    expect(pathD()).toBe('M 50 110 L 150 40 L 250 110 L 150 180');
+  });
+
+  it('Escape, an outside pointer, a scroll and a selection change all UNMOUNT the menu', () => {
+    selection.select(pathId);
+    renderer.refresh();
+
+    // Escape (the B3 capture handler drops the active node but does NOT stop
+    // the event → the menu keeps its own close behavior).
+    rightClick(nodeHandle(0), 50, 110);
+    expect(menu()).not.toBeNull();
+    key('Escape');
+    expect(menu()).toBeNull();
+    expect(document.querySelectorAll(PATH_CONTEXT_MENU_SELECTOR)).toHaveLength(0);
+
+    // Pointer outside the panel.
+    rightClick(nodeHandle(0), 50, 110);
+    expect(menu()).not.toBeNull();
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    expect(menu()).toBeNull();
+
+    // Scroll of an ancestor (the listener sits in the CAPTURE phase).
+    rightClick(nodeHandle(0), 50, 110);
+    expect(menu()).not.toBeNull();
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(menu()).toBeNull();
+
+    // Selection change (app.ts forwards it as a graph event).
+    rightClick(nodeHandle(0), 50, 110);
+    expect(menu()).not.toBeNull();
+    const rectId = graph.addElement('rect').id;
+    selection.select(rectId);
+    graph.dispatchEvent(new CustomEvent('selectionchange'));
+    expect(menu()).toBeNull();
+    // ... and no orphan panel was ever left in the document.
+    expect(document.querySelectorAll(PATH_CONTEXT_MENU_SELECTOR)).toHaveLength(0);
+  });
+
+  it('a rejected path-op (minimum node count) costs ZERO history entries', () => {
+    // Closed path at the minimum node count: deleteNode rejects every index.
+    graph.setElementGeometry(pathId, { d: 'M 50 110 C 50 40 150 40 150 110 Z' });
+    selection.select(pathId);
+    renderer.refresh();
+    rightClick(nodeHandle(0), 50, 110);
+    const before = graph.getHistory().undo;
+    const original = pathD();
+
+    clickItem('delete-node');
+
+    expect(pathD()).toBe(original);
+    expect(graph.getHistory().undo).toBe(before); // ZERO entries, no mutation
+    expect(menu()).toBeNull(); // the menu still closed itself
+    expect(graph.getElement(pathId)).toBeDefined();
+    expect(selection.idsSnapshot).toEqual([pathId]);
   });
 });
